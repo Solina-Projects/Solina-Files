@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ir.solina.files.R
+import ir.solina.files.core.compare.ApkCompare
+import ir.solina.files.core.compare.ApkCompareResult
 import ir.solina.files.core.compare.ArchiveEntryDiff
 import ir.solina.files.core.compare.DiffLine
 import ir.solina.files.core.compare.DiffStats
@@ -33,6 +35,8 @@ sealed interface CompareResult {
         val leftSize: Long,
         val rightSize: Long,
     ) : CompareResult
+    /** Batch A1: two APKs compared by DEX classes and resources. */
+    data class Apk(val result: ApkCompareResult) : CompareResult
 }
 
 data class CompareUiState(
@@ -69,6 +73,9 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
             val left = resolve(leftPath, rootEnabled, temps)
             val right = resolve(rightPath, rootEnabled, temps)
             return when {
+                FileCompare.isApkPair(leftPath, rightPath) -> {
+                    CompareResult.Apk(ApkCompare.compare(left, right))
+                }
                 FileCompare.isArchivePair(leftPath, rightPath) -> {
                     val entries = FileCompare.archiveDiff(left, right)
                     CompareResult.Archive(entries, entries.all { it.diff == EntryDiff.SAME })
