@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch B1: folder compare, DEX compare, manifest compare, archive volumes, payload.bin -->
+    <string name="b1_compare_folders_identical">Folders match</string>
+    <string name="b1_compare_dex_identical">DEX files match</string>
+    <string name="b1_compare_manifest_section">AndroidManifest.xml</string>
+    <string name="b1_compare_manifest_missing">No AndroidManifest.xml in one of the APKs</string>
+    <string name="b1_compare_manifest_identical">Manifests match</string>
+    <string name="b1_payload_viewer">OTA payload</string>
+    <string name="b1_payload_partitions">Partitions</string>
+    <string name="b1_payload_extract">Extract</string>
+    <string name="b1_payload_extract_all">Extract all full partitions</string>
+    <string name="b1_payload_full">Full</string>
+    <string name="b1_payload_delta">Delta only</string>
+    <string name="b1_payload_ops">%1$d operations</string>
+    <string name="b1_payload_extracted_to">Extracted to %1$s</string>
+    <string name="b1_payload_extract_failed">Extraction failed: %1$s</string>
+    <string name="b1_payload_empty">No partitions in this payload</string>
+    <string name="b1_payload_not_payload">Not a payload.bin file</string>
+    <string name="b1_payload_bad_manifest">Could not read the payload manifest</string>
+    <string name="b1_payload_bad_hash">Data checksum mismatch in payload</string>
+    <string name="b1_payload_short_data">Payload data ended early</string>
+    <string name="b1_payload_no_partition">Partition not found: %1$s</string>
+    <string name="b1_payload_delta_only">%1$s is delta-only and needs the old partition</string>
+    <string name="b1_volume_part_missing">Missing volume part: %1$s</string>
+    <string name="b1_volume_join_failed">Could not join volume parts for %1$s</string>
+</resources>
