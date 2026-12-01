@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch C: PDF to Word / long image, Office preview, JSON viewer, SVG convert, text batch tools -->
+    <string name="c_docs_json">JSON</string>
+    <string name="c_docs_svg">SVG</string>
+    <string name="c_docs_office">Office preview</string>
+    <string name="c_docs_text_tools">Text tools</string>
+
+    <string name="c_docs_pdf_save_docx">Save as Word (.docx)</string>
+    <string name="c_docs_pdf_save_long_image">Save long image</string>
+    <string name="c_docs_pdf_exporting_docx">Making the Word file…</string>
+    <string name="c_docs_pdf_rendering_long">Rendering the long image…</string>
+    <string name="c_docs_pdf_long_image_failed">Couldn’t save the long image</string>
+    <string name="c_docs_pdf_no_text_docx">This PDF has no text to export</string>
+
+    <string name="c_docs_office_title">Office preview</string>
+    <string name="c_docs_office_hint">Preview only: text and file info. Full Office rendering is not possible on this device without an Office renderer.</string>
+    <string name="c_docs_office_kind_word">Word document</string>
+    <string name="c_docs_office_kind_excel">Excel spreadsheet</string>
+    <string name="c_docs_office_kind_powerpoint">PowerPoint slides</string>
+    <string name="c_docs_office_kind_odf">OpenDocument file</string>
+    <string name="c_docs_office_kind_legacy">Old Office file</string>
+    <string name="c_docs_office_kind_ofd">OFD file</string>
+    <string name="c_docs_office_kind_unknown">Unknown document</string>
+    <string name="c_docs_office_note_legacy">Old .doc / .xls / .ppt files use the binary OLE2 format and cannot be read on this device.</string>
+    <string name="c_docs_office_note_ofd">OFD files cannot be previewed on this device.</string>
+    <string name="c_docs_office_note_unknown">This file type cannot be previewed.</string>
+    <string name="c_docs_office_note_unreadable">The file could not be read; it may be damaged.</string>
+    <string name="c_docs_office_units_paragraphs">%1$d paragraphs</string>
+    <string name="c_docs_office_units_sheets">%1$d sheets</string>
+    <string name="c_docs_office_units_slides">%1$d slides</string>
+    <string name="c_docs_office_text">Text</string>
+    <string name="c_docs_office_no_text">No text found in this file.</string>
+    <string name="c_docs_office_truncated">Showing the first %1$d characters of text.</string>
+    <string name="c_docs_office_creator">Author</string>
+    <string name="c_docs_office_created">Created</string>
+    <string name="c_docs_office_modified">Modified</string>
+
+    <string name="c_docs_json_title">JSON viewer</string>
+    <string name="c_docs_json_format">Format</string>
+    <string name="c_docs_json_minify">Minify</string>
+    <string name="c_docs_json_save_formatted">Save formatted</string>
+    <string name="c_docs_json_saved">Formatted JSON saved as %1$s</string>
+    <string name="c_docs_json_save_failed">Couldn’t save: %1$s</string>
+    <string name="c_docs_json_invalid">Invalid JSON</string>
+    <string name="c_docs_json_valid">Valid JSON · %1$d nodes</string>
+    <string name="c_docs_json_empty">This file is empty.</string>
+    <string name="c_docs_json_expand_all">Expand all</string>
+    <string name="c_docs_json_collapse_all">Collapse all</string>
+    <string name="c_docs_json_root">root</string>
+    <string name="c_docs_json_object">object · %1$d</string>
+    <string name="c_docs_json_array">array · %1$d</string>
+
+    <string name="c_docs_svg_title">SVG viewer</string>
+    <string name="c_docs_svg_convert">Save as VectorDrawable</string>
+    <string name="c_docs_svg_saved">VectorDrawable saved as %1$s</string>
+    <string name="c_docs_svg_save_failed">Couldn’t save: %1$s</string>
+    <string name="c_docs_svg_copy_xml">Copy XML</string>
+    <string name="c_docs_svg_shapes">%1$d shapes</string>
+    <string name="c_docs_svg_viewbox">ViewBox</string>
+    <string name="c_docs_svg_size">Size</string>
+    <string name="c_docs_svg_warnings">Limits of this preview</string>
+    <string name="c_docs_svg_xml">VectorDrawable XML</string>
+    <string name="c_docs_svg_no_shapes">No drawable shapes found in this SVG.</string>
+    <string name="c_docs_svg_hint">Subset only: rect, circle, ellipse, line, polyline, polygon and path are converted; gradients, text and other elements are skipped.</string>
+
+    <string name="c_docs_text_batch_title">Text tools</string>
+    <string name="c_docs_text_batch_merge">Merge files</string>
+    <string name="c_docs_text_batch_transcode">Change encoding</string>
+    <string name="c_docs_text_batch_add_files">Add files</string>
+    <string name="c_docs_text_batch_no_files">No files added yet. Add text files to merge them or change their encoding.</string>
+    <string name="c_docs_text_batch_source">Source encoding</string>
+    <string name="c_docs_text_batch_target">Target encoding</string>
+    <string name="c_docs_text_batch_auto">Auto-detect</string>
+    <string name="c_docs_text_batch_separator">Separator between files</string>
+    <string name="c_docs_text_batch_headers">Add a file-name header before each file</string>
+    <string name="c_docs_text_batch_line_endings">Line endings</string>
+    <string name="c_docs_text_batch_output_name">Output file name</string>
+    <string name="c_docs_text_batch_run">Run</string>
+    <string name="c_docs_text_batch_done">Done: %1$s</string>
+    <string name="c_docs_text_batch_failed">Failed: %1$s</string>
+    <string name="c_docs_text_batch_files">%1$d files</string>
+    <string name="c_docs_text_batch_hint">Output is saved in Downloads. Binary files are skipped.</string>
+    <string name="c_docs_text_batch_output_dir">Downloads</string>
+</resources>
