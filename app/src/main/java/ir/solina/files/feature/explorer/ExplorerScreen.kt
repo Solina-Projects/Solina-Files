@@ -612,18 +612,22 @@ fun ExplorerScreen(
         } else {
             tabs
         }
+        // Header redesign fix: the storage root is "Internal storage",
+        // never "0" ("/storage/emulated/0" split on '/' used to leave just
+        // "0"). Same rule as PathHeader. The labels are resolved here, in
+        // composable scope — titleOf itself is a plain lambda, so it must
+        // not call stringResource (a @Composable) inside.
+        val internalStorageLabel = stringResource(R.string.explorer_internal_storage)
+        val rootLabel = stringResource(R.string.explorer_root)
         ExplorerTabsBar(
             tabs = barTabs,
             activeTab = if (tabs.isEmpty()) 0 else activeTab,
             canClose = tabs.isNotEmpty(),
             titleOf = { tab ->
-                // Header redesign fix: the storage root is "Internal
-                // storage", never "0" ("/storage/emulated/0" split on '/'
-                // used to leave just "0"). Same rule as PathHeader.
                 val p = tab.pane(tab.active).path
                 when {
-                    p == rootPath -> stringResource(R.string.explorer_internal_storage)
-                    p == "/" -> stringResource(R.string.explorer_root)
+                    p == rootPath -> internalStorageLabel
+                    p == "/" -> rootLabel
                     RemoteUri.isRemote(p) || Vault.isVault(p) ->
                         RemoteUri.name(p).ifEmpty { displayPath(p).substringBefore(':') }
                     else -> displayPath(p).substringAfterLast('/').ifBlank { displayPath(p) }
