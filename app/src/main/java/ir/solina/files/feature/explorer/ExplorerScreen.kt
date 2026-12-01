@@ -481,97 +481,102 @@ fun ExplorerScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            // Header redesign: the top bar is TWO compact rows. Row 1 is
-            // the app bar (hamburger + title + the four action icons);
-            // row 2 is the compact icon-only pane-mode pill under the
-            // action icons, right-aligned. The action buttons are 40dp
-            // (was 48dp) so the title slot keeps room and "Solina Files"
-            // is never squeezed.
-            Column {
+            // Header alignment fix: one custom 76dp header replaces
+            // TopAppBar + the separate pill row below it. The right
+            // column's two rows mirror the title block's two lines row
+            // for row: icons row (40dp) center = title center (20dp),
+            // pill row (36dp) center = subtitle center (58dp). The
+            // title lines are 16dp apart because the rows are 40/36dp
+            // tall while the line centers were only 22dp apart before
+            // — exact centering needs that spacing. TopAppBar's
+            // default vertical centering is what was off.
             if (searchActive) {
                 FilterBar(query = query, onQuery = vm::setQuery, onClose = { vm.setSearchActive(false) })
             } else {
-                TopAppBar(
-                    navigationIcon = {
-                        // Header redesign fix: the hamburger is a deliberate
-                        // premium button, not a grey slab — primaryContainer
-                        // background, onPrimaryContainer icon, rounded 18dp
-                        // corners, larger 28dp icon, full bar height (64dp).
-                        Surface(
-                            onClick = onOpenDrawer,
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            tonalElevation = 2.dp,
-                            modifier = Modifier.size(64.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Rounded.Menu,
-                                    contentDescription = stringResource(R.string.explorer_menu),
-                                    modifier = Modifier.size(28.dp),
-                                )
-                            }
+                Row(
+                    Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 4.dp),
+                ) {
+                    // Premium hamburger, unchanged except full height
+                    // of the new header (76dp): primaryContainer
+                    // background, onPrimaryContainer icon, rounded 18dp
+                    // corners, larger 28dp icon.
+                    Surface(
+                        onClick = onOpenDrawer,
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        tonalElevation = 2.dp,
+                        modifier = Modifier.size(76.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.Menu,
+                                contentDescription = stringResource(R.string.explorer_menu),
+                                modifier = Modifier.size(28.dp),
+                            )
                         }
-                    },
-                    title = { ExplorerTitle(activePane, activeVisible) },
-                    actions = {
-                        IconButton(onClick = { vm.setSearchActive(true) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.explorer_filter)) }
-                        IconButton(onClick = {
-                            if (RemoteUri.isRemote(activePane.path)) {
-                                scope.launch { snackbar.showSnackbar(tr(R.string.explorer_search_local_only)) }
-                            } else {
-                                onOpenSearch(activePane.path)
-                            }
-                        }, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.AutoMirrored.Rounded.ManageSearch, contentDescription = stringResource(R.string.explorer_advanced_search))
-                        }
-                        IconButton(onClick = { dialog = Dialog.Sort }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.SortByAlpha, contentDescription = stringResource(R.string.common_sort)) }
-                        Box {
-                            IconButton(onClick = { overflow = true }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.explorer_options)) }
-                            DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.explorer_refresh_both)) }, onClick = { overflow = false; vm.refreshAll() })
-                                DropdownMenuItem(text = { Text(stringResource(R.string.explorer_jump_to_path_more)) }, onClick = { overflow = false; dialog = Dialog.JumpTo(active) })
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(if (settings.showHidden) R.string.common_hide_hidden else R.string.common_show_hidden)) },
-                                    onClick = { overflow = false; vm.setShowHidden(!settings.showHidden) },
-                                )
-                                val mount = activePane.mount
-                                if (settings.rootAccess && mount != null && mount.point in Mounts.SYSTEM_POINTS) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(if (mount.readOnly) R.string.explorer_mount_rw else R.string.explorer_mount_ro, mount.point)) },
-                                        onClick = { overflow = false; vm.remount(active, writable = mount.readOnly) },
-                                    )
-                                }
-                                sshHere?.let { (c, dir) ->
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.explorer_ssh_here)) },
-                                        onClick = { overflow = false; termux.openSsh(c.host, c.port, c.username, dir) },
-                                    )
-                                }
-                            }
-                        }
-                    },
-                )
-            }
-            PaneModeMiniBar(
-                dual = dual,
-                onSelectDual = {
-                    if (!dual) {
-                        if (settings.list.viewMode == ir.solina.files.core.model.ViewMode.GRID) vm.toggleViewMode()
-                        vm.setDualPanePreferred(true)
-                        quickCreateExpanded = false
-                        layoutMenuExpanded = false
                     }
-                },
-                onSelectSingle = {
-                    if (dual) {
-                        vm.setDualPanePreferred(false)
-                        quickCreateExpanded = false
-                        layoutMenuExpanded = false
+                    Spacer(Modifier.width(4.dp))
+                    ExplorerTitle(activePane, activeVisible, Modifier.weight(1f).height(76.dp).padding(top = 6.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Column(Modifier.width(160.dp).height(76.dp)) {
+                        Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { vm.setSearchActive(true) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.explorer_filter)) }
+                            IconButton(onClick = {
+                                if (RemoteUri.isRemote(activePane.path)) {
+                                    scope.launch { snackbar.showSnackbar(tr(R.string.explorer_search_local_only)) }
+                                } else {
+                                    onOpenSearch(activePane.path)
+                                }
+                            }, modifier = Modifier.size(40.dp)) {
+                                Icon(Icons.AutoMirrored.Rounded.ManageSearch, contentDescription = stringResource(R.string.explorer_advanced_search))
+                            }
+                            IconButton(onClick = { dialog = Dialog.Sort }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.SortByAlpha, contentDescription = stringResource(R.string.common_sort)) }
+                            Box {
+                                IconButton(onClick = { overflow = true }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.explorer_options)) }
+                                DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.explorer_refresh_both)) }, onClick = { overflow = false; vm.refreshAll() })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.explorer_jump_to_path_more)) }, onClick = { overflow = false; dialog = Dialog.JumpTo(active) })
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(if (settings.showHidden) R.string.common_hide_hidden else R.string.common_show_hidden)) },
+                                        onClick = { overflow = false; vm.setShowHidden(!settings.showHidden) },
+                                    )
+                                    val mount = activePane.mount
+                                    if (settings.rootAccess && mount != null && mount.point in Mounts.SYSTEM_POINTS) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(if (mount.readOnly) R.string.explorer_mount_rw else R.string.explorer_mount_ro, mount.point)) },
+                                            onClick = { overflow = false; vm.remount(active, writable = mount.readOnly) },
+                                        )
+                                    }
+                                    sshHere?.let { (c, dir) ->
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.explorer_ssh_here)) },
+                                            onClick = { overflow = false; termux.openSsh(c.host, c.port, c.username, dir) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        PaneModeMiniBar(
+                            dual = dual,
+                            onSelectDual = {
+                                if (!dual) {
+                                    if (settings.list.viewMode == ir.solina.files.core.model.ViewMode.GRID) vm.toggleViewMode()
+                                    vm.setDualPanePreferred(true)
+                                    quickCreateExpanded = false
+                                    layoutMenuExpanded = false
+                                }
+                            },
+                            onSelectSingle = {
+                                if (dual) {
+                                    vm.setDualPanePreferred(false)
+                                    quickCreateExpanded = false
+                                    layoutMenuExpanded = false
+                                }
+                            },
+                        )
                     }
-                },
-            )
+                }
             }
         },
         bottomBar = {
@@ -1201,18 +1206,27 @@ fun ExplorerScreen(
 }
 
 @Composable
-private fun ExplorerTitle(pane: PaneState, visible: List<FileItem>) {
-    Column {
-        // Header redesign fix: the title is single-line with an ellipsis,
-        // and the tightened 40dp action buttons leave its slot room, so it
-        // is never overlapped or cut off by the action icons.
-        Text("Solina Files", maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun ExplorerTitle(pane: PaneState, visible: List<FileItem>, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        // Header alignment fix: the title style is explicit here
+        // (titleLarge, 28dp line) because the custom header no longer
+        // gets it from TopAppBar, and the 16dp gap puts the line
+        // centers exactly on the icons (20dp) and pill (58dp).
+        Text(
+            "Solina Files",
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(16.dp))
         Text(
             countsLine(visible),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -1301,7 +1315,7 @@ private fun PaneModeMiniBar(
     val spacingPx = with(density) { 4.dp.roundToPx() }
     val pillOffset = rememberPillOffset(pillOffsetX(if (dual) 0 else 1, segmentWidthPx + spacingPx, rtl))
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.End,
     ) {
         Surface(
