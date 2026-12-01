@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch A1: MCP server, search inside archives, APK compare, encrypted remote passwords -->
+    <string name="settings_page_mcp">MCP-сервер</string>
+    <string name="settings_kw_mcp">MCP сервер ИИ автоматизация инструменты localhost токен</string>
+    <string name="settings_summary_mcp">Доступ ИИ-инструментов через localhost (MCP)</string>
+    <string name="mcp_group_server">Сервер</string>
+    <string name="mcp_enable">Включить MCP-сервер</string>
+    <string name="mcp_status_running">Работает на 127.0.0.1:%1$d</string>
+    <string name="mcp_status_stopped">Остановлен</string>
+    <string name="mcp_status_error">Не удалось запустить: %1$s</string>
+    <string name="mcp_group_access">Доступ</string>
+    <string name="mcp_port_title">Порт</string>
+    <string name="mcp_port_hint">Порт localhost, 1024–65535</string>
+    <string name="mcp_port_save">Сохранить порт</string>
+    <string name="mcp_port_invalid">Введите порт от 1024 до 65535</string>
+    <string name="mcp_port_saved">Порт сохранён</string>
+    <string name="mcp_token_title">Токен доступа</string>
+    <string name="mcp_token_summary">ИИ-инструменты должны отправлять этот токен. Никому его не передавайте.</string>
+    <string name="mcp_token_copy">Скопировать токен</string>
+    <string name="mcp_token_copied">Токен скопирован</string>
+    <string name="mcp_token_regenerate">Новый токен</string>
+    <string name="mcp_roots_title">Разрешённые папки</string>
+    <string name="mcp_roots_hint">По одной папке в строке. ИИ-инструменты видят только файлы внутри этих папок.</string>
+    <string name="mcp_roots_save">Сохранить папки</string>
+    <string name="mcp_roots_saved">Папки сохранены</string>
+    <string name="mcp_note">Сервер слушает только это устройство (127.0.0.1) и отвечает только на запросы с указанным выше токеном. Он может только перечислять, читать и искать файлы — он никогда ничего не изменяет и не удаляет.</string>
+
+    <string name="search_in_archives">Внутри архивов</string>
+    <string name="search_archive_hit">%1$d совпадений в архиве · %2$s:%3$d · %4$s</string>
+    <string name="search_archive_name_hit">%1$d совпадений в архиве · запись %2$s</string>
+
+    <string name="compare_apk_section_dex">Классы DEX</string>
+    <string name="compare_apk_section_resources">Ресурсы (resources.arsc)</string>
+    <string name="compare_apk_no_dex">Классы DEX не найдены в одном из APK</string>
+    <string name="compare_apk_no_arsc">Нет resources.arsc в одном из APK</string>
+    <string name="compare_apk_more">+ещё %1$d</string>
+    <string name="compare_apk_identical">APK совпадают по DEX и ресурсам</string>
+</resources>
