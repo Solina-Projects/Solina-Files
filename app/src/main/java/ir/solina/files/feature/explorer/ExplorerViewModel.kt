@@ -74,6 +74,7 @@ import ir.solina.files.core.rename.RenameOrder
 import ir.solina.files.core.rename.RenamePlan
 import ir.solina.files.core.rename.RenameRule
 import ir.solina.files.core.root.RootManager
+import ir.solina.files.core.dhizuku.DhizukuManager
 import ir.solina.files.core.shizuku.ShizukuManager
 import ir.solina.files.core.root.RootPaths
 import ir.solina.files.core.sound.UiSound
@@ -311,15 +312,23 @@ class ExplorerViewModel(
 
     private val rootEnabled: Boolean get() = _state.value.settings.rootAccess
     private val shizukuEnabled: Boolean get() = _state.value.settings.shizukuAccess
+    private val dhizukuEnabled: Boolean get() = _state.value.settings.dhizukuAccess
 
     private suspend fun privilegedAccess(prompt: Boolean = true): ir.solina.files.core.root.RootFileAccess? {
         if (rootEnabled) RootManager.access()?.let { return it }
-        if (!shizukuEnabled) return null
-        if (!prompt && !ShizukuManager.isReady) return null
-        return ShizukuManager.access()
+        if (shizukuEnabled) {
+            if (prompt || ShizukuManager.isReady) ShizukuManager.access()?.let { return it }
+        }
+        return dhizukuAccess(prompt)
     }
 
-    private val privilegedAvailable: Boolean get() = rootEnabled || (shizukuEnabled && ShizukuManager.isReady)
+    private suspend fun dhizukuAccess(prompt: Boolean): ir.solina.files.core.root.RootFileAccess? {
+        if (!dhizukuEnabled) return null
+        if (!prompt && !DhizukuManager.isReady) return null
+        return DhizukuManager.access()
+    }
+
+    private val privilegedAvailable: Boolean get() = rootEnabled || (shizukuEnabled && ShizukuManager.isReady) || (dhizukuEnabled && DhizukuManager.isReady)
 
     private val renameInfo = AndroidRenameInfo(app)
 
