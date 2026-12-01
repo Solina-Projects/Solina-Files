@@ -68,7 +68,7 @@ object OpenResolver {
         val ext = item.extension
         return when {
             // Batch B1: payload.bin and split archive volumes.
-            PayloadBin.isPayload(java.io.File(item.path)) -> Opener.PAYLOAD_VIEWER
+            item.name.equals(PayloadBin.PAYLOAD_NAME, ignoreCase = true) -> Opener.PAYLOAD_VIEWER
             ArchiveVolumes.isVolumePart(item.name) -> Opener.ARCHIVE_VIEWER
             ext == "apk" -> Opener.APK_VIEWER
             ext in splitBundles -> Opener.SPLIT_APK_INSTALLER
