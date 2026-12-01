@@ -28,6 +28,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -216,7 +217,7 @@ object McpServer {
             "list_archive" -> toolListArchive(args)
             "read_archive_entry" -> toolReadArchiveEntry(args)
             "list_allowed_roots" -> buildJsonObject {
-                put("roots", buildJsonArray { config.roots.forEach { add(it) } })
+                put("roots", buildJsonArray { config.roots.forEach { add(JsonPrimitive(it)) } })
             }
             else -> throw IllegalArgumentException("unknown tool: $name")
         }
@@ -243,7 +244,7 @@ object McpServer {
                         }
                     },
                 )
-                put("required", buildJsonArray { required.forEach { add(it) } })
+                put("required", buildJsonArray { required.forEach { add(JsonPrimitive(it)) } })
             }
 
         fun tool(name: String, description: String, inputSchema: JsonObject): JsonObject =
