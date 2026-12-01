@@ -75,7 +75,7 @@ fun DisassemblerScreen(
                     )
                 }
                 items(s.libs, key = { it }) { entry ->
-                    ElevatedCard(Modifier.fillMaxWidth(), onClick = { vm.selectLib(entry) }) {
+                    ElevatedCard(onClick = { vm.selectLib(entry) }, modifier = Modifier.fillMaxWidth()) {
                         Text(entry, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(16.dp))
                     }
                 }
