@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.solina.files.R
 import ir.solina.files.core.compare.ApkCompareResult
+import ir.solina.files.core.compare.DexDiff
 import ir.solina.files.core.compare.ApkEntryDiff
 import ir.solina.files.core.compare.ArchiveEntryDiff
 import ir.solina.files.core.compare.DiffLine
@@ -103,6 +104,11 @@ fun CompareScreen(
                     is CompareResult.Archive -> ArchiveDiffView(r)
                     is CompareResult.Binary -> BinaryView(r)
                     is CompareResult.Apk -> ApkDiffView(r.result)
+                    is CompareResult.Dex -> DexDiffView(r.result)
+                    is CompareResult.Folder -> ArchiveDiffView(
+                        CompareResult.Archive(r.entries, r.identical),
+                        identicalLabel = stringResource(R.string.b1_compare_folders_identical),
+                    )
                     null -> Unit
                 }
             }
@@ -169,7 +175,7 @@ private fun DiffLineRow(line: DiffLine, hScroll: androidx.compose.foundation.Scr
 }
 
 @Composable
-private fun ArchiveDiffView(r: CompareResult.Archive) {
+private fun ArchiveDiffView(r: CompareResult.Archive, identicalLabel: String? = null) {
     val changed = r.entries.filter { it.diff != EntryDiff.SAME }
     val added = changed.count { it.diff == EntryDiff.ADDED }
     val removed = changed.count { it.diff == EntryDiff.REMOVED }
@@ -177,7 +183,7 @@ private fun ArchiveDiffView(r: CompareResult.Archive) {
     Column(Modifier.fillMaxSize()) {
         SummaryRow(
             identical = r.identical,
-            identicalLabel = stringResource(R.string.compare_archives_identical),
+            identicalLabel = identicalLabel ?: stringResource(R.string.compare_archives_identical),
             chips = listOf(
                 "+$added" to addedColor(),
                 "~$modified" to changedColor(),
@@ -265,9 +271,11 @@ private fun ApkDiffView(r: ApkCompareResult) {
             chips = listOfNotNull(
                 dex?.let { "+${it.added} ~${it.changed} −${it.removed}" to changedColor() },
                 arsc?.let { "+${it.added} ~${it.changed} −${it.removed}" to changedColor() },
+                r.manifestStats?.let { "+${it.added} −${it.removed}" to changedColor() },
             ),
         )
         HorizontalDivider()
+        val hScroll = rememberScrollState()
         LazyColumn(Modifier.fillMaxSize().testTag("apk_diff")) {
             if (dex == null) {
                 item { ApkNote(r.dexError ?: stringResource(R.string.compare_apk_no_dex)) }
@@ -283,6 +291,36 @@ private fun ApkDiffView(r: ApkCompareResult) {
                 items(arscChanged.take(500)) { e -> ApkEntryRow("${e.hexId} · ${e.type}/${e.name}", e.diff) }
                 if (arscChanged.size > 500) item { ApkNote(stringResource(R.string.compare_apk_more, arscChanged.size - 500)) }
             }
+            // Batch B1: decoded AndroidManifest.xml text diff.
+            if (r.manifestLines == null) {
+                item { ApkNote(r.manifestError ?: stringResource(R.string.b1_compare_manifest_missing)) }
+            } else {
+                item { ApkSectionHeader(stringResource(R.string.b1_compare_manifest_section)) }
+                if (r.manifestLines.isEmpty()) {
+                    item { ApkNote(stringResource(R.string.b1_compare_manifest_identical)) }
+                } else {
+                    items(r.manifestLines.take(500)) { line -> DiffLineRow(line, hScroll) }
+                    if (r.manifestLines.size > 500) item { ApkNote(stringResource(R.string.compare_apk_more, r.manifestLines.size - 500)) }
+                }
+            }
+        }
+    }
+}
+
+/** Batch B1: two standalone .dex files compared by DEX classes. */
+@Composable
+private fun DexDiffView(r: DexDiff) {
+    val changed = r.classes
+    Column(Modifier.fillMaxSize()) {
+        SummaryRow(
+            identical = r.identical,
+            identicalLabel = stringResource(R.string.b1_compare_dex_identical),
+            chips = listOf("+${r.added} ~${r.changed} −${r.removed}" to changedColor()),
+        )
+        HorizontalDivider()
+        LazyColumn(Modifier.fillMaxSize().testTag("dex_diff")) {
+            items(changed.take(500)) { c -> ApkEntryRow(c.fqcn, c.diff) }
+            if (changed.size > 500) item { ApkNote(stringResource(R.string.compare_apk_more, changed.size - 500)) }
         }
     }
 }
