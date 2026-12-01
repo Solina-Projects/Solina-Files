@@ -169,6 +169,7 @@ object SettingsIndex {
         SettingEntry(R.string.settings_entry_apk_folder, SettingsPage.APPS, R.string.settings_kw_apk_folder),
         SettingEntry(R.string.settings_root_access, SettingsPage.ACCESS, R.string.settings_kw_root_access),
         SettingEntry(R.string.settings_shizuku, SettingsPage.ACCESS, R.string.settings_kw_shizuku),
+        SettingEntry(R.string.settings_dhizuku, SettingsPage.ACCESS, R.string.settings_kw_dhizuku),
         SettingEntry(R.string.settings_page_mcp, SettingsPage.MCP, R.string.settings_kw_mcp),
         SettingEntry(R.string.settings_opening_subtitle, SettingsPage.OPENING, R.string.settings_kw_opening),
         SettingEntry(R.string.security_secure_screen, SettingsPage.SECURITY, R.string.settings_kw_secure_screen),
@@ -288,6 +289,7 @@ private fun summary(page: SettingsPage, s: SolinaSettings, rootState: RootState)
     SettingsPage.ACCESS -> listOf(
         onOff(s.rootAccess && rootState != RootState.DENIED, R.string.settings_summary_root_on, R.string.settings_summary_root_off),
         onOff(s.shizukuAccess, R.string.settings_summary_shizuku_on, R.string.settings_summary_shizuku_off),
+        onOff(s.dhizukuAccess, R.string.settings_summary_dhizuku_on, R.string.settings_summary_dhizuku_off),
     ).joinToString(separator())
     SettingsPage.MCP -> tr(R.string.settings_summary_mcp)
     SettingsPage.OPENING -> s.openDefaults.size.let { n ->
