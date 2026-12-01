@@ -88,6 +88,7 @@ data class SolinaSettings(
     val trashAutoCleanDays: Int = 0,
     val rootAccess: Boolean = false,
     val shizukuAccess: Boolean = false,
+    val dhizukuAccess: Boolean = false,
     val uiDensity: UiDensity = UiDensity.DEFAULT,
     val openDefaults: Map<String, OpenTarget> = emptyMap(),
     val verifyBeforeInstall: Boolean = true,
@@ -153,6 +154,7 @@ class SettingsRepository(private val context: Context) {
         val TRASH_CLEAN_DAYS = intPreferencesKey("trash_auto_clean_days")
         val ROOT_ACCESS = booleanPreferencesKey("root_access")
         val SHIZUKU_ACCESS = booleanPreferencesKey("shizuku_access")
+        val DHIZUKU_ACCESS = booleanPreferencesKey("dhizuku_access")
         val UI_DENSITY = stringPreferencesKey("ui_density")
         val OPEN_DEFAULTS = stringPreferencesKey("open_defaults")
         val VERIFY_BEFORE_INSTALL = booleanPreferencesKey("verify_before_install")
@@ -193,7 +195,7 @@ class SettingsRepository(private val context: Context) {
         val BOOLEANS = listOf(
             SORT_DESC, DIRS_FIRST, SHOW_HIDDEN, DYNAMIC, PURE_BLACK, COLORFUL_ICONS, HAPTICS, SOUNDS, SOUNDS_IN_SILENT, THUMBNAILS, APK_ICONS, SHOW_DATE,
             SHOW_SIZE, USE_24H, WRAP_NAMES, SHOW_EXTENSIONS, DOUBLE_BACK, ICON_SELECTS, KEEP_SCREEN_TASKS, KEEP_MTIME, SECURE_SCREEN,
-            DUAL_PANE, TRASH_DEFAULT, ROOT_ACCESS, SHIZUKU_ACCESS, VERIFY_BEFORE_INSTALL, INSTALL_WITH_ROOT, EDITOR_WRAP,
+            DUAL_PANE, TRASH_DEFAULT, ROOT_ACCESS, SHIZUKU_ACCESS, DHIZUKU_ACCESS, VERIFY_BEFORE_INSTALL, INSTALL_WITH_ROOT, EDITOR_WRAP,
             EDITOR_LINE_NUMBERS, EDITOR_WHITESPACE, EDITOR_SYMBOL_BAR, EDITOR_AUTO_INDENT, EDITOR_AUTO_PAIRS, EDITOR_HIGHLIGHT_LINE,
             EDITOR_HIGHLIGHT_BRACKETS, EDITOR_PINCH_ZOOM, EDITOR_STICKY_SCROLL, EDITOR_INDENT_GUIDES, EDITOR_PIN_LINE_NUMBERS,
             EDITOR_CURSOR_ANIMATION, EDITOR_KEEP_SCREEN_ON, READER_KEEP_SCREEN, APP_LOCK, PERSIAN_CALENDAR,
@@ -273,6 +275,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setTrashAutoCleanDays(days: Int) = context.dataStore.edit { it[Keys.TRASH_CLEAN_DAYS] = days }
     suspend fun setRootAccess(value: Boolean) = context.dataStore.edit { it[Keys.ROOT_ACCESS] = value }
     suspend fun setShizukuAccess(value: Boolean) = context.dataStore.edit { it[Keys.SHIZUKU_ACCESS] = value }
+suspend fun setDhizukuAccess(value: Boolean) = context.dataStore.edit { it[Keys.DHIZUKU_ACCESS] = value }
     suspend fun setUiDensity(value: UiDensity) = context.dataStore.edit { it[Keys.UI_DENSITY] = value.name }
     suspend fun setEditorPrefs(prefs: EditorPrefs) = context.dataStore.edit { writeEditor(it, prefs) }
 
@@ -376,6 +379,7 @@ class SettingsRepository(private val context: Context) {
             trashAutoCleanDays = p[Keys.TRASH_CLEAN_DAYS] ?: 0,
             rootAccess = p[Keys.ROOT_ACCESS] ?: false,
             shizukuAccess = p[Keys.SHIZUKU_ACCESS] ?: false,
+            dhizukuAccess = p[Keys.DHIZUKU_ACCESS] ?: false,
             uiDensity = UiDensity.fromName(p[Keys.UI_DENSITY]),
             openDefaults = OpenDefaults.decode(p[Keys.OPEN_DEFAULTS]),
             verifyBeforeInstall = p[Keys.VERIFY_BEFORE_INSTALL] ?: true,
