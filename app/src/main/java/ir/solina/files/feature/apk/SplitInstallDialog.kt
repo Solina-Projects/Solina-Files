@@ -66,6 +66,8 @@ fun SplitInstallDialog(
     policy: InstallPolicy,
     onView: () -> Unit,
     onDismiss: () -> Unit,
+    /** Batch B2: open the APKS / XAPK converter for this bundle. */
+    onConvert: () -> Unit = {},
     vm: SplitInstallViewModel = viewModel(key = "split-install"),
 ) {
     LaunchedEffect(path) { vm.load(path) }
@@ -150,6 +152,7 @@ fun SplitInstallDialog(
                         modifier = Modifier.padding(start = 12.dp),
                     )
                     Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onConvert, shapes = ButtonDefaults.shapes(), enabled = !busy) { Text(stringResource(R.string.b2_convert_open)) }
                     TextButton(onClick = { onDismiss(); onView() }, shapes = ButtonDefaults.shapes(), enabled = !busy) { Text(stringResource(R.string.common_view)) }
                     Button(
                         onClick = { vm.install(policy) },
