@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch C: ARM64 disassembler, built-in terminal, downloader + browser -->
+    <string name="c2_dis_title">Дизассемблер</string>
+    <string name="c2_dis_hint">Встроенный дизассемблер ARM64 (только подмножество): обработка данных, чтение и запись памяти, переходы и распространённые псевдонимы. Инструкции SIMD, с плавающей запятой, системные, атомарные и криптографические показываются как .word.</string>
+    <string name="c2_dis_search">Поиск по инструкциям или символам</string>
+    <string name="c2_dis_no_text">Секция .text не найдена — весь файл прочитан как необработанный код ARM64.</string>
+    <string name="c2_dis_not_arm64">Поддерживаются только файлы AArch64 (ARM64)</string>
+    <string name="c2_dis_raw">Обычный файл (не ELF) — прочитан как ARM64 с начала файла</string>
+    <string name="c2_dis_instructions">Инструкций: %1$d</string>
+    <string name="c2_dis_more">Показать ещё</string>
+    <string name="c2_dis_no_match">Ничего не найдено</string>
+    <string name="c2_dis_open_hex">Открыть в hex-редакторе</string>
+    <string name="c2_dis_unknown_count">Неизвестных инструкций (.word): %1$d</string>
+    <string name="c2_dis_section">Секция: %1$s</string>
+    <string name="c2_dis_pick_lib">Выберите библиотеку (.so) для дизассемблирования</string>
+    <string name="c2_dis_no_libs">В этом APK нет файлов .so</string>
+
+    <string name="c2_term_title">Терминал</string>
+    <string name="c2_term_hint">Встроенная оболочка, а не эмулятор терминала. Команды выполняются через sh или через su с правами root, когда root доступен. Интерактивные программы (например vim и top), управление заданиями и пакеты Termux не поддерживаются — для полного терминала нажмите «Открыть в Termux».</string>
+    <string name="c2_term_input">Команда</string>
+    <string name="c2_term_run">Выполнить</string>
+    <string name="c2_term_clear">Очистить</string>
+    <string name="c2_term_restart">Перезапустить оболочку</string>
+    <string name="c2_term_mode_app">Оболочка приложения</string>
+    <string name="c2_term_mode_root">Root (su)</string>
+    <string name="c2_term_open_termux">Открыть в Termux</string>
+    <string name="c2_term_no_termux">Termux не установлен</string>
+    <string name="c2_term_no_root">Root недоступен (su не найден)</string>
+    <string name="c2_term_working_dir">Рабочая папка: %1$s</string>
+    <string name="c2_term_not_running">Оболочка не запущена — нажмите «Перезапустить»</string>
+
+    <string name="c2_dl_title">Загрузки</string>
+    <string name="c2_dl_url">Ссылка для загрузки</string>
+    <string name="c2_dl_add">Скачать</string>
+    <string name="c2_dl_hint">Файлы сохраняются в Downloads/SolinaFiles. Прерванную загрузку можно продолжить.</string>
+    <string name="c2_dl_empty">Загрузок пока нет</string>
+    <string name="c2_dl_open">Открыть</string>
+    <string name="c2_dl_retry">Повторить</string>
+    <string name="c2_dl_cancel">Отмена</string>
+    <string name="c2_dl_done">Готово</string>
+    <string name="c2_dl_failed">Ошибка: %1$s</string>
+    <string name="c2_dl_downloading">Загрузка… %1$d%%</string>
+    <string name="c2_dl_size">%1$s / %2$s</string>
+    <string name="c2_dl_unknown_size">Неизвестный размер</string>
+    <string name="c2_dl_bad_url">Введите действительную ссылку http или https</string>
+    <string name="c2_dl_started">Загрузка началась</string>
+    <string name="c2_dl_queued">В очереди</string>
+    <string name="c2_dl_cancelled">Отменено</string>
+
+    <string name="c2_web_title">Браузер</string>
+    <string name="c2_web_address">Адрес или поиск</string>
+    <string name="c2_web_history">История</string>
+    <string name="c2_web_clear_history">Очистить историю</string>
+    <string name="c2_web_empty_history">История пуста</string>
+    <string name="c2_web_open_downloads">Загрузки</string>
+    <string name="c2_web_page_error">Не удалось загрузить страницу: %1$s</string>
+    <string name="c2_web_download_started">Загрузка началась: %1$s</string>
+    <string name="c2_web_reload">Обновить</string>
+    <string name="c2_web_forward">Вперёд</string>
+
+    <string name="c2_drawer_terminal">Терминал</string>
+    <string name="c2_drawer_downloads">Загрузки</string>
+    <string name="c2_drawer_browser">Браузер</string>
+</resources>
