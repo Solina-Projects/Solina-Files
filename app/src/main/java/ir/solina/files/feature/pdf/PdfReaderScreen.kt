@@ -574,6 +574,28 @@ private fun ReaderContent(
                                             snackbar.showSnackbar(out.fold({ tr(R.string.pdf_saved, it.name) }, { tr(R.string.pdf_save_page_failed) }))
                                         }
                                     },
+                                    onSaveDocx = {
+                                        scope.launch {
+                                            snackbar.showSnackbar(tr(R.string.c_docs_pdf_exporting_docx))
+                                            val bytes = vm.exportDocx { }
+                                            if (bytes == null) {
+                                                snackbar.showSnackbar(tr(R.string.c_docs_pdf_no_text_docx))
+                                                return@launch
+                                            }
+                                            val out = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ReaderActions.saveDocx(source, title, bytes) } }
+                                            snackbar.showSnackbar(out.fold({ tr(R.string.pdf_saved, it.name) }, { tr(R.string.pdf_save_failed, it.message) }))
+                                        }
+                                    },
+                                    onSaveLongImage = {
+                                        scope.launch {
+                                            snackbar.showSnackbar(tr(R.string.c_docs_pdf_rendering_long))
+                                            val bitmap = vm.exportLongImage { }
+                                            val out = runCatching {
+                                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ReaderActions.saveLongImage(source, title, bitmap ?: error("render failed")) }
+                                            }
+                                            snackbar.showSnackbar(out.fold({ tr(R.string.pdf_saved, it.name) }, { tr(R.string.c_docs_pdf_long_image_failed) }))
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -788,6 +810,8 @@ private fun ReaderMenu(
     onOpenWith: (() -> Unit)?,
     onSaveText: () -> Unit,
     onSavePage: () -> Unit,
+    onSaveDocx: () -> Unit,
+    onSaveLongImage: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         DropdownMenuItem(text = { Text(stringResource(R.string.pdf_go_to_page_menu)) }, leadingIcon = { Icon(Icons.Rounded.Pages, contentDescription = null) }, onClick = { onDismiss(); onGoTo() })
@@ -818,6 +842,8 @@ private fun ReaderMenu(
         HorizontalDivider()
         DropdownMenuItem(text = { Text(stringResource(R.string.pdf_save_text)) }, leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) }, onClick = { onDismiss(); onSaveText() })
         DropdownMenuItem(text = { Text(stringResource(R.string.pdf_save_page_image)) }, leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) }, onClick = { onDismiss(); onSavePage() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.c_docs_pdf_save_docx)) }, leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) }, onClick = { onDismiss(); onSaveDocx() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.c_docs_pdf_save_long_image)) }, leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) }, onClick = { onDismiss(); onSaveLongImage() })
         DropdownMenuItem(text = { Text(stringResource(R.string.common_share)) }, leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) }, onClick = { onDismiss(); onShare() })
         DropdownMenuItem(text = { Text(stringResource(R.string.pdf_print)) }, leadingIcon = { Icon(Icons.Rounded.Print, contentDescription = null) }, onClick = { onDismiss(); onPrint() })
         if (onOpenWith != null) {
