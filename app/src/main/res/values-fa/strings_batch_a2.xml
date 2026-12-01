@@ -36,7 +36,7 @@
     <string name="sync_remote_server">سرور</string>
     <string name="sync_remote_folder">پوشه روی سرور</string>
     <string name="sync_direction">جهت</string>
-    <string name="sync_direction_upload">فقط بارگذاری (این دستگاه ← سرور)</string>
+    <string name="sync_direction_upload">فقط بارگذاری (این دستگاه → سرور)</string>
     <string name="sync_direction_download">فقط دانلود (سرور ← این دستگاه)</string>
     <string name="sync_direction_two_way">دوطرفه (جدیدتر برنده است)</string>
     <string name="sync_name">نام</string>
