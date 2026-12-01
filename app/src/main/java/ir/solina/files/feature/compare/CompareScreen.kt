@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.item
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -50,6 +51,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.solina.files.R
+import ir.solina.files.core.compare.ApkCompareResult
+import ir.solina.files.core.compare.ApkEntryDiff
 import ir.solina.files.core.compare.ArchiveEntryDiff
 import ir.solina.files.core.compare.DiffLine
 import ir.solina.files.core.compare.DiffOp
@@ -100,6 +103,7 @@ fun CompareScreen(
                     is CompareResult.Text -> TextDiffView(r)
                     is CompareResult.Archive -> ArchiveDiffView(r)
                     is CompareResult.Binary -> BinaryView(r)
+                    is CompareResult.Apk -> ApkDiffView(r.result)
                     null -> Unit
                 }
             }
@@ -245,6 +249,85 @@ private fun HashBlock(label: String, sha: String, size: Long) {
         Text("$label · ${Formatters.size(size)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Text("SHA-256", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(sha, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+    }
+}
+
+/** Batch A1: DEX classes and resources.arsc of two APKs, side by side in one list. */
+@Composable
+private fun ApkDiffView(r: ApkCompareResult) {
+    val dex = r.dex
+    val arsc = r.arsc
+    val dexChanged = dex?.classes.orEmpty()
+    val arscChanged = arsc?.resources.orEmpty()
+    Column(Modifier.fillMaxSize()) {
+        SummaryRow(
+            identical = r.identical,
+            identicalLabel = stringResource(R.string.compare_apk_identical),
+            chips = listOfNotNull(
+                dex?.let { "+${it.added} ~${it.changed} −${it.removed}" to changedColor() },
+                arsc?.let { "+${it.added} ~${it.changed} −${it.removed}" to changedColor() },
+            ),
+        )
+        HorizontalDivider()
+        LazyColumn(Modifier.fillMaxSize().testTag("apk_diff")) {
+            if (dex == null) {
+                item { ApkNote(r.dexError ?: stringResource(R.string.compare_apk_no_dex)) }
+            } else {
+                item { ApkSectionHeader(stringResource(R.string.compare_apk_section_dex)) }
+                items(dexChanged.take(500)) { c -> ApkEntryRow(c.fqcn, c.diff) }
+                if (dexChanged.size > 500) item { ApkNote(stringResource(R.string.compare_apk_more, dexChanged.size - 500)) }
+            }
+            if (arsc == null) {
+                item { ApkNote(r.arscError ?: stringResource(R.string.compare_apk_no_arsc)) }
+            } else {
+                item { ApkSectionHeader(stringResource(R.string.compare_apk_section_resources)) }
+                items(arscChanged.take(500)) { e -> ApkEntryRow("${e.hexId} · ${e.type}/${e.name}", e.diff) }
+                if (arscChanged.size > 500) item { ApkNote(stringResource(R.string.compare_apk_more, arscChanged.size - 500)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApkSectionHeader(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+    )
+}
+
+@Composable
+private fun ApkNote(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(12.dp),
+    )
+}
+
+@Composable
+private fun ApkEntryRow(name: String, diff: ApkEntryDiff) {
+    val (marker, color) = when (diff) {
+        ApkEntryDiff.ADDED -> "+" to addedColor()
+        ApkEntryDiff.REMOVED -> "−" to removedColor()
+        ApkEntryDiff.CHANGED -> "~" to changedColor()
+    }
+    Row(
+        Modifier.fillMaxWidth().background(color.copy(alpha = 0.10f)).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(marker, fontFamily = FontFamily.Monospace, color = color, modifier = Modifier.width(16.dp))
+        Text(
+            name,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
