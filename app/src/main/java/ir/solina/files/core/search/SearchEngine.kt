@@ -1,5 +1,6 @@
 package ir.solina.files.core.search
 
+import ir.solina.files.core.archive.ArchiveReader
 import ir.solina.files.core.model.FileItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -58,20 +59,34 @@ object SearchEngine {
                 // skip the extra readdir per directory (audit item 27).
                 val item = FileItem.of(child, calculateChildCount = false)
                 val typeOk = !(query.onlyFiles && item.isDirectory) && !(query.onlyDirs && !item.isDirectory)
-                if (typeOk && passesFilters(item, query) && matchesName(item.name, query, nameRegex)) {
-                    if (query.content.isBlank()) {
-                        emit(SearchEvent.Found(SearchResult(item)))
-                        found++
-                    } else if (!item.isDirectory) {
-                        val hits = searchContent(child, query)
-                        if (hits.isNotEmpty()) {
-                            emit(SearchEvent.Found(SearchResult(item, hits)))
+                if (typeOk && passesFilters(item, query)) {
+                    // Batch A1: archives are searched inside (entry names and
+                    // text entry contents) instead of as plain files.
+                    if (query.searchArchives && !item.isDirectory && ArchiveReader.supports(item.name)) {
+                        val archiveHits = ArchiveSearch.searchArchive(child, query, nameRegex)
+                        if (archiveHits.isNotEmpty()) {
+                            emit(SearchEvent.Found(SearchResult(item, archiveHits = archiveHits)))
                             found++
+                            if (found >= query.maxResults) {
+                                stoppedEarly = true
+                                break@outer
+                            }
                         }
-                    }
-                    if (found >= query.maxResults) {
-                        stoppedEarly = true
-                        break@outer
+                    } else if (matchesName(item.name, query, nameRegex)) {
+                        if (query.content.isBlank()) {
+                            emit(SearchEvent.Found(SearchResult(item)))
+                            found++
+                        } else if (!item.isDirectory) {
+                            val hits = searchContent(child, query)
+                            if (hits.isNotEmpty()) {
+                                emit(SearchEvent.Found(SearchResult(item, hits)))
+                                found++
+                            }
+                        }
+                        if (found >= query.maxResults) {
+                            stoppedEarly = true
+                            break@outer
+                        }
                     }
                 }
 
