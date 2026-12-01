@@ -358,7 +358,7 @@ fun AppShell(
     PredictiveBackHandler(
         enabled = route == Route.Settings || route is Route.Customize || route == Route.RecycleBin || route is Route.Search || route is Route.ApkInfo ||
             route is Route.LsPatch || route is Route.Manifest || route is Route.SoPatcher ||
-            route is Route.Translate || route is Route.BundleConvert,
+            route is Route.Translate || route is Route.BundleConvert ||
             route == Route.ColorPicker,
     ) { events ->
         try {
