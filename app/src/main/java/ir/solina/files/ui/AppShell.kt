@@ -96,6 +96,7 @@ import ir.solina.files.core.util.IntentUtils
 import ir.solina.files.feature.apk.ApkDialog
 import ir.solina.files.feature.apk.ApkDialogActions
 import ir.solina.files.feature.apk.ApkInfoScreen
+import ir.solina.files.feature.apk.BundleConvertScreen
 import ir.solina.files.feature.apk.Il2CppScreen
 import ir.solina.files.feature.apk.JiaguScreen
 import ir.solina.files.feature.apk.LsPatchScreen
@@ -122,6 +123,7 @@ import ir.solina.files.feature.keys.ImportKeyDialog
 import ir.solina.files.feature.keys.SigningKeysScreen
 import ir.solina.files.feature.plugin.PluginsScreen
 import ir.solina.files.feature.markdown.MarkdownScreen
+import ir.solina.files.feature.translate.TranslationScreen
 import ir.solina.files.feature.media.FontViewerScreen
 import ir.solina.files.feature.pdf.PdfReaderScreen
 import ir.solina.files.feature.pdf.ReaderSource
@@ -187,6 +189,10 @@ sealed interface Route {
     /** Batch B1: OTA payload.bin viewer. */
     data class Payload(val path: String) : Route
     data class Arsc(val path: String, val entry: String?) : Route
+    /** Batch B2: APK translation mode. */
+    data class Translate(val path: String, val entry: String?) : Route
+    /** Batch B2: APKS / XAPK conversion. */
+    data class BundleConvert(val path: String) : Route
 }
 
 private sealed interface OpenDialog {
@@ -352,6 +358,7 @@ fun AppShell(
     PredictiveBackHandler(
         enabled = route == Route.Settings || route is Route.Customize || route == Route.RecycleBin || route is Route.Search || route is Route.ApkInfo ||
             route is Route.LsPatch || route is Route.Manifest || route is Route.SoPatcher ||
+            route is Route.Translate || route is Route.BundleConvert,
             route == Route.ColorPicker,
     ) { events ->
         try {
@@ -513,6 +520,7 @@ fun AppShell(
                 onLsPatch = { openDialog = null; stack.push(Route.LsPatch(d.path)) },
                 onManifest = { openDialog = null; stack.push(Route.Manifest(d.path)) },
                 onSoPatcher = { openDialog = null; stack.push(Route.SoPatcher(d.path)) },
+                onTranslate = { openDialog = null; stack.push(Route.Translate(d.path, null)) },
                 onGoTo = { folder, reveal -> locate(folder, reveal) },
                 onMessage = ::message,
             ),
@@ -523,6 +531,7 @@ fun AppShell(
             policy = policy,
             onView = { stack.push(Route.Archive(d.path)) },
             onDismiss = { openDialog = null },
+            onConvert = { openDialog = null; stack.push(Route.BundleConvert(d.path)) },
         )
         is OpenDialog.OpenWith -> OpenWithDialog(
             item = d.item,
@@ -728,6 +737,20 @@ private fun Screen(
             rootEnabled = settings.rootAccess,
             onBack = actions.pop,
             onSignApk = { p -> actions.signApk(FileItem.of(File(p))) },
+            onTranslate = { p, e -> actions.push(Route.Translate(p, e)) },
+        )
+        is Route.Translate -> TranslationScreen(
+            path = r.path,
+            entry = r.entry,
+            rootEnabled = settings.rootAccess,
+            onBack = actions.pop,
+            onSignApk = { p -> actions.signApk(FileItem.of(File(p))) },
+        )
+        is Route.BundleConvert -> BundleConvertScreen(
+            path = r.path,
+            policy = InstallPolicy(settings.rootAccess, settings.installWithRoot, settings.verifyBeforeInstall),
+            onBack = actions.pop,
+            onLocate = actions.locate,
         )
         is Route.Compare -> CompareScreen(
             leftPath = r.left,
