@@ -125,6 +125,10 @@ object FileCompare {
 
     fun isArchivePair(a: String, b: String): Boolean = ArchiveReader.isZip(a) && ArchiveReader.isZip(b)
 
+    /** Batch A1: two APKs are compared by DEX classes and resources, not as plain archives. */
+    fun isApkPair(a: String, b: String): Boolean =
+        a.endsWith(".apk", ignoreCase = true) && b.endsWith(".apk", ignoreCase = true)
+
     private data class Meta(val size: Long, val crc: Long)
 
     private fun entryMap(file: File): Map<String, Meta> = ZipFile(file).use { zip ->
