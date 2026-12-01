@@ -32,6 +32,8 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -100,6 +102,8 @@ fun RemoteScreen(
     onOpenLocalFile: (String) -> Unit,
     onLocate: (folder: String, reveal: String?) -> Unit,
     localDir: String?,
+    onDiscover: () -> Unit = {},
+    onFolderSync: () -> Unit = {},
     vm: RemoteViewModel = viewModel(),
 ) {
     val ui by vm.state.collectAsStateWithLifecycle()
@@ -214,16 +218,36 @@ fun RemoteScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             val session = ui.session
             if (session == null) {
-                ConnectionsList(
-                    connections = ui.connections,
-                    onConnect = { vm.connect(it) },
-                    onSsh = { openSsh(it, null) },
-                    onEdit = { if (it.protocol == RemoteProtocol.SAF) renameLocal = it else { editor = it; showEditor = true } },
-                    onDelete = {
-                        if (it.protocol == RemoteProtocol.SAF) SafFileSystem.release(context, it.host)
-                        vm.deleteConnection(it.id)
-                    },
-                )
+                Column(Modifier.fillMaxSize()) {
+                    // Batch A2: entry points for LAN server discovery and
+                    // folder sync, above the saved storages.
+                    ListItem(
+                        leadingContent = { Icon(Icons.Rounded.Wifi, null, tint = MaterialTheme.colorScheme.primary) },
+                        headlineContent = { Text(stringResource(R.string.discovery_title)) },
+                        supportingContent = { Text(stringResource(R.string.discovery_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.clickable { onDiscover() },
+                    )
+                    HorizontalDivider()
+                    ListItem(
+                        leadingContent = { Icon(Icons.Rounded.Sync, null, tint = MaterialTheme.colorScheme.primary) },
+                        headlineContent = { Text(stringResource(R.string.sync_title)) },
+                        supportingContent = { Text(stringResource(R.string.sync_pairs_empty_body), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.clickable { onFolderSync() },
+                    )
+                    HorizontalDivider()
+                    Box(Modifier.weight(1f)) {
+                        ConnectionsList(
+                            connections = ui.connections,
+                            onConnect = { vm.connect(it) },
+                            onSsh = { openSsh(it, null) },
+                            onEdit = { if (it.protocol == RemoteProtocol.SAF) renameLocal = it else { editor = it; showEditor = true } },
+                            onDelete = {
+                                if (it.protocol == RemoteProtocol.SAF) SafFileSystem.release(context, it.host)
+                                vm.deleteConnection(it.id)
+                            },
+                        )
+                    }
+                }
             } else {
                 Browser(
                     entries = session.entries,
