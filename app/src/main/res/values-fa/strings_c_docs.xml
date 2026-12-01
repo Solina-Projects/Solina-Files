@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch C: PDF to Word / long image, Office preview, JSON viewer, SVG convert, text batch tools -->
+    <string name="c_docs_json">JSON</string>
+    <string name="c_docs_svg">SVG</string>
+    <string name="c_docs_office">پیش‌نمایش آفیس</string>
+    <string name="c_docs_text_tools">ابزارهای متنی</string>
+
+    <string name="c_docs_pdf_save_docx">ذخیره به‌صورت Word (.docx)</string>
+    <string name="c_docs_pdf_save_long_image">ذخیره تصویر بلند</string>
+    <string name="c_docs_pdf_exporting_docx">در حال ساخت فایل Word…</string>
+    <string name="c_docs_pdf_rendering_long">در حال ساخت تصویر بلند…</string>
+    <string name="c_docs_pdf_long_image_failed">تصویر بلند ذخیره نشد</string>
+    <string name="c_docs_pdf_no_text_docx">این PDF متنی برای خروجی ندارد</string>
+
+    <string name="c_docs_office_title">پیش‌نمایش آفیس</string>
+    <string name="c_docs_office_hint">فقط پیش‌نمایش: متن و اطلاعات فایل. نمایش کامل آفیس بدون رندر آفیس روی این دستگاه ممکن نیست.</string>
+    <string name="c_docs_office_kind_word">سند Word</string>
+    <string name="c_docs_office_kind_excel">صفحه گسترده Excel</string>
+    <string name="c_docs_office_kind_powerpoint">ارائه PowerPoint</string>
+    <string name="c_docs_office_kind_odf">فایل OpenDocument</string>
+    <string name="c_docs_office_kind_legacy">فایل آفیس قدیمی</string>
+    <string name="c_docs_office_kind_ofd">فایل OFD</string>
+    <string name="c_docs_office_kind_unknown">سند ناشناخته</string>
+    <string name="c_docs_office_note_legacy">فایل‌های قدیمی .doc و .xls و .ppt با قالب باینری OLE2 هستند و روی این دستگاه خوانده نمی‌شوند.</string>
+    <string name="c_docs_office_note_ofd">فایل‌های OFD روی این دستگاه پیش‌نمایش ندارند.</string>
+    <string name="c_docs_office_note_unknown">این نوع فایل پیش‌نمایش ندارد.</string>
+    <string name="c_docs_office_note_unreadable">فایل خوانده نشد؛ شاید خراب است.</string>
+    <string name="c_docs_office_units_paragraphs">%1$d پاراگراف</string>
+    <string name="c_docs_office_units_sheets">%1$d برگه</string>
+    <string name="c_docs_office_units_slides">%1$d اسلاید</string>
+    <string name="c_docs_office_text">متن</string>
+    <string name="c_docs_office_no_text">در این فایل متنی پیدا نشد.</string>
+    <string name="c_docs_office_truncated">%1$d کاراکتر اول متن نمایش داده شده است.</string>
+    <string name="c_docs_office_creator">نویسنده</string>
+    <string name="c_docs_office_created">ساخته‌شده</string>
+    <string name="c_docs_office_modified">آخرین تغییر</string>
+
+    <string name="c_docs_json_title">نمایشگر JSON</string>
+    <string name="c_docs_json_format">مرتب‌کردن</string>
+    <string name="c_docs_json_minify">فشرده‌کردن</string>
+    <string name="c_docs_json_save_formatted">ذخیره مرتب‌شده</string>
+    <string name="c_docs_json_saved">JSON مرتب‌شده با نام %1$s ذخیره شد</string>
+    <string name="c_docs_json_save_failed">ذخیره نشد: %1$s</string>
+    <string name="c_docs_json_invalid">JSON نامعتبر است</string>
+    <string name="c_docs_json_valid">JSON معتبر است · %1$d گره</string>
+    <string name="c_docs_json_empty">این فایل خالی است.</string>
+    <string name="c_docs_json_expand_all">باز کردن همه</string>
+    <string name="c_docs_json_collapse_all">بستن همه</string>
+    <string name="c_docs_json_root">ریشه</string>
+    <string name="c_docs_json_object">شیء · %1$d</string>
+    <string name="c_docs_json_array">آرایه · %1$d</string>
+
+    <string name="c_docs_svg_title">نمایشگر SVG</string>
+    <string name="c_docs_svg_convert">ذخیره به‌صورت VectorDrawable</string>
+    <string name="c_docs_svg_saved">VectorDrawable با نام %1$s ذخیره شد</string>
+    <string name="c_docs_svg_save_failed">ذخیره نشد: %1$s</string>
+    <string name="c_docs_svg_copy_xml">کپی XML</string>
+    <string name="c_docs_svg_shapes">%1$d شکل</string>
+    <string name="c_docs_svg_viewbox">ViewBox</string>
+    <string name="c_docs_svg_size">اندازه</string>
+    <string name="c_docs_svg_warnings">محدودیت‌های این پیش‌نمایش</string>
+    <string name="c_docs_svg_xml">XML مربوط به VectorDrawable</string>
+    <string name="c_docs_svg_no_shapes">در این SVG شکل قابل رسم پیدا نشد.</string>
+    <string name="c_docs_svg_hint">فقط زیرمجموعه: rect و circle و ellipse و line و polyline و polygon و path تبدیل می‌شوند؛ گرادیان و متن و بقیه المان‌ها نادیده گرفته می‌شوند.</string>
+
+    <string name="c_docs_text_batch_title">ابزارهای متنی</string>
+    <string name="c_docs_text_batch_merge">ادغام فایل‌ها</string>
+    <string name="c_docs_text_batch_transcode">تغییر کدگذاری</string>
+    <string name="c_docs_text_batch_add_files">افزودن فایل</string>
+    <string name="c_docs_text_batch_no_files">هنوز فایلی اضافه نشده است. فایل‌های متنی را اضافه کنید تا ادغام شوند یا کدگذاری‌شان عوض شود.</string>
+    <string name="c_docs_text_batch_source">کدگذاری مبدا</string>
+    <string name="c_docs_text_batch_target">کدگذاری مقصد</string>
+    <string name="c_docs_text_batch_auto">تشخیص خودکار</string>
+    <string name="c_docs_text_batch_separator">جداکننده بین فایل‌ها</string>
+    <string name="c_docs_text_batch_headers">گذاشتن سربرگ نام فایل پیش از هر فایل</string>
+    <string name="c_docs_text_batch_line_endings">پایان خط</string>
+    <string name="c_docs_text_batch_output_name">نام فایل خروجی</string>
+    <string name="c_docs_text_batch_run">اجرا</string>
+    <string name="c_docs_text_batch_done">انجام شد: %1$s</string>
+    <string name="c_docs_text_batch_failed">ناموفق بود: %1$s</string>
+    <string name="c_docs_text_batch_files">%1$d فایل</string>
+    <string name="c_docs_text_batch_hint">خروجی در پوشه Downloads ذخیره می‌شود. فایل‌های باینری نادیده گرفته می‌شوند.</string>
+    <string name="c_docs_text_batch_output_dir">Downloads</string>
+</resources>
