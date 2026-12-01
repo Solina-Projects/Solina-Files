@@ -2,8 +2,16 @@
 <data-extraction-rules>
     <cloud-backup>
         <include domain="file" path="datastore/" />
+        <!-- Batch A1: credential stores must never leave the device in a backup. -->
+        <exclude domain="file" path="datastore/solina_remotes.preferences_pb" />
+        <exclude domain="file" path="datastore/solina_mcp.preferences_pb" />
+        <exclude domain="file" path="remote-credentials.key" />
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="datastore/" />
+        <!-- Batch A1: credential stores must never leave the device in a backup. -->
+        <exclude domain="file" path="datastore/solina_remotes.preferences_pb" />
+        <exclude domain="file" path="datastore/solina_mcp.preferences_pb" />
+        <exclude domain="file" path="remote-credentials.key" />
     </device-transfer>
 </data-extraction-rules>
