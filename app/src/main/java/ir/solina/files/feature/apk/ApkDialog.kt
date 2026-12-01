@@ -92,6 +92,8 @@ data class ApkDialogActions(
     val onSign: () -> Unit,
     val onDetails: () -> Unit,
     val onDexTools: () -> Unit,
+    val onIl2Cpp: () -> Unit,
+    val onJiagu: () -> Unit,
     val onLsPatch: () -> Unit,
     val onManifest: () -> Unit,
     val onSoPatcher: () -> Unit,
@@ -406,6 +408,8 @@ private fun ButtonRow(
                     DropdownMenuItem(text = { Text(stringResource(R.string.common_sign_apk)) }, onClick = { menu = false; actions.onSign() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.apk_details)) }, onClick = { menu = false; actions.onDetails() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.apk_dex_tools)) }, onClick = { menu = false; actions.onDexTools() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.b1_il2cpp_title)) }, onClick = { menu = false; actions.onIl2Cpp() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.b1_jiagu_title)) }, onClick = { menu = false; actions.onJiagu() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.b1_apk_lspatch)) }, onClick = { menu = false; actions.onLsPatch() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.b1_apk_manifest)) }, onClick = { menu = false; actions.onManifest() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.b1_apk_so)) }, onClick = { menu = false; actions.onSoPatcher() })
