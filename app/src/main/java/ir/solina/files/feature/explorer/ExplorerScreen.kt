@@ -150,6 +150,7 @@ import ir.solina.files.feature.explorer.components.CreateLinkDialog
 import ir.solina.files.feature.explorer.components.DeleteDialog
 import ir.solina.files.feature.explorer.components.EncryptDialog
 import ir.solina.files.feature.explorer.components.ExplorerBottomBar
+import ir.solina.files.feature.explorer.components.GoToPathDialog
 import ir.solina.files.feature.explorer.components.InputDialog
 import ir.solina.files.feature.explorer.components.InputSelection
 import ir.solina.files.feature.explorer.components.ItemActionSheet
@@ -1000,10 +1001,9 @@ fun ExplorerScreen(
             onConfirm = { request -> vm.signApk(d.item, request); dialog = Dialog.None },
             onDismiss = { dialog = Dialog.None },
         )
-        is Dialog.JumpTo -> InputDialog(
-            title = stringResource(R.string.explorer_jump_to_path), label = stringResource(R.string.common_path), initial = paneState(d.pane).path,
-            confirmText = stringResource(R.string.explorer_go), select = InputSelection.ALL, ltr = true,
-            onConfirm = { vm.openPath(d.pane, it.trim()); dialog = Dialog.None },
+        is Dialog.JumpTo -> GoToPathDialog(
+            initialPath = paneState(d.pane).path,
+            onConfirm = { vm.openPath(d.pane, it); dialog = Dialog.None },
             onDismiss = { dialog = Dialog.None },
         )
         is Dialog.Rename -> InputDialog(
