@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch D: OCR + MTExplorer UI bits (directional copy, swipe-to-select, go-to-path) -->
+    <string name="d_copy_arrow_right">Copy →</string>
+    <string name="d_copy_arrow_left">← Copy</string>
+    <string name="d_move_arrow_right">Move →</string>
+    <string name="d_move_arrow_left">← Move</string>
+    <string name="d_goto_history">Recent paths</string>
+    <string name="d_goto_clear_history">Clear</string>
+    <string name="d_goto_not_a_folder">That path is not a folder.</string>
+    <string name="d_ocr_title">Text from image</string>
+    <string name="d_ocr_image">Recognise text in this image</string>
+    <string name="d_ocr_page_menu">Recognise text on this page</string>
+    <string name="d_ocr_running">Reading text…</string>
+    <string name="d_ocr_no_text">No text was found.</string>
+    <string name="d_ocr_failed">Text recognition failed.</string>
+    <string name="d_ocr_needs_play">Text recognition needs Google Play Services on this device. Install or update it, then try again.</string>
+    <string name="d_ocr_latin_note">On-device recognition reads Latin-script text only; Persian and Arabic script are not supported.</string>
+</resources>
