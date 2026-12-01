@@ -142,6 +142,10 @@ import ir.solina.files.feature.settings.SettingsScreen
 import ir.solina.files.feature.settings.ToolbarTab
 import ir.solina.files.feature.share.ShareScreen
 import ir.solina.files.feature.sync.FolderSyncScreen
+import ir.solina.files.feature.sqlite.SqliteScreen
+import ir.solina.files.feature.logcat.LogcatScreen
+import ir.solina.files.feature.process.ProcessScreen
+import ir.solina.files.feature.batchops.BatchOpsScreen
 import ir.solina.files.feature.termux.LanguagesScreen
 import ir.solina.files.feature.trash.RecycleBinScreen
 import ir.solina.files.ui.drawer.DrawerActions
@@ -199,6 +203,11 @@ sealed interface Route {
     data class Obfuscate(val path: String) : Route
     /** Batch B2: one-click APK mods. */
     data class ApkMods(val path: String) : Route
+    /** Batch C: SQLite editor, logcat reader, process manager, batch app ops. */
+    data class Sqlite(val path: String) : Route
+    data object Logcat : Route
+    data object Processes : Route
+    data object BatchOps : Route
 }
 
 private sealed interface OpenDialog {
@@ -318,6 +327,7 @@ fun AppShell(
             Opener.DEX_EDITOR -> stack.push(Route.Dex(item.path))
             Opener.ARSC_EDITOR -> stack.push(Route.Arsc(item.path, null))
             Opener.PAYLOAD_VIEWER -> stack.push(Route.Payload(item.path))
+            Opener.SQLITE_EDITOR -> stack.push(Route.Sqlite(item.path))
         }
     }
 
@@ -366,7 +376,8 @@ fun AppShell(
             route is Route.LsPatch || route is Route.Manifest || route is Route.SoPatcher ||
             route is Route.Translate || route is Route.BundleConvert ||
             route is Route.Obfuscate || route is Route.ApkMods ||
-            route == Route.ColorPicker,
+            route == Route.ColorPicker ||
+            route is Route.Sqlite || route == Route.Logcat || route == Route.Processes || route == Route.BatchOps,
     ) { events ->
         try {
             events.collect { backProgress = it.progress }
@@ -426,6 +437,9 @@ fun AppShell(
                         onColorPicker = { push(Route.ColorPicker) },
                         onSigningKeys = { push(Route.SigningKeys) },
                         onPlugins = { push(Route.Plugins) },
+                        onLogcat = { push(Route.Logcat) },
+                        onProcesses = { push(Route.Processes) },
+                        onBatchOps = { push(Route.BatchOps) },
                         onVault = {
                             vm.openVault()
                             scope.launch { drawerState.close() }
@@ -696,6 +710,10 @@ private fun Screen(
         )
         is Route.Obfuscate -> ObfuscateScreen(path = r.path, onBack = actions.pop)
         is Route.ApkMods -> ApkModsScreen(path = r.path, onBack = actions.pop)
+        is Route.Sqlite -> SqliteScreen(path = r.path, onBack = actions.pop)
+        Route.Logcat -> LogcatScreen(onBack = actions.pop)
+        Route.Processes -> ProcessScreen(onBack = actions.pop)
+        Route.BatchOps -> BatchOpsScreen(onBack = actions.pop)
         is Route.Archive -> {
             // Perf item 16: select only the inactive pane path instead of
             // reading the whole explorer state, so explorer changes do not
