@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch A2: server discovery, Dhizuku, folder sync, tabs -->
+    <string name="discovery_title">发现服务器</string>
+    <string name="discovery_scanning">正在扫描网络…</string>
+    <string name="discovery_scan">重新扫描</string>
+    <string name="discovery_empty">尚未找到服务器</string>
+    <string name="discovery_empty_body">请确认服务器在同一 Wi-Fi 网络上，并且已开启文件共享。</string>
+    <string name="discovery_found">在您的网络中找到</string>
+    <string name="discovery_add">添加</string>
+    <string name="discovery_added">已添加服务器：%1$s</string>
+    <string name="discovery_add_failed">无法添加服务器</string>
+    <string name="discovery_nsd">已发布的服务</string>
+    <string name="discovery_sweep">网络扫描</string>
+    <string name="discovery_hint">点按服务器即可添加。之后可以更改名称、登录信息和文件夹。</string>
+    <string name="discovery_no_network">未找到本地网络</string>
+
+    <string name="settings_dhizuku">Dhizuku</string>
+    <string name="settings_dhizuku_footer">Dhizuku 与本应用共享设备所有者权限，类似 Shizuku，但通过设备所有者实现。需要已激活的 Dhizuku 应用。</string>
+    <string name="settings_dhizuku_access">使用 Dhizuku</string>
+    <string name="settings_dhizuku_off">关闭</string>
+    <string name="settings_dhizuku_install">请先安装并激活 Dhizuku 应用</string>
+    <string name="settings_dhizuku_start">启动 Dhizuku</string>
+    <string name="settings_dhizuku_allow">请在 Dhizuku 中允许访问</string>
+    <string name="settings_dhizuku_on">Dhizuku 已就绪</string>
+    <string name="settings_kw_dhizuku">Dhizuku 设备所有者 特权访问</string>
+    <string name="settings_summary_dhizuku_on">Dhizuku 已开启</string>
+    <string name="settings_summary_dhizuku_off">Dhizuku 已关闭</string>
+
+    <string name="sync_title">文件夹同步</string>
+    <string name="sync_pairs_empty">暂无同步配对</string>
+    <string name="sync_pairs_empty_body">将此设备上的文件夹与服务器上的文件夹同步。</string>
+    <string name="sync_new_pair">新建同步配对</string>
+    <string name="sync_edit_pair">编辑同步配对</string>
+    <string name="sync_local_folder">此设备上的文件夹</string>
+    <string name="sync_remote_server">服务器</string>
+    <string name="sync_remote_folder">服务器上的文件夹</string>
+    <string name="sync_direction">方向</string>
+    <string name="sync_direction_upload">仅上传（本设备 → 服务器）</string>
+    <string name="sync_direction_download">仅下载（服务器 → 本设备）</string>
+    <string name="sync_direction_two_way">双向（较新的为准）</string>
+    <string name="sync_name">名称</string>
+    <string name="sync_run">立即同步</string>
+    <string name="sync_preview">预览更改</string>
+    <string name="sync_preview_empty">所有内容已同步。</string>
+    <string name="sync_upload">上传</string>
+    <string name="sync_download">下载</string>
+    <string name="sync_delete_local">在此删除</string>
+    <string name="sync_delete_remote">在服务器上删除</string>
+    <string name="sync_skip">跳过</string>
+    <string name="sync_running">正在同步…</string>
+    <string name="sync_done">同步完成：已复制 %1$d 个，已删除 %2$d 个</string>
+    <string name="sync_failed">同步失败：%1$s</string>
+    <string name="sync_no_server">请先添加服务器（网络 → 添加存储）</string>
+    <string name="sync_pair_saved">同步配对已保存</string>
+    <string name="sync_delete_pair">删除同步配对</string>
+    <string name="sync_delete_pair_body">删除此同步配对？已同步的文件不会被删除。</string>
+    <string name="sync_progress_files">第 %1$d / %2$d 个文件</string>
+
+    <string name="tabs_new">新建标签页</string>
+    <string name="tabs_close">关闭标签页</string>
+</resources>
