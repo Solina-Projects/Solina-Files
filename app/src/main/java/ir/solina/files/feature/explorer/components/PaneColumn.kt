@@ -701,8 +701,6 @@ private fun SwipeSelectBackground(target: SwipeToDismissBoxValue) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
 // Breadcrumb summary: show at most maxSegments trailing segments of an
 // absolute path; earlier segments collapse to "…". The current folder
 // (last segment) is always visible. Non-absolute paths show as-is.
@@ -713,6 +711,8 @@ private fun summarizePath(path: String, maxSegments: Int): String {
     return "…/" + segments.takeLast(maxSegments).joinToString("/")
 }
 
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
 private fun PathHeader(
     path: String,
     display: String?,
