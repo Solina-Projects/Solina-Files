@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch B2: APK obfuscation suite + one-click APK mods -->
+    <string name="b2_obfus_title">APK 混淆</string>
+    <string name="b2_obfus_hint">加密字符串、加固控制流并缩短私有方法和字段名。完成后 APK 会重新签名，并保存在原文件旁边。</string>
+    <string name="b2_obfus_limits">限制：Dex2C 和虚拟机保护（VM-protect）需要原生代码，此处不包含。不重命名类（会破坏清单文件和反射）。通过反射按名调用的私有方法在重命名后可能失效。</string>
+    <string name="b2_obfus_opt_strings">加密字符串</string>
+    <string name="b2_obfus_opt_strings_desc">加密代码中的文本；运行时恢复原始值。</string>
+    <string name="b2_obfus_opt_flow">加固控制流</string>
+    <string name="b2_obfus_opt_flow_desc">在 return 之前插入恒真分支和死代码。</string>
+    <string name="b2_obfus_opt_rename">重命名成员</string>
+    <string name="b2_obfus_opt_rename_desc">将顶层类的私有方法和字段名缩短（a、b、…）。</string>
+    <string name="b2_obfus_apply">混淆并签名</string>
+    <string name="b2_obfus_pick_one">请先至少选择一项。</string>
+    <string name="b2_obfus_done">已混淆的 APK：%1$s</string>
+    <string name="b2_obfus_found">%1$s 个类 · %2$s 个 dex 文件</string>
+    <string name="b2_obfus_rename_plan">将重命名 %1$s 个成员</string>
+    <string name="b2_obfus_step_patch">正在修补 dex</string>
+    <string name="b2_obfus_step_dex">正在修补 %1$s</string>
+    <string name="b2_obfus_no_dex">%1$s 中没有 dex 文件</string>
+    <string name="b2_obfus_skip_class">已跳过 %1$s：%2$s</string>
+    <string name="b2_obfus_reassemble_failed">无法重新组装</string>
+    <string name="b2_obfus_extra_exists">%1$s 已存在于此 dex 中——已跳过注入的副本</string>
+    <string name="b2_obfus_result_strings">已加密 %1$d 个字符串</string>
+    <string name="b2_obfus_result_methods">已加固 %1$d 个方法</string>
+    <string name="b2_obfus_result_renamed">已重命名 %1$d 个成员</string>
+    <string name="b2_obfus_result_skipped">已跳过 %1$d 个类</string>
+
+    <string name="b2_mods_title">一键 APK 修改</string>
+    <string name="b2_mods_hint">勾选需要的修改，一键应用。APK 会被复制、修补并重新签名；原文件保持不变。</string>
+    <string name="b2_mods_limits">限制：去除 Xposed 检测和弹窗是启发式方法，只覆盖常见模式。被删除的弹窗可能留下一个空对话框。FLAG_SECURE 仅作用于 Activity。</string>
+    <string name="b2_mods_opt_xposed">去除 Xposed 检测</string>
+    <string name="b2_mods_opt_xposed_desc">检测 Xposed 的方法将返回 false。</string>
+    <string name="b2_mods_opt_popup">去除弹窗和对话框</string>
+    <string name="b2_mods_opt_popup_desc">移除对话框、提示框和弹窗的显示。</string>
+    <string name="b2_mods_opt_log">去除 Log 调用</string>
+    <string name="b2_mods_opt_log_desc">移除 Log、Timber 和 println 调用。</string>
+    <string name="b2_mods_opt_secure">禁止截图</string>
+    <string name="b2_mods_opt_secure_desc">为所有 Activity 设置 FLAG_SECURE。</string>
+    <string name="b2_mods_opt_crash">捕获崩溃日志</string>
+    <string name="b2_mods_opt_crash_desc">崩溃时将原因写入应用文件中的 crash.log。</string>
+    <string name="b2_mods_opt_rename">重命名包名</string>
+    <string name="b2_mods_opt_rename_desc">更改应用包名（类似克隆）。</string>
+    <string name="b2_mods_new_package">新包名</string>
+    <string name="b2_mods_rename_hint">留空表示不更改包名。</string>
+    <string name="b2_mods_nothing_selected">请先至少选择一项修改。</string>
+    <string name="b2_mods_apply">应用并签名</string>
+    <string name="b2_mods_done">已修改的 APK：%1$s</string>
+    <string name="b2_mods_step_patch">正在应用修改</string>
+    <string name="b2_mods_result_xposed">已去除 %1$d 处 Xposed 检测</string>
+    <string name="b2_mods_result_popup">已去除 %1$d 个弹窗</string>
+    <string name="b2_mods_result_log">已去除 %1$d 处日志调用</string>
+    <string name="b2_mods_result_secure">已保护 %1$d 个 Activity</string>
+    <string name="b2_mods_result_crash">崩溃日志已安装到 %1$d 处</string>
+    <string name="b2_mods_result_renamed">包名已更改</string>
+    <string name="b2_mods_result_none">没有找到可修改的内容——APK 仅被复制并签名，未作更改。</string>
+    <string name="b2_output_saved">输出：%1$s</string>
+</resources>
