@@ -152,9 +152,10 @@ fun SvgScreen(
                 }
             }
             Card(Modifier.fillMaxWidth()) {
-                if (preview != null) {
+                val bmp = preview
+                if (bmp != null) {
                     Image(
-                        bitmap = preview.asImageBitmap(),
+                        bitmap = bmp.asImageBitmap(),
                         contentDescription = null,
                         contentScale = ContentScale.FillWidth,
                         modifier = Modifier.fillMaxWidth(),
