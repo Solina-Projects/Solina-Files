@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch A2: server discovery, Dhizuku, folder sync, tabs -->
+    <string name="discovery_title">Поиск серверов</string>
+    <string name="discovery_scanning">Сканирование сети…</string>
+    <string name="discovery_scan">Сканировать снова</string>
+    <string name="discovery_empty">Серверы пока не найдены</string>
+    <string name="discovery_empty_body">Убедитесь, что сервер в той же сети Wi-Fi и общий доступ к файлам включён.</string>
+    <string name="discovery_found">Найдено в вашей сети</string>
+    <string name="discovery_add">Добавить</string>
+    <string name="discovery_added">Сервер добавлен: %1$s</string>
+    <string name="discovery_add_failed">Не удалось добавить сервер</string>
+    <string name="discovery_nsd">Объявленные службы</string>
+    <string name="discovery_sweep">Сканирование сети</string>
+    <string name="discovery_hint">Нажмите на сервер, чтобы добавить его. Имя, логин и папку можно изменить позже.</string>
+    <string name="discovery_no_network">Локальная сеть не найдена</string>
+
+    <string name="settings_dhizuku">Dhizuku</string>
+    <string name="settings_dhizuku_footer">Dhizuku делится доступом владельца устройства с этим приложением — как Shizuku, но через владельца устройства. Нужно активированное приложение Dhizuku.</string>
+    <string name="settings_dhizuku_access">Использовать Dhizuku</string>
+    <string name="settings_dhizuku_off">Выкл.</string>
+    <string name="settings_dhizuku_install">Сначала установите и активируйте приложение Dhizuku</string>
+    <string name="settings_dhizuku_start">Запустите Dhizuku</string>
+    <string name="settings_dhizuku_allow">Разрешите доступ в Dhizuku</string>
+    <string name="settings_dhizuku_on">Dhizuku готов</string>
+    <string name="settings_kw_dhizuku">Dhizuku владелец устройства привилегированный доступ</string>
+    <string name="settings_summary_dhizuku_on">Dhizuku вкл.</string>
+    <string name="settings_summary_dhizuku_off">Dhizuku выкл.</string>
+
+    <string name="sync_title">Синхронизация папок</string>
+    <string name="sync_pairs_empty">Пар синхронизации пока нет</string>
+    <string name="sync_pairs_empty_body">Синхронизируйте папку на этом устройстве с папкой на одном из ваших серверов.</string>
+    <string name="sync_new_pair">Новая пара синхронизации</string>
+    <string name="sync_edit_pair">Изменить пару синхронизации</string>
+    <string name="sync_local_folder">Папка на этом устройстве</string>
+    <string name="sync_remote_server">Сервер</string>
+    <string name="sync_remote_folder">Папка на сервере</string>
+    <string name="sync_direction">Направление</string>
+    <string name="sync_direction_upload">Только загрузка (устройство → сервер)</string>
+    <string name="sync_direction_download">Только скачивание (сервер → устройство)</string>
+    <string name="sync_direction_two_way">Двусторонняя (побеждает более новый)</string>
+    <string name="sync_name">Имя</string>
+    <string name="sync_run">Синхронизировать</string>
+    <string name="sync_preview">Предпросмотр изменений</string>
+    <string name="sync_preview_empty">Всё уже синхронизировано.</string>
+    <string name="sync_upload">Загрузить</string>
+    <string name="sync_download">Скачать</string>
+    <string name="sync_delete_local">Удалить здесь</string>
+    <string name="sync_delete_remote">Удалить на сервере</string>
+    <string name="sync_skip">Пропустить</string>
+    <string name="sync_running">Синхронизация…</string>
+    <string name="sync_done">Синхронизация завершена: скопировано %1$d, удалено %2$d</string>
+    <string name="sync_failed">Ошибка синхронизации: %1$s</string>
+    <string name="sync_no_server">Сначала добавьте сервер (Сеть → Добавить хранилище)</string>
+    <string name="sync_pair_saved">Пара синхронизации сохранена</string>
+    <string name="sync_delete_pair">Удалить пару синхронизации</string>
+    <string name="sync_delete_pair_body">Удалить эту пару? Синхронизированные файлы удалены не будут.</string>
+    <string name="sync_progress_files">%1$d из %2$d файлов</string>
+
+    <string name="tabs_new">Новая вкладка</string>
+    <string name="tabs_close">Закрыть вкладку</string>
+</resources>
