@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch D: OCR + MTExplorer UI bits (directional copy, swipe-to-select, go-to-path) -->
+    <string name="d_copy_arrow_right">→ کپی</string>
+    <string name="d_copy_arrow_left">کپی ←</string>
+    <string name="d_move_arrow_right">→ انتقال</string>
+    <string name="d_move_arrow_left">انتقال ←</string>
+    <string name="d_goto_history">مسیرهای اخیر</string>
+    <string name="d_goto_clear_history">پاک‌کردن</string>
+    <string name="d_goto_not_a_folder">این مسیر پوشه نیست.</string>
+    <string name="d_ocr_title">متن تصویر</string>
+    <string name="d_ocr_image">تشخیص متن این تصویر</string>
+    <string name="d_ocr_page_menu">تشخیص متن این صفحه</string>
+    <string name="d_ocr_running">در حال خواندن متن…</string>
+    <string name="d_ocr_no_text">متنی پیدا نشد.</string>
+    <string name="d_ocr_failed">تشخیص متن ناموفق بود.</string>
+    <string name="d_ocr_needs_play">تشخیص متن به سرویس‌های گوگل‌پلی روی این دستگاه نیاز دارد. آن را نصب یا به‌روز کنید و دوباره تلاش کنید.</string>
+    <string name="d_ocr_latin_note">تشخیص روی دستگاه فقط متن لاتین را می‌خواند؛ متن فارسی و عربی پشتیبانی نمی‌شود.</string>
+</resources>
