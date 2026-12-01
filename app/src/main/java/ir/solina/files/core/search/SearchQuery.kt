@@ -24,13 +24,22 @@ data class SearchQuery(
     val excludePaths: List<String> = emptyList(),
     val maxResults: Int = 2000,
     val maxHitsPerFile: Int = 50,
+    /** Batch A1: also look inside archives (ZIP/7z/TAR/…) for matching entries. */
+    val searchArchives: Boolean = false,
 )
 
 data class ContentHit(val line: Int, val column: Int, val preview: String)
 
+/**
+ * Batch A1: one match inside an archive. [line] is 0 when the entry *name*
+ * matched, otherwise the 1-based line number inside the entry's text.
+ */
+data class ArchiveHit(val entryPath: String, val line: Int, val column: Int, val preview: String)
+
 data class SearchResult(
     val item: FileItem,
     val contentHits: List<ContentHit> = emptyList(),
+    val archiveHits: List<ArchiveHit> = emptyList(),
 )
 
 sealed interface SearchEvent {
