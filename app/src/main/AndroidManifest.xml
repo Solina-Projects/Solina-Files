@@ -2,6 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Batch A2: Dhizuku-API 2.5.4 declares minSdk 26 while the app keeps
+         minSdk 24. Dhizuku itself needs Android 8.0+, so DhizukuManager
+         never touches the Dhizuku API below API 26; this only lets the
+         manifest merger accept the library (same fix as other minSdk 23
+         apps shipping Dhizuku-API 2.5.4). -->
+    <uses-sdk tools:overrideLibrary="com.rosan.dhizuku.api,rikka.shizuku.api" />
+
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
