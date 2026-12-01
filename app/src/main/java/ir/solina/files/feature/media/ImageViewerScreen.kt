@@ -22,6 +22,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
@@ -88,7 +89,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ImageViewerScreen(path: String, showHidden: Boolean, onBack: () -> Unit, onOpenWith: (FileItem) -> Unit) {
+fun ImageViewerScreen(path: String, showHidden: Boolean, onBack: () -> Unit, onOpenWith: (FileItem) -> Unit, onEdit: (String) -> Unit = {}) {
     val context = LocalContext.current
     val list by produceState<MediaList?>(null, path) {
         value = withContext(Dispatchers.IO) { MediaSiblings.of(File(path), FileKind.IMAGE, showHidden) }
@@ -151,6 +152,9 @@ fun ImageViewerScreen(path: String, showHidden: Boolean, onBack: () -> Unit, onO
                 }
                 IconButton(onClick = { onOpenWith(FileItem.of(current)) }) {
                     Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = stringResource(R.string.media_open_with), tint = Color.White)
+                }
+                IconButton(onClick = { onEdit(current.path) }) {
+                    Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.cmedia_image_editor_title), tint = Color.White)
                 }
                 IconButton(onClick = { info = current }) {
                     Icon(Icons.Rounded.Info, contentDescription = stringResource(R.string.media_image_info), tint = Color.White)
