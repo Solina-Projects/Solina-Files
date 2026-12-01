@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch B2: APK translation mode + APKS / XAPK conversion -->
+    <string name="b2_apk_translate">翻译 APK</string>
+
+    <string name="b2_translate_title">翻译 APK</string>
+    <string name="b2_translate_hint">将此 APK 的字符串翻译成另一种语言。先选择源语言和目标语言，点按任意字符串并输入译文；点「保存」后全部译文将写入 APK。本版本不支持复数形式和数组的翻译。</string>
+    <string name="b2_translate_source">源语言</string>
+    <string name="b2_translate_target">目标语言</string>
+    <string name="b2_translate_default_locale">默认</string>
+    <string name="b2_translate_new_locale">新语言…</string>
+    <string name="b2_translate_add_locale_title">添加语言</string>
+    <string name="b2_translate_locale_code">语言代码（例如 fa）</string>
+    <string name="b2_translate_locale_code_hint">两到三个字母的语言代码；如需指定地区，例如 en-rUS。</string>
+    <string name="b2_translate_invalid_locale">语言代码无效；例如 fa 或 en-rUS。</string>
+    <string name="b2_translate_locale_exists">该语言已存在。</string>
+    <string name="b2_translate_only_missing">仅显示未翻译</string>
+    <string name="b2_translate_search">搜索字符串</string>
+    <string name="b2_translate_missing">未翻译</string>
+    <string name="b2_translate_empty">该语言下没有字符串。</string>
+    <string name="b2_translate_count">共 %1$d 条 · 未翻译 %2$d 条</string>
+    <string name="b2_translate_source_text">原文</string>
+    <string name="b2_translate_target_text">译文</string>
+    <string name="b2_translate_saving">正在保存翻译</string>
+    <string name="b2_translate_saved">已保存 %1$d 条翻译</string>
+    <string name="b2_translate_axml">XML 字符串</string>
+    <string name="b2_translate_arsc">ARSC 字符串</string>
+    <string name="b2_translate_axml_hint">直接写在布局和菜单文件中的固定文本（不在字符串表中）。修改后，该 XML 文件将重新编码并写入 APK。</string>
+    <string name="b2_translate_axml_none">在此 APK 的 XML 文件中未找到文本字符串。</string>
+    <string name="b2_translate_axml_saved">文件 %1$s 已保存</string>
+    <string name="b2_translate_no_strings">此 APK 没有文本字符串。</string>
+    <string name="b2_translate_cant_read">无法读取字符串表。</string>
+    <string name="b2_translate_new_locale_note">新语言将以默认语言为基础创建。未翻译的字符串将以默认语言显示。</string>
+    <string name="b2_translate_no_source">该字符串在源语言中没有文本。</string>
+
+    <string name="b2_convert_title">转换 APK 包</string>
+    <string name="b2_convert_kind_apks">APKS（分包）</string>
+    <string name="b2_convert_kind_xapk">XAPK</string>
+    <string name="b2_convert_kind_apkm">APKM</string>
+    <string name="b2_convert_kind_zip">包含 APK 的 ZIP</string>
+    <string name="b2_convert_kind_unknown">未知格式</string>
+    <string name="b2_convert_parts">分包（%1$d）</string>
+    <string name="b2_convert_single_apk">提取单个 APK</string>
+    <string name="b2_convert_extract_all">提取全部 APK</string>
+    <string name="b2_convert_install_selected">安装所选分包</string>
+    <string name="b2_convert_merge_note">无法将多个分包合并为一个 APK；各分包共享资源和清单，真正合并需要完整重新构建 APK。如果文件中只有一个 APK，我们会直接提取它；否则请通过分包安装器安装设备所需的部分。</string>
+    <string name="b2_convert_single_only">仅当文件中只有一个 APK 时才能提取。</string>
+    <string name="b2_convert_extracted">APK 已保存到 %1$s</string>
+    <string name="b2_convert_extracted_all">已提取 %1$d 个 APK 到 %2$s</string>
+    <string name="b2_convert_no_apk">此文件中没有 APK。</string>
+    <string name="b2_convert_cant_read">无法读取该包文件。</string>
+    <string name="b2_convert_toc">包含 toc.pb 文件（bundletool 元数据）</string>
+    <string name="b2_convert_obb_note">%1$d 个 OBB 文件</string>
+    <string name="b2_convert_installed">已安装 %1$d 个分包。</string>
+    <string name="b2_convert_open">转换</string>
+    <string name="b2_convert_no_base">该包中没有基础 APK。</string>
+    <string name="b2_convert_version">版本 %1$s</string>
+    <string name="b2_convert_single_note">文件中只有一个 APK；点「提取单个 APK」即可取出。</string>
+</resources>
