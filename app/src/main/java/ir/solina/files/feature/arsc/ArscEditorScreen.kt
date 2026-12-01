@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.ToggleOn
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
@@ -105,6 +106,8 @@ fun ArscEditorScreen(
     rootEnabled: Boolean,
     onBack: () -> Unit,
     onSignApk: (String) -> Unit,
+    /** Batch B2: open the APK translation mode for this file. */
+    onTranslate: (String, String?) -> Unit = { _, _ -> },
     vm: ArscEditorViewModel = viewModel(),
 ) {
     LaunchedEffect(path, entry) { vm.load(path, entry, rootEnabled) }
@@ -144,6 +147,9 @@ fun ArscEditorScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { onTranslate(path, entry) }, modifier = Modifier.testTag("arsc_translate")) {
+                        Icon(Icons.Rounded.Translate, contentDescription = stringResource(R.string.b2_apk_translate))
+                    }
                     if (s.saving) {
                         LoadingIndicator(Modifier.size(36.dp).padding(end = 8.dp))
                     } else if (s.dirty) {
