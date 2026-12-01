@@ -97,6 +97,8 @@ data class ApkDialogActions(
     val onLsPatch: () -> Unit,
     val onManifest: () -> Unit,
     val onSoPatcher: () -> Unit,
+    /** Batch B2: APK translation mode. */
+    val onTranslate: () -> Unit,
     val onGoTo: (folder: String, reveal: String?) -> Unit,
     val onMessage: (String) -> Unit,
 )
@@ -412,6 +414,7 @@ private fun ButtonRow(
                     DropdownMenuItem(text = { Text(stringResource(R.string.b1_jiagu_title)) }, onClick = { menu = false; actions.onJiagu() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.b1_apk_lspatch)) }, onClick = { menu = false; actions.onLsPatch() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.b1_apk_manifest)) }, onClick = { menu = false; actions.onManifest() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.b2_apk_translate)) }, onClick = { menu = false; actions.onTranslate() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.b1_apk_so)) }, onClick = { menu = false; actions.onSoPatcher() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.apk_extract_icon)) }, onClick = { menu = false; vm.extractIcon() })
                 }
