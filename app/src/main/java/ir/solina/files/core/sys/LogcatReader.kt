@@ -50,7 +50,14 @@ object LogcatReader {
         return runCatching {
             val proc = ProcessBuilder(*command).redirectErrorStream(true).start()
             val out = proc.inputStream.bufferedReader().use { it.readLines() }
-            proc.waitFor(10, TimeUnit.SECONDS)
+            // Timed waitFor needs API 26; on older devices the plain
+            // waitFor is fine here because readLines already saw EOF,
+            // i.e. logcat -d has exited.
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                proc.waitFor(10, TimeUnit.SECONDS)
+            } else {
+                proc.waitFor()
+            }
             runCatching { proc.destroy() }
             out
         }.getOrDefault(emptyList())
