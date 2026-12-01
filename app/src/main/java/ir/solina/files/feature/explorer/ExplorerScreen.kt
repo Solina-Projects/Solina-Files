@@ -36,8 +36,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateTopPadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
@@ -768,11 +766,11 @@ fun ExplorerScreen(
         // bar is ~7dp shorter and the slim path header ~24dp shorter, so
         // the stack above the file list shrank ~25dp (180dp -> 155dp).
         // The stack also grows by the status-bar inset now that the
-        // header starts below the status bar, so the anchor grows by
-        // the same inset — otherwise the panel would cover the path
-        // header's layout button.
+        // header starts below the status bar, so the anchor gets the
+        // same inset via windowInsetsPadding — otherwise the panel
+        // would cover the path header's layout button.
         Box(
-            Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 155.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), end = 16.dp),
+            Modifier.align(androidx.compose.ui.Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 155.dp, end = 16.dp),
         ) {
             LayoutMenuPanel(
                 dual = dual,
