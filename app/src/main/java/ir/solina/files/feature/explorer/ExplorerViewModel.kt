@@ -33,6 +33,7 @@ import ir.solina.files.core.bookmarks.BookmarkRepository
 import ir.solina.files.core.bookmarks.Bookmarks
 import ir.solina.files.core.crypto.FileCipher
 import ir.solina.files.core.crypto.IncorrectPasswordException
+import ir.solina.files.core.data.SavedTab
 import ir.solina.files.core.data.SettingsRepository
 import ir.solina.files.core.data.SolinaSettings
 import ir.solina.files.core.data.StartFolders
@@ -390,13 +391,48 @@ class ExplorerViewModel(
             val s = settingsRepo.settings.first()
             val last = settingsRepo.lastFolders.first()
             val (left, right) = StartFolders.resolve(s.behavior, last, rootPath)
-            if (navJobs[Pane.LEFT] == null) navigate(Pane.LEFT, left, initial = true, history = HistoryOp.NONE, fallbacks = listOf(rootPath))
-            if (navJobs[Pane.RIGHT] == null) navigate(Pane.RIGHT, right, initial = true, history = HistoryOp.NONE, fallbacks = listOf(rootPath))
+            // Header redesign fix: restore the persisted tabs (see
+            // SettingsRepository.saveTabs) so tabs survive app restarts.
+            // A tab whose folder is gone falls back to the storage root
+            // via navigate()'s fallbacks. No saved tabs: start as before.
+            val (saved, savedActive) = settingsRepo.savedTabs.first()
+            val restored = saved.take(32).mapNotNull { t ->
+                runCatching {
+                    ExplorerTab(
+                        id = t.id,
+                        left = PaneState(path = t.left),
+                        right = PaneState(path = t.right),
+                        active = Pane.valueOf(t.active),
+                    )
+                }.getOrNull()
+            }
+            if (restored.isNotEmpty()) {
+                val index = savedActive.coerceIn(0, restored.lastIndex)
+                val target = restored[index]
+                _state.update { it.copy(tabs = restored, activeTab = index, left = target.left, right = target.right, active = target.active) }
+                if (navJobs[Pane.LEFT] == null) navigate(Pane.LEFT, target.left.path, initial = true, history = HistoryOp.NONE, fallbacks = listOf(rootPath))
+                if (navJobs[Pane.RIGHT] == null) navigate(Pane.RIGHT, target.right.path, initial = true, history = HistoryOp.NONE, fallbacks = listOf(rootPath))
+            } else {
+                if (navJobs[Pane.LEFT] == null) navigate(Pane.LEFT, left, initial = true, history = HistoryOp.NONE, fallbacks = listOf(rootPath))
+                if (navJobs[Pane.RIGHT] == null) navigate(Pane.RIGHT, right, initial = true, history = HistoryOp.NONE, fallbacks = listOf(rootPath))
+            }
             navJobs[Pane.LEFT]?.join()
             navJobs[Pane.RIGHT]?.join()
+            // Only now may tabs be written back: persisting earlier would
+            // overwrite the saved tabs with the fresh root-path state.
+            tabsRestored = true
             _state.map { it.left.path to it.right.path }.distinctUntilChanged().debounce(800).collect { (l, r) ->
                 if (!RemoteUri.isRemote(l) && !RemoteUri.isRemote(r)) settingsRepo.setLastFolders(l, r)
             }
+        }
+        // Persist tabs whenever the live panes move (navigation changes the
+        // active tab's folders): same debounce pattern as the last folders.
+        // The key is path-only so folder-stat ticks never trigger a write.
+        viewModelScope.launch {
+            _state.map { s ->
+                (s.tabs.map { listOf(it.id, it.left.path, it.right.path, it.active.name) } to s.activeTab) to
+                    (s.left.path to s.right.path to s.active.name)
+            }.distinctUntilChanged().debounce(800).collect { persistTabsNow() }
         }
     }
 
@@ -1321,6 +1357,34 @@ class ExplorerViewModel(
 
     private var nextTabId = 1L
 
+    // Header redesign fix: set only after the saved tabs have been
+    // restored in init; until then no tab write may run (it would wipe
+    // the saved tabs with the fresh root-path state).
+    private var tabsRestored = false
+
+    /**
+     * Writes the current tabs to DataStore. The live panes are folded into
+     * the active tab (or form the single implicit tab when the list is
+     * empty), so a restart reopens exactly the folders the user left.
+     */
+    private fun persistTabsNow() {
+        if (!tabsRestored) return
+        val s = _state.value
+        val effective = if (s.tabs.isEmpty()) {
+            listOf(ExplorerTab(id = 0L, left = s.left, right = s.right, active = s.active))
+        } else {
+            val index = s.activeTab.coerceIn(0, s.tabs.lastIndex)
+            s.tabs.toMutableList().also { it[index] = it[index].copy(left = s.left, right = s.right, active = s.active) }
+        }
+        val activeTab = if (s.tabs.isEmpty()) 0 else s.activeTab.coerceIn(0, s.tabs.lastIndex)
+        viewModelScope.launch {
+            settingsRepo.saveTabs(
+                effective.map { SavedTab(it.id, it.left.path, it.right.path, it.active.name) },
+                activeTab,
+            )
+        }
+    }
+
     /** Opens a new tab holding a copy of the current panes. */
     fun newTab() {
         val s = _state.value
@@ -1329,8 +1393,13 @@ class ExplorerViewModel(
             left = s.left, right = s.right, active = s.active,
         )
         val base = if (s.tabs.isEmpty()) listOf(snapshot) else s.tabs.toMutableList().also { it[s.activeTab] = snapshot }
+        // Restored tabs keep their saved ids, so never reuse one: advance
+        // past the highest id in use (nextTabId restarts at 1 per launch).
+        val usedMax = (base.map { it.id } + snapshot.id).maxOrNull() ?: 0L
+        if (nextTabId <= usedMax) nextTabId = usedMax + 1
         val fresh = ExplorerTab(id = nextTabId++, left = s.left, right = s.right, active = s.active)
         _state.update { it.copy(tabs = base + fresh, activeTab = base.size) }
+        persistTabsNow()
         refreshAll()
     }
 
@@ -1340,6 +1409,7 @@ class ExplorerViewModel(
         if (s.tabs.isEmpty() || index !in s.tabs.indices) return
         if (s.tabs.size == 1) {
             _state.update { it.copy(tabs = emptyList(), activeTab = 0) }
+            persistTabsNow()
             return
         }
         val tabs = s.tabs.toMutableList().also { it.removeAt(index) }
@@ -1354,6 +1424,7 @@ class ExplorerViewModel(
             }
             else -> _state.update { it.copy(tabs = tabs) }
         }
+        persistTabsNow()
     }
 
     /** Switches to a tab, saving the current panes into the tab being left. */
@@ -1364,6 +1435,7 @@ class ExplorerViewModel(
         val tabs = s.tabs.toMutableList().also { it[s.activeTab] = snapshot }
         val target = tabs[index]
         _state.update { it.copy(tabs = tabs, activeTab = index, left = target.left, right = target.right, active = target.active) }
+        persistTabsNow()
         refresh(Pane.LEFT)
         refresh(Pane.RIGHT)
     }
