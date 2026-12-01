@@ -53,6 +53,7 @@ fun SoPatcherScreen(
     path: String,
     onBack: () -> Unit,
     onSignApk: (String) -> Unit,
+    onDisassemble: (String) -> Unit = {},
     vm: SoPatcherViewModel = viewModel(),
 ) {
     LaunchedEffect(path) { vm.load(path) }
@@ -177,6 +178,7 @@ fun SoPatcherScreen(
                         item {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 OutlinedButton(onClick = { hexDialog = true }) { Text(stringResource(R.string.b1_so_hex_patch)) }
+                                OutlinedButton(onClick = { s.selected?.let { onDisassemble(it.entry) } }) { Text(stringResource(R.string.c2_dis_title)) }
                                 FilledTonalButton(
                                     onClick = { vm.save(onSaved = { if (vm.state.value.apkNeedsSigning) leaveAfterSign = true }) },
                                     enabled = s.patches.isNotEmpty() && !s.saving,
