@@ -123,7 +123,7 @@ fun SetEditScreen(
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                for (table in SettingsTable.entries) {
+                for (table in SettingsTable.values()) {
                     FilterChip(
                         selected = s.table == table,
                         onClick = { vm.setTable(table) },
