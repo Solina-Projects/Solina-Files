@@ -135,6 +135,10 @@ private fun RulerPane() {
         val inch = distancePx / xdpi
         "%.2f in".format(inch)
     }
+    Column(
+        Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { useCm = true }) { Text(stringResource(R.string.cmedia_unit_cm)) }
         OutlinedButton(onClick = { useCm = false }) { Text(stringResource(R.string.cmedia_unit_inch)) }
@@ -213,6 +217,7 @@ private fun RulerPane() {
             drawCircle(scheme, radius = 34f, center = pointB)
             drawCircle(Color.White, radius = 34f, center = pointB, style = Stroke(width = 4f))
         }
+    }
     }
 }
 
