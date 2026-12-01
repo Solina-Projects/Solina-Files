@@ -184,7 +184,7 @@ object ApkObfuscator {
         return sb.toString()
     }
 
-    internal fun applyRenames(type: String, smali: String, renamesByOwner: Map<String, List<Rename>>): String {
+    private fun applyRenames(type: String, smali: String, renamesByOwner: Map<String, List<Rename>>): String {
         if (renamesByOwner.isEmpty()) return smali
         var text = smali
         // References: only owners actually mentioned in this text.
