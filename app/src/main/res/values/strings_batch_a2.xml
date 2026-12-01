@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch A2: server discovery, Dhizuku, folder sync, tabs -->
+    <string name="discovery_title">Server discovery</string>
+    <string name="discovery_scanning">Scanning your network…</string>
+    <string name="discovery_scan">Scan again</string>
+    <string name="discovery_empty">No servers found yet</string>
+    <string name="discovery_empty_body">Make sure the server is on the same Wi-Fi network and file sharing is turned on.</string>
+    <string name="discovery_found">Found on your network</string>
+    <string name="discovery_add">Add</string>
+    <string name="discovery_added">Server added: %1$s</string>
+    <string name="discovery_add_failed">Could not add the server</string>
+    <string name="discovery_nsd">Announced services</string>
+    <string name="discovery_sweep">Network scan</string>
+    <string name="discovery_hint">Tap a server to add it. You can change the name, login and folder afterwards.</string>
+    <string name="discovery_no_network">No local network found</string>
+
+    <string name="settings_dhizuku">Dhizuku</string>
+    <string name="settings_dhizuku_footer">Dhizuku shares device-owner access with this app — like Shizuku, but through a device owner. Needs the Dhizuku app, activated on this device.</string>
+    <string name="settings_dhizuku_access">Use Dhizuku</string>
+    <string name="settings_dhizuku_off">Off</string>
+    <string name="settings_dhizuku_install">Install and activate the Dhizuku app first</string>
+    <string name="settings_dhizuku_start">Start Dhizuku</string>
+    <string name="settings_dhizuku_allow">Allow access in Dhizuku</string>
+    <string name="settings_dhizuku_on">Dhizuku ready</string>
+    <string name="settings_kw_dhizuku">Dhizuku device owner privileged access</string>
+    <string name="settings_summary_dhizuku_on">Dhizuku on</string>
+    <string name="settings_summary_dhizuku_off">Dhizuku off</string>
+
+    <string name="sync_title">Folder sync</string>
+    <string name="sync_pairs_empty">No sync pairs yet</string>
+    <string name="sync_pairs_empty_body">Sync a folder on this device with a folder on one of your servers.</string>
+    <string name="sync_new_pair">New sync pair</string>
+    <string name="sync_edit_pair">Edit sync pair</string>
+    <string name="sync_local_folder">Folder on this device</string>
+    <string name="sync_remote_server">Server</string>
+    <string name="sync_remote_folder">Folder on the server</string>
+    <string name="sync_direction">Direction</string>
+    <string name="sync_direction_upload">Upload only (this device → server)</string>
+    <string name="sync_direction_download">Download only (server → this device)</string>
+    <string name="sync_direction_two_way">Two-way (newer wins)</string>
+    <string name="sync_name">Name</string>
+    <string name="sync_run">Sync now</string>
+    <string name="sync_preview">Preview changes</string>
+    <string name="sync_preview_empty">Everything is already in sync.</string>
+    <string name="sync_upload">Upload</string>
+    <string name="sync_download">Download</string>
+    <string name="sync_delete_local">Delete here</string>
+    <string name="sync_delete_remote">Delete on server</string>
+    <string name="sync_skip">Skip</string>
+    <string name="sync_running">Syncing…</string>
+    <string name="sync_done">Sync finished: %1$d copied, %2$d deleted</string>
+    <string name="sync_failed">Sync failed: %1$s</string>
+    <string name="sync_no_server">Add a server first (Network → Add storage)</string>
+    <string name="sync_pair_saved">Sync pair saved</string>
+    <string name="sync_delete_pair">Delete sync pair</string>
+    <string name="sync_delete_pair_body">Delete this sync pair? Synced files are not deleted.</string>
+    <string name="sync_progress_files">%1$d of %2$d files</string>
+
+    <string name="tabs_new">New tab</string>
+    <string name="tabs_close">Close tab</string>
+</resources>
