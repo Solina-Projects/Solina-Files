@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch C: системные инструменты — редактор SQLite, чтение logcat, диспетчер процессов, групповые операции с приложениями -->
+    <string name="c_sys_sqlite_title">Редактор SQLite</string>
+    <string name="c_sys_sqlite_tables">Таблицы</string>
+    <string name="c_sys_sqlite_rows">Строки</string>
+    <string name="c_sys_sqlite_query">SQL-запрос</string>
+    <string name="c_sys_sqlite_query_hint">SELECT * FROM table …</string>
+    <string name="c_sys_sqlite_run">Выполнить</string>
+    <string name="c_sys_sqlite_no_tables">В этой базе данных нет таблиц</string>
+    <string name="c_sys_sqlite_open_failed">Не удалось открыть базу данных: %1$s</string>
+    <string name="c_sys_sqlite_copy_note">Файл нельзя открыть для записи, поэтому открыта его копия. Изменения останутся в копии.</string>
+    <string name="c_sys_sqlite_save_copy">Сохранить копию</string>
+    <string name="c_sys_sqlite_saved_copy">Копия сохранена: %1$s</string>
+    <string name="c_sys_sqlite_edit_cell">Изменить значение</string>
+    <string name="c_sys_sqlite_add_row">Добавить строку</string>
+    <string name="c_sys_sqlite_delete_row">Удалить строку</string>
+    <string name="c_sys_sqlite_delete_row_body">Удалить эту строку?</string>
+    <string name="c_sys_sqlite_row_deleted">Строка удалена</string>
+    <string name="c_sys_sqlite_cell_saved">Значение сохранено</string>
+    <string name="c_sys_sqlite_row_added">Строка добавлена</string>
+    <string name="c_sys_sqlite_query_error">Запрос не выполнен: %1$s</string>
+    <string name="c_sys_sqlite_affected">Готово: затронуто строк — %1$d</string>
+    <string name="c_sys_sqlite_no_rows">Нет строк</string>
+    <string name="c_sys_sqlite_value">Значение</string>
+    <string name="c_sys_sqlite_null_hint">Пусто — значит NULL</string>
+    <string name="c_sys_sqlite_browse">Просмотр</string>
+    <string name="c_sys_sqlite_no_rowid">У этой таблицы нет идентификатора строки, поэтому строки здесь нельзя изменить</string>
+
+    <string name="c_sys_logcat_title">Logcat</string>
+    <string name="c_sys_logcat_own_only">Показаны только журналы этого приложения. Android даёт полный журнал только системным приложениям (READ_LOGS), поэтому журналы других приложений здесь недоступны.</string>
+    <string name="c_sys_logcat_all">Полный журнал устройства доступен на этом устройстве.</string>
+    <string name="c_sys_logcat_refresh">Обновить</string>
+    <string name="c_sys_logcat_filter_hint">Фильтр по тексту или тегу</string>
+    <string name="c_sys_logcat_empty">Подходящих строк журнала нет</string>
+    <string name="c_sys_logcat_clear_view">Очистить экран</string>
+    <string name="c_sys_logcat_lines">Строк: %1$d</string>
+    <string name="c_sys_logcat_level_all">Все</string>
+
+    <string name="c_sys_proc_title">Процессы</string>
+    <string name="c_sys_proc_empty">Запущенных процессов не найдено</string>
+    <string name="c_sys_proc_memory">Память: %1$s</string>
+    <string name="c_sys_proc_kill">Завершить (фон)</string>
+    <string name="c_sys_proc_force_stop">Принудительно остановить</string>
+    <string name="c_sys_proc_killed">Фоновый процесс завершён</string>
+    <string name="c_sys_proc_force_stopped">Приложение принудительно остановлено</string>
+    <string name="c_sys_proc_needs_root">Принудительная остановка и завершение процессов других приложений требуют root.</string>
+    <string name="c_sys_proc_limit">Свободно можно завершать только процессы этого приложения. Для других нужен root, а системные процессы защищены.</string>
+    <string name="c_sys_proc_failed">Не удалось остановить: %1$s</string>
+    <string name="c_sys_proc_importance_foreground">На переднем плане</string>
+    <string name="c_sys_proc_importance_visible">Видимый</string>
+    <string name="c_sys_proc_importance_service">Служба</string>
+    <string name="c_sys_proc_importance_background">Фоновый</string>
+    <string name="c_sys_proc_importance_cached">Кэшированный</string>
+
+    <string name="c_sys_batch_title">Групповые операции с приложениями</string>
+    <string name="c_sys_batch_freeze">Заморозить</string>
+    <string name="c_sys_batch_unfreeze">Разморозить</string>
+    <string name="c_sys_batch_uninstall">Удалить</string>
+    <string name="c_sys_batch_backup">Резервная копия данных</string>
+    <string name="c_sys_batch_restore">Восстановить данные</string>
+    <string name="c_sys_batch_clear_data">Очистить данные</string>
+    <string name="c_sys_batch_done">Готово: %1$d из %2$d приложений</string>
+    <string name="c_sys_batch_partial">Готово: %1$d из %2$d приложений. Не удалось: %3$s</string>
+    <string name="c_sys_batch_needs_root">Заморозка, разморозка, тихое удаление, резервное копирование и восстановление данных и их очистка требуют root. Без root удаление открывает системный диалог для каждого приложения.</string>
+    <string name="c_sys_batch_confirm_uninstall">Удалить выбранные приложения?</string>
+    <string name="c_sys_batch_confirm_uninstall_body">Будет удалено приложений: %1$d.</string>
+    <string name="c_sys_batch_backup_done">Данные сохранены для приложений: %1$d</string>
+    <string name="c_sys_batch_restore_done">Данные восстановлены для приложений: %1$d</string>
+    <string name="c_sys_batch_no_backup">Резервная копия для %1$s не найдена</string>
+    <string name="c_sys_batch_select_apps">Сначала выберите приложения</string>
+    <string name="c_sys_batch_has_backup">Резервная копия готова</string>
+    <string name="c_sys_batch_root_note">Root: %1$s</string>
+    <string name="c_sys_batch_root_on">доступен</string>
+    <string name="c_sys_batch_root_off">недоступен</string>
+    <string name="c_sys_batch_op_failed">%1$s: %2$s</string>
+</resources>
