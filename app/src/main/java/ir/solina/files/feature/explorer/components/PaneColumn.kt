@@ -92,7 +92,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import ir.solina.files.R
 import ir.solina.files.core.fs.DropKind
@@ -735,61 +738,74 @@ private fun PathHeader(
     }
     val shownPath = display ?: if (path.startsWith(rootPath)) "/sdcard" + path.removePrefix(rootPath) else path
 
-    // Header redesign: the address bar is a compact pill at ~40% of
-    // the pane width (60% narrower), anchored at the pane's start side,
-    // with everything inside shrunk proportionally.
+    // Header redesign fix: the address bar is FULL width again (the 40%
+    // width truncated the folder name) but SLIM — about half its old
+    // height. Folder name + path share ONE single line (name bold, then a
+    // dot, then the path), truncated with an ellipsis only if still too
+    // long. The small folder mark, badges and layout toggle are shrunk to
+    // fit the slim bar; the purple highlighted-primaryContainer logic is
+    // unchanged.
     Surface(
         color = container,
         contentColor = content,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
-            .fillMaxWidth(0.4f)
-            .padding(horizontal = 2.dp, vertical = 4.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp, vertical = 2.dp)
             .combinedClickable(onClick = {}, onLongClick = onLongPress, onLongClickLabel = stringResource(R.string.explorer_jump_to_path)),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) {
             // Redesign v2: a storage mark up front so the bar reads as a
-            // designed header. Same height as before.
+            // designed header, shrunk for the slim bar.
             Box(
-                Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(colors.primaryContainer),
+                Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(colors.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Folder, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.Folder, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(12.dp))
             }
-            Spacer(Modifier.width(6.dp))
-            Column(Modifier.weight(1f)) {
-                Text(isolated(title), style = MaterialTheme.typography.titleSmall.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize * 0.85f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(shownPath, style = MaterialTheme.typography.labelSmall.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize * 0.85f).asPath(), maxLines = 1, overflow = TextOverflow.StartEllipsis)
-            }
+            Spacer(Modifier.width(5.dp))
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(isolated(title)) }
+                    append(" • ")
+                    append(shownPath)
+                },
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize * 0.85f).asPath(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
             AnimatedVisibility(visible = viaRoot, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
                 Text(
                     stringResource(R.string.explorer_badge_root),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize * 0.85f),
                     fontWeight = FontWeight.Bold,
                     color = colors.onTertiary,
+                    maxLines = 1,
                     modifier = Modifier
-                        .padding(start = 6.dp)
+                        .padding(start = 5.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(colors.tertiary)
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                        .padding(horizontal = 4.dp, vertical = 0.dp),
                 )
             }
             AnimatedVisibility(visible = readOnly, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
                 Text(
                     stringResource(R.string.explorer_badge_read_only),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize * 0.85f),
                     fontWeight = FontWeight.Bold,
                     color = colors.onSecondaryContainer,
+                    maxLines = 1,
                     modifier = Modifier
-                        .padding(start = 6.dp)
+                        .padding(start = 5.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(colors.secondaryContainer)
-                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                        .padding(horizontal = 4.dp, vertical = 0.dp)
                         .testTag("read-only-badge"),
                 )
             }
             AnimatedVisibility(visible = loading, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
-                CircularProgressIndicator(Modifier.padding(start = 6.dp).size(12.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.padding(start = 5.dp).size(10.dp), strokeWidth = 2.dp)
             }
             // Redesign v2: the grid/list layout toggle lives here now, in the
             // header's end corner — it used to float over the file list.
@@ -802,7 +818,7 @@ private fun PathHeader(
                     color = colors.surfaceContainerHighest,
                     contentColor = colors.onSurfaceVariant,
                     border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant),
-                    modifier = Modifier.padding(start = 6.dp).size(28.dp),
+                    modifier = Modifier.padding(start = 5.dp).size(24.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         androidx.compose.animation.AnimatedContent(
@@ -813,7 +829,7 @@ private fun PathHeader(
                             Icon(
                                 if (grid) Icons.Rounded.GridView else Icons.Rounded.ViewList,
                                 contentDescription = stringResource(R.string.settings_entry_view_mode),
-                                modifier = Modifier.size(14.dp),
+                                modifier = Modifier.size(12.dp),
                             )
                         }
                     }
