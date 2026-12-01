@@ -96,6 +96,8 @@ import ir.solina.files.core.util.IntentUtils
 import ir.solina.files.feature.apk.ApkDialog
 import ir.solina.files.feature.apk.ApkDialogActions
 import ir.solina.files.feature.apk.ApkInfoScreen
+import ir.solina.files.feature.apk.Il2CppScreen
+import ir.solina.files.feature.apk.JiaguScreen
 import ir.solina.files.feature.apk.LsPatchScreen
 import ir.solina.files.feature.apk.ManifestEditorScreen
 import ir.solina.files.feature.apk.InstallPolicy
@@ -174,6 +176,10 @@ sealed interface Route {
     data object Plugins : Route
     data object Share : Route
     data class Dex(val path: String) : Route
+    /** Batch B1: IL2CPP metadata dumper. */
+    data class Il2Cpp(val path: String) : Route
+    /** Batch B1: Jiagu unpacker (root memory dump + offline rebuild). */
+    data class Jiagu(val path: String) : Route
     data class LsPatch(val path: String) : Route
     data class Manifest(val path: String) : Route
     data class SoPatcher(val path: String) : Route
@@ -502,6 +508,8 @@ fun AppShell(
                 onSign = { openDialog = OpenDialog.SignApk(FileItem.of(File(d.path))) },
                 onDetails = { openDialog = null; stack.push(Route.ApkInfo(d.path)) },
                 onDexTools = { openDialog = null; stack.push(Route.Dex(d.path)) },
+                onIl2Cpp = { openDialog = null; stack.push(Route.Il2Cpp(d.path)) },
+                onJiagu = { openDialog = null; stack.push(Route.Jiagu(d.path)) },
                 onLsPatch = { openDialog = null; stack.push(Route.LsPatch(d.path)) },
                 onManifest = { openDialog = null; stack.push(Route.Manifest(d.path)) },
                 onSoPatcher = { openDialog = null; stack.push(Route.SoPatcher(d.path)) },
@@ -698,6 +706,17 @@ private fun Screen(
             onOpenWith = r.path?.let { p -> { actions.openWith(FileItem.of(File(p))) } },
         )
         is Route.Dex -> DexScreen(
+            path = r.path,
+            onBack = actions.pop,
+            onLocate = actions.locate,
+            onSignApk = { p -> actions.signApk(FileItem.of(File(p))) },
+        )
+        is Route.Il2Cpp -> Il2CppScreen(
+            path = r.path,
+            onBack = actions.pop,
+            onLocate = actions.locate,
+        )
+        is Route.Jiagu -> JiaguScreen(
             path = r.path,
             onBack = actions.pop,
             onLocate = actions.locate,
