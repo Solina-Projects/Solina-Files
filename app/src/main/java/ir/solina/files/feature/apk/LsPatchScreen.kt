@@ -59,6 +59,9 @@ private data class LsPatchUi(
 @Composable
 fun LsPatchScreen(path: String, onBack: () -> Unit) {
     val context = LocalContext.current
+    val openFailedText = stringResource(R.string.b1_lspatch_open_failed)
+    val handoffDoneText = stringResource(R.string.b1_lspatch_handoff_done)
+    val notInstalledShortText = stringResource(R.string.b1_lspatch_not_installed_short)
     val state by produceState<LsPatchUi?>(initialValue = null, path) {
         value = withContext(Dispatchers.IO) {
             val pm = context.packageManager
@@ -123,7 +126,7 @@ fun LsPatchScreen(path: String, onBack: () -> Unit) {
                     }
                     if (!ui.status.installed) {
                         Button(onClick = {
-                            if (!LsPatch.openReleases(context)) message = context.getString(R.string.b1_lspatch_open_failed)
+                            if (!LsPatch.openReleases(context)) message = openFailedText
                         }) {
                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
                             Text(stringResource(R.string.b1_lspatch_get))
@@ -189,11 +192,11 @@ fun LsPatchScreen(path: String, onBack: () -> Unit) {
                     val apk = File(path)
                     val ok = LsPatch.handOffApk(context, apk)
                     message = if (ok) {
-                        context.getString(R.string.b1_lspatch_handoff_done)
+                        handoffDoneText
                     } else if (!ui.status.installed) {
-                        context.getString(R.string.b1_lspatch_not_installed_short)
+                        notInstalledShortText
                     } else {
-                        context.getString(R.string.b1_lspatch_open_failed)
+                        openFailedText
                     }
                 },
                 enabled = ui.status.deviceSupported,
@@ -204,7 +207,7 @@ fun LsPatchScreen(path: String, onBack: () -> Unit) {
             }
             OutlinedButton(
                 onClick = {
-                    if (!LsPatch.launchManager(context)) message = context.getString(R.string.b1_lspatch_not_installed_short)
+                    if (!LsPatch.launchManager(context)) message = notInstalledShortText
                 },
                 enabled = ui.status.installed,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
