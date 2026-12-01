@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch B1: LSPatch integrated mode, native library (.so) patcher, manifest editor -->
+    <string name="b1_apk_lspatch">Пропатчить через LSPatch</string>
+    <string name="b1_apk_manifest">Редактировать манифест</string>
+    <string name="b1_apk_so">Пропатчить нативную библиотеку (.so)</string>
+
+    <string name="b1_lspatch_title">Патч через LSPatch</string>
+    <string name="b1_lspatch_installed">LSPatch установлен (версия %1$s)</string>
+    <string name="b1_lspatch_not_installed">LSPatch не установлен</string>
+    <string name="b1_lspatch_how">LSPatch внедряет фреймворк LSPosed в APK без root, чтобы в нём работали модули Xposed. Files передаёт этот APK в приложение LSPatch, которое и выполняет патч, — сам Files ничего не патчит.</string>
+    <string name="b1_lspatch_needs_android9">Для LSPatch нужен Android 9 или новее; это устройство слишком старое.</string>
+    <string name="b1_lspatch_get">Скачать LSPatch</string>
+    <string name="b1_lspatch_open_failed">Не удалось открыть LSPatch.</string>
+    <string name="b1_lspatch_not_installed_short">Сначала установите LSPatch.</string>
+    <string name="b1_lspatch_modules">Модули Xposed на этом устройстве</string>
+    <string name="b1_lspatch_no_modules">Модули Xposed не установлены. Установите модуль и вернитесь.</string>
+    <string name="b1_lspatch_modules_hint">Отметьте модули для вшивания. Выберите их ещё раз в самом LSPatch — при патче он покажет свой список модулей.</string>
+    <string name="b1_lspatch_patch_button">Пропатчить в LSPatch</string>
+    <string name="b1_lspatch_open_manager">Открыть LSPatch</string>
+    <string name="b1_lspatch_share_title">Отправить APK в LSPatch</string>
+    <string name="b1_lspatch_handoff_done">APK отправлен в LSPatch. Завершите патч там, затем установите пропатченный APK.</string>
+
+    <string name="b1_manifest_title">Редактор манифеста</string>
+    <string name="b1_manifest_hint">Правьте манифест как XML, затем сохраните. APK изменится только если XML правильный; сломанный XML оставит его нетронутым.</string>
+    <string name="b1_manifest_cant_read">Не удалось прочитать манифест этого APK.</string>
+    <string name="b1_manifest_step_encode">Кодирование манифеста</string>
+    <string name="b1_manifest_saving">Сохранение манифеста</string>
+    <string name="b1_manifest_saved">Манифест %1$s сохранён</string>
+    <string name="b1_manifest_no_entry">В %1$s нет AndroidManifest.xml</string>
+    <string name="b1_manifest_stored">Записано в %1$s · %2$s</string>
+    <string name="b1_manifest_saved_title">Манифест сохранён</string>
+    <string name="b1_manifest_needs_sign">Манифест изменён, поэтому старая подпись больше не подходит. Подпишите APK перед установкой.</string>
+
+    <string name="b1_so_title">Патчер нативных библиотек (.so)</string>
+    <string name="b1_so_hint">Пропатчьте нативную библиотеку внутри APK: замените строку (той же длины или короче) или запишите сырые байты по смещению. Дизассемблера здесь нет — только патчи байтов и строк.</string>
+    <string name="b1_so_cant_list">Не удалось перечислить библиотеки этого APK.</string>
+    <string name="b1_so_none">В этом APK нет нативных библиотек (.so).</string>
+    <string name="b1_so_libraries">Библиотеки (%1$d)</string>
+    <string name="b1_so_open">Открыть</string>
+    <string name="b1_so_selected">Выбрано</string>
+    <string name="b1_so_search_strings">Поиск по строкам</string>
+    <string name="b1_so_search_symbols">Поиск по символам</string>
+    <string name="b1_so_strings_count">Строк: %1$d</string>
+    <string name="b1_so_showing_first">показаны первые %1$d</string>
+    <string name="b1_so_unnamed_symbol">(символ без имени)</string>
+    <string name="b1_so_hex_patch">Hex-патч</string>
+    <string name="b1_so_save_patches">Сохранить патчей: %1$d</string>
+    <string name="b1_so_pending">Патчи в очереди</string>
+    <string name="b1_so_bytes">байт</string>
+    <string name="b1_so_replace_string">Заменить строку</string>
+    <string name="b1_so_original_string">Исходная: %1$s</string>
+    <string name="b1_so_new_value">Новое значение</string>
+    <string name="b1_so_too_long">Слишком длинная — замена должна помещаться в исходную строку.</string>
+    <string name="b1_so_fits">До %1$d байт (длина исходной строки).</string>
+    <string name="b1_so_offset_hex">Смещение (hex, например 1A2B)</string>
+    <string name="b1_so_hex_bytes">Байты (hex, например 90 90)</string>
+    <string name="b1_so_hex_hint">Байты записываются точно по указанному смещению. Патч не туда может сломать библиотеку — сначала сохраните копию APK.</string>
+    <string name="b1_so_patch_queued">Патч добавлен в очередь.</string>
+    <string name="b1_so_bad_offset">Это смещение — не валидный hex.</string>
+    <string name="b1_so_bad_hex">Эти байты — не валидный hex.</string>
+    <string name="b1_so_no_patches">Нет патчей в очереди.</string>
+    <string name="b1_so_no_entry">Нет записи %1$s в %2$s</string>
+    <string name="b1_so_not_elf">%1$s — не ELF-библиотека.</string>
+    <string name="b1_so_step_extract">Извлечение %1$s</string>
+    <string name="b1_so_step_patch">Применение патчей</string>
+    <string name="b1_so_patched_bytes">Патчей: %1$d · %2$s</string>
+    <string name="b1_so_saving">Сохранение библиотеки</string>
+    <string name="b1_so_saved">%1$s пропатчена в %2$s</string>
+    <string name="b1_so_saved_title">Библиотека пропатчена</string>
+    <string name="b1_so_arch">Архитектура</string>
+    <string name="b1_so_endian">Порядок байтов</string>
+    <string name="b1_so_sections">Секции</string>
+    <string name="b1_so_symbols">Символы</string>
+    <string name="b1_so_size">Размер</string>
+</resources>
