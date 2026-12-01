@@ -70,6 +70,7 @@ fun JiaguScreen(
     onSignApk: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val noDumpText = stringResource(R.string.b1_jiagu_no_dump)
     val file = remember(path) { File(path) }
     val info by produceState<JiaguDetector.Info?>(initialValue = null, path) {
         value = withContext(Dispatchers.IO) { runCatching { JiaguDetector.detect(file) }.getOrNull() }
@@ -273,7 +274,7 @@ fun JiaguScreen(
                                         f.isFile && f.name.endsWith(".dex", ignoreCase = true)
                                     }?.sortedBy { it.name }.orEmpty()
                                     if (dexes.isEmpty()) {
-                                        error = context.getString(R.string.b1_jiagu_no_dump)
+                                        error = noDumpText
                                     } else {
                                         val outDir = file.parentFile ?: context.cacheDir
                                         val r = withContext(Dispatchers.IO) {
