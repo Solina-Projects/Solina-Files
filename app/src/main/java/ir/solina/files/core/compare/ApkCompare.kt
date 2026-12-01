@@ -2,6 +2,7 @@ package ir.solina.files.core.compare
 
 import ir.solina.files.core.dex.DexIndex
 import ir.solina.files.core.res.ArscDocument
+import ir.solina.files.core.res.BinaryResources
 import java.io.File
 import java.security.MessageDigest
 
@@ -36,9 +37,14 @@ data class ApkCompareResult(
     val arsc: ArscDiff?,
     val dexError: String?,
     val arscError: String?,
+    /** Batch B1: decoded AndroidManifest.xml text diff (null when undecodable). */
+    val manifestLines: List<DiffLine>? = null,
+    val manifestStats: DiffStats? = null,
+    val manifestError: String? = null,
 ) {
     val identical: Boolean get() =
-        (dex?.identical ?: true) && (arsc?.identical ?: true) && dexError == null && arscError == null
+        (dex?.identical ?: true) && (arsc?.identical ?: true) && dexError == null && arscError == null &&
+            (manifestStats?.identical ?: true) && manifestError == null
 }
 
 /**
@@ -68,7 +74,23 @@ object ApkCompare {
         } catch (e: Exception) {
             arscError = e.message ?: e.javaClass.simpleName
         }
-        return ApkCompareResult(dex, arsc, dexError, arscError)
+        var manifestLines: List<DiffLine>? = null
+        var manifestStats: DiffStats? = null
+        var manifestError: String? = null
+        try {
+            manifestLines = manifestDiff(left, right)
+            manifestStats = FileCompare.stats(manifestLines)
+        } catch (e: Exception) {
+            manifestError = e.message ?: e.javaClass.simpleName
+        }
+        return ApkCompareResult(dex, arsc, dexError, arscError, manifestLines, manifestStats, manifestError)
+    }
+
+    /** Batch B1: line diff of the decoded AndroidManifest.xml of two APKs. */
+    fun manifestDiff(left: File, right: File): List<DiffLine> {
+        val lt = BinaryResources.decodeXmlInApk(left, "AndroidManifest.xml")
+        val rt = BinaryResources.decodeXmlInApk(right, "AndroidManifest.xml")
+        return FileCompare.textDiff(lt, rt)
     }
 
     fun dexDiff(left: File, right: File): DexDiff {
