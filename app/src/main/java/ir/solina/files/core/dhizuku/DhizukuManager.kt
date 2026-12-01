@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
+import android.os.Build
 import com.rosan.dhizuku.api.Dhizuku
 import com.rosan.dhizuku.api.DhizukuRequestPermissionListener
 import com.rosan.dhizuku.api.DhizukuUserServiceArgs
@@ -40,8 +41,18 @@ object DhizukuManager {
     @Volatile private var remoteFs: FileSystemManager? = null
     private val bindMutex = Mutex()
 
+    // Dhizuku itself needs Android 8.0 (API 26) or newer, while the app
+    // keeps minSdk 24. Never touch the Dhizuku API below API 26: the
+    // manifest only overrides the library's minSdk so the build merges.
+    private val supported: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+
     fun init(context: Context) {
         appContext = context.applicationContext
+        if (!supported) {
+            _state.value = Status.NOT_RUNNING
+            return
+        }
         runCatching { Dhizuku.init(context) }
         refresh()
     }
@@ -62,7 +73,7 @@ object DhizukuManager {
             return runCatching { pm.getPackageInfo("com.rosan.dhizuku", 0); true }.getOrDefault(false)
         }
 
-    private fun availableSafe() = runCatching { Dhizuku.isAvailable() }.getOrDefault(false)
+    private fun availableSafe() = supported && runCatching { Dhizuku.isAvailable() }.getOrDefault(false)
 
     private fun permittedSafe() = runCatching { Dhizuku.isPermissionGranted() }.getOrDefault(false)
 
