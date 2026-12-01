@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DataArray
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FolderZip
@@ -90,6 +91,7 @@ val Opener.icon: ImageVector
         Opener.SPLIT_APK_INSTALLER -> Icons.Rounded.InstallMobile
         Opener.ARCHIVE_VIEWER -> Icons.Rounded.FolderZip
         Opener.PAYLOAD_VIEWER -> Icons.Rounded.FolderZip
+        Opener.SQLITE_EDITOR -> Icons.Rounded.Storage
         Opener.TEXT_EDITOR -> Icons.Rounded.EditNote
         Opener.MARKDOWN_VIEWER -> Icons.AutoMirrored.Rounded.Article
         Opener.HEX_EDITOR -> Icons.Rounded.DataArray
