@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch B1: LSPatch integrated mode, native library (.so) patcher, manifest editor -->
+    <string name="b1_apk_lspatch">使用 LSPatch 修补</string>
+    <string name="b1_apk_manifest">编辑清单文件</string>
+    <string name="b1_apk_so">修补原生库 (.so)</string>
+
+    <string name="b1_lspatch_title">使用 LSPatch 修补</string>
+    <string name="b1_lspatch_installed">已安装 LSPatch（版本 %1$s）</string>
+    <string name="b1_lspatch_not_installed">未安装 LSPatch</string>
+    <string name="b1_lspatch_how">LSPatch 无需 root 即可将 LSPosed 框架注入 APK，让 Xposed 模块在其中运行。Files 会把这个 APK 交给 LSPatch 应用，由它完成修补——Files 本身不做修补。</string>
+    <string name="b1_lspatch_needs_android9">LSPatch 需要 Android 9 或更高版本；此设备太旧了。</string>
+    <string name="b1_lspatch_get">获取 LSPatch</string>
+    <string name="b1_lspatch_open_failed">无法打开 LSPatch。</string>
+    <string name="b1_lspatch_not_installed_short">请先安装 LSPatch。</string>
+    <string name="b1_lspatch_modules">此设备上的 Xposed 模块</string>
+    <string name="b1_lspatch_no_modules">未安装任何 Xposed 模块。请先安装模块，再回来。</string>
+    <string name="b1_lspatch_modules_hint">勾选要注入的模块。在 LSPatch 内修补时也要再选一次，它会显示自己的模块列表。</string>
+    <string name="b1_lspatch_patch_button">在 LSPatch 中修补</string>
+    <string name="b1_lspatch_open_manager">打开 LSPatch</string>
+    <string name="b1_lspatch_share_title">发送 APK 到 LSPatch</string>
+    <string name="b1_lspatch_handoff_done">APK 已发送到 LSPatch。请在那里完成修补，然后安装修补后的 APK。</string>
+
+    <string name="b1_manifest_title">清单文件编辑器</string>
+    <string name="b1_manifest_hint">以 XML 文本编辑清单文件，然后保存。只有 XML 有效时才会修改 APK；无效的 XML 不会改动 APK。</string>
+    <string name="b1_manifest_cant_read">无法读取此 APK 的清单文件。</string>
+    <string name="b1_manifest_step_encode">正在编码清单文件</string>
+    <string name="b1_manifest_saving">正在保存清单文件</string>
+    <string name="b1_manifest_saved">已保存 %1$s 的清单文件</string>
+    <string name="b1_manifest_no_entry">%1$s 中没有 AndroidManifest.xml</string>
+    <string name="b1_manifest_stored">已写入 %1$s · %2$s</string>
+    <string name="b1_manifest_saved_title">清单文件已保存</string>
+    <string name="b1_manifest_needs_sign">清单文件已更改，旧签名不再有效。安装前请先为 APK 签名。</string>
+
+    <string name="b1_so_title">原生库 (.so) 修补器</string>
+    <string name="b1_so_hint">修补 APK 内的原生库：替换字符串（等长或更短），或在指定偏移处写入原始字节。这里没有反汇编器——只有字节与字符串修补。</string>
+    <string name="b1_so_cant_list">无法列出此 APK 的库。</string>
+    <string name="b1_so_none">此 APK 没有原生库 (.so)。</string>
+    <string name="b1_so_libraries">库（%1$d）</string>
+    <string name="b1_so_open">打开</string>
+    <string name="b1_so_selected">已选择</string>
+    <string name="b1_so_search_strings">搜索字符串</string>
+    <string name="b1_so_search_symbols">搜索符号</string>
+    <string name="b1_so_strings_count">%1$d 个字符串</string>
+    <string name="b1_so_showing_first">仅显示前 %1$d 个</string>
+    <string name="b1_so_unnamed_symbol">（未命名符号）</string>
+    <string name="b1_so_hex_patch">十六进制修补</string>
+    <string name="b1_so_save_patches">保存 %1$d 个修补</string>
+    <string name="b1_so_pending">待应用的修补</string>
+    <string name="b1_so_bytes">字节</string>
+    <string name="b1_so_replace_string">替换字符串</string>
+    <string name="b1_so_original_string">原始：%1$s</string>
+    <string name="b1_so_new_value">新值</string>
+    <string name="b1_so_too_long">太长了——替换内容必须能装进原始字符串。</string>
+    <string name="b1_so_fits">最多 %1$d 字节（原始字符串的长度）。</string>
+    <string name="b1_so_offset_hex">偏移（十六进制，如 1A2B）</string>
+    <string name="b1_so_hex_bytes">字节（十六进制，如 90 90）</string>
+    <string name="b1_so_hex_hint">字节会精确写入该偏移处。修补错位置可能损坏库——请先备份 APK。</string>
+    <string name="b1_so_patch_queued">修补已加入队列。</string>
+    <string name="b1_so_bad_offset">该偏移不是有效的十六进制。</string>
+    <string name="b1_so_bad_hex">这些字节不是有效的十六进制。</string>
+    <string name="b1_so_no_patches">队列中没有修补。</string>
+    <string name="b1_so_no_entry">%2$s 中没有条目 %1$s</string>
+    <string name="b1_so_not_elf">%1$s 不是 ELF 库。</string>
+    <string name="b1_so_step_extract">正在提取 %1$s</string>
+    <string name="b1_so_step_patch">正在应用修补</string>
+    <string name="b1_so_patched_bytes">%1$d 个修补 · %2$s</string>
+    <string name="b1_so_saving">正在保存库</string>
+    <string name="b1_so_saved">已在 %2$s 中修补 %1$s</string>
+    <string name="b1_so_saved_title">库已修补</string>
+    <string name="b1_so_arch">架构</string>
+    <string name="b1_so_endian">字节序</string>
+    <string name="b1_so_sections">节区</string>
+    <string name="b1_so_symbols">符号</string>
+    <string name="b1_so_size">大小</string>
+</resources>
