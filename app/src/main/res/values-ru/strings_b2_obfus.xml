@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch B2: APK obfuscation suite + one-click APK mods -->
+    <string name="b2_obfus_title">Обфускация APK</string>
+    <string name="b2_obfus_hint">Шифрует строки, усложняет поток управления и сокращает имена приватных методов и полей. После этого APK заново подписывается и сохраняется рядом с оригиналом.</string>
+    <string name="b2_obfus_limits">Ограничения: Dex2C и VM-protect требуют нативного кода и здесь отсутствуют. Классы не переименовываются (это ломает манифест и рефлексию). Приватный метод, вызываемый по имени через рефлексию, может перестать работать после переименования.</string>
+    <string name="b2_obfus_opt_strings">Шифровать строки</string>
+    <string name="b2_obfus_opt_strings_desc">Шифрует текст в коде; во время работы возвращается исходное значение.</string>
+    <string name="b2_obfus_opt_flow">Усложнить поток управления</string>
+    <string name="b2_obfus_opt_flow_desc">Добавляет перед return ветку, которая всегда верна, с мёртвым кодом.</string>
+    <string name="b2_obfus_opt_rename">Переименовать члены</string>
+    <string name="b2_obfus_opt_rename_desc">Сокращает имена приватных методов и полей классов верхнего уровня (a, b, …).</string>
+    <string name="b2_obfus_apply">Обфусцировать и подписать</string>
+    <string name="b2_obfus_pick_one">Сначала выберите хотя бы один вариант.</string>
+    <string name="b2_obfus_done">Обфусцированный APK: %1$s</string>
+    <string name="b2_obfus_found">%1$s классов · %2$s dex-файлов</string>
+    <string name="b2_obfus_rename_plan">Будет переименовано членов: %1$s</string>
+    <string name="b2_obfus_step_patch">Патчинг dex</string>
+    <string name="b2_obfus_step_dex">Патчинг %1$s</string>
+    <string name="b2_obfus_no_dex">Нет dex-файла в %1$s</string>
+    <string name="b2_obfus_skip_class">Пропущено %1$s: %2$s</string>
+    <string name="b2_obfus_reassemble_failed">не удалось собрать обратно</string>
+    <string name="b2_obfus_extra_exists">%1$s уже есть в этом dex — внедрённая копия пропущена</string>
+    <string name="b2_obfus_result_strings">Зашифровано строк: %1$d</string>
+    <string name="b2_obfus_result_methods">Усложнено методов: %1$d</string>
+    <string name="b2_obfus_result_renamed">Переименовано членов: %1$d</string>
+    <string name="b2_obfus_result_skipped">Пропущено классов: %1$d</string>
+
+    <string name="b2_mods_title">Моды APK в один тап</string>
+    <string name="b2_mods_hint">Отметьте нужные моды и примените их одной кнопкой. APK копируется, патчится и заново подписывается; оригинал не трогается.</string>
+    <string name="b2_mods_limits">Ограничения: удаление Xposed и попапов — эвристика, ловит только распространённые шаблоны. Удалённый попап может оставить null-диалог. FLAG_SECURE действует только на активити.</string>
+    <string name="b2_mods_opt_xposed">Убрать проверку Xposed</string>
+    <string name="b2_mods_opt_xposed_desc">Методы, проверяющие Xposed, начнут возвращать false.</string>
+    <string name="b2_mods_opt_popup">Убрать попапы и диалоги</string>
+    <string name="b2_mods_opt_popup_desc">Убирает показ диалогов, алертов и попапов.</string>
+    <string name="b2_mods_opt_log">Убрать вызовы Log</string>
+    <string name="b2_mods_opt_log_desc">Удаляет вызовы Log, Timber и println.</string>
+    <string name="b2_mods_opt_secure">Запретить скриншоты</string>
+    <string name="b2_mods_opt_secure_desc">Ставит FLAG_SECURE на все активити.</string>
+    <string name="b2_mods_opt_crash">Ловить краши в лог</string>
+    <string name="b2_mods_opt_crash_desc">При падении пишет причину в crash.log в файлах приложения.</string>
+    <string name="b2_mods_opt_rename">Переименовать пакет</string>
+    <string name="b2_mods_opt_rename_desc">Меняет имя пакета приложения (как клон).</string>
+    <string name="b2_mods_new_package">Новое имя пакета</string>
+    <string name="b2_mods_rename_hint">Оставьте пустым, чтобы не менять имя пакета.</string>
+    <string name="b2_mods_nothing_selected">Сначала выберите хотя бы один мод.</string>
+    <string name="b2_mods_apply">Применить и подписать</string>
+    <string name="b2_mods_done">Пропатченный APK: %1$s</string>
+    <string name="b2_mods_step_patch">Применение модов</string>
+    <string name="b2_mods_result_xposed">Убрано проверок Xposed: %1$d</string>
+    <string name="b2_mods_result_popup">Убрано попапов: %1$d</string>
+    <string name="b2_mods_result_log">Убрано вызовов лога: %1$d</string>
+    <string name="b2_mods_result_secure">Защищено активити: %1$d</string>
+    <string name="b2_mods_result_crash">Лог крашей установлен в местах: %1$d</string>
+    <string name="b2_mods_result_renamed">Пакет переименован</string>
+    <string name="b2_mods_result_none">Нечего патчить — APK просто скопирован и подписан без изменений.</string>
+    <string name="b2_output_saved">Выход: %1$s</string>
+</resources>
