@@ -28,6 +28,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -67,7 +68,14 @@ private data class ApkInfoUi(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ApkInfoScreen(path: String, onBack: () -> Unit, onSign: () -> Unit) {
+fun ApkInfoScreen(
+    path: String,
+    onBack: () -> Unit,
+    onSign: () -> Unit,
+    onLsPatch: () -> Unit = {},
+    onManifest: () -> Unit = {},
+    onSoPatcher: () -> Unit = {},
+) {
     val context = LocalContext.current
     val file = remember(path) { File(path) }
     val state by produceState<ApkInfoUi?>(initialValue = null, path) {
@@ -106,9 +114,18 @@ fun ApkInfoScreen(path: String, onBack: () -> Unit, onSign: () -> Unit) {
             ui.manifest?.let { ManifestCard(it, ui.size) }
             SignatureCard(ui.signature)
             ui.manifest?.permissions?.takeIf { it.isNotEmpty() }?.let { PermissionsCard(it) }
-            FilledTonalButton(onClick = onSign, modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            FilledTonalButton(onClick = onSign, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
                 Text(stringResource(R.string.common_sign_apk))
+            }
+            OutlinedButton(onClick = onLsPatch, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.b1_apk_lspatch))
+            }
+            OutlinedButton(onClick = onManifest, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.b1_apk_manifest))
+            }
+            OutlinedButton(onClick = onSoPatcher, modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                Text(stringResource(R.string.b1_apk_so))
             }
         }
     }
