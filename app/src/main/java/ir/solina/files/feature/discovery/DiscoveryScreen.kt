@@ -50,7 +50,6 @@ import ir.solina.files.core.discovery.DiscoveredServer
 import ir.solina.files.core.discovery.LanDiscovery
 import ir.solina.files.core.remote.RemoteConnection
 import ir.solina.files.core.remote.RemoteConnectionRepository
-import ir.solina.files.ui.expressive.Art
 import ir.solina.files.ui.expressive.ExpressiveEmptyState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -200,7 +199,7 @@ fun DiscoveryScreen(
                             },
                             trailingContent = {
                                 IconButton(onClick = { vm.add(server) }, enabled = !isAdded) {
-                                    Icon(if (isAdded) Icons.Rounded.Check else Icons.Rounded.Add, contentDescription = stringResource(if (isAdded) R.string.discovery_added else R.string.discovery_add))
+                                    Icon(if (isAdded) Icons.Rounded.Check else Icons.Rounded.Add, contentDescription = stringResource(R.string.discovery_add))
                                 }
                             },
                         )
