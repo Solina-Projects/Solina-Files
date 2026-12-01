@@ -380,24 +380,38 @@ private fun BrowseActions(
     }
 }
 
+// Batch D, MTExplorer gap: in dual-pane mode the copy/move labels name the
+// on-screen direction with an arrow (Copy -> / <- Copy). The old labels
+// said "copy to the other pane" for both directions, so the two actions
+// were indistinguishable. The bottom bar itself stays icon-only (a text
+// label would not fit next to the other selection buttons); the direction
+// is shown there by the arrow badge on the icon, and these arrow labels
+// are what the overflow menu and the accessibility description show.
 @Composable
 private fun SelectionAction.text(dual: Boolean, activeIsLeft: Boolean): String = when (this) {
     SelectionAction.COPY -> stringResource(
         when {
             !dual -> R.string.common_copy
-            activeIsLeft -> R.string.explorer_copy_to_right_pane
-            else -> R.string.explorer_copy_to_left_pane
+            copyGoesRightOnScreen(activeIsLeft) -> R.string.d_copy_arrow_right
+            else -> R.string.d_copy_arrow_left
         },
     )
     SelectionAction.MOVE -> stringResource(
         when {
             !dual -> R.string.explorer_cut
-            activeIsLeft -> R.string.explorer_move_to_right_pane
-            else -> R.string.explorer_move_to_left_pane
+            copyGoesRightOnScreen(activeIsLeft) -> R.string.d_move_arrow_right
+            else -> R.string.d_move_arrow_left
         },
     )
     else -> if (asks) stringResource(R.string.explorer_action_asks, stringResource(label)) else stringResource(label)
 }
+
+// The target pane is the inactive one. In an RTL layout the left pane is
+// drawn on the right side of the screen, so the on-screen direction is
+// the logical direction flipped by the layout direction.
+@Composable
+private fun copyGoesRightOnScreen(activeIsLeft: Boolean): Boolean =
+    activeIsLeft != (LocalLayoutDirection.current == LayoutDirection.Rtl)
 
 private fun SelectionAction.run(a: BottomBarActions, dual: Boolean) = when (this) {
     SelectionAction.COPY -> if (dual) a.onCopyToOther() else a.onCopyToClipboard()
