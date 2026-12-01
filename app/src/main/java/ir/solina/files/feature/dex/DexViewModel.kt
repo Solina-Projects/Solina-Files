@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import ir.solina.files.R
 import ir.solina.files.core.build.BuildRun
 import ir.solina.files.core.dex.ClassMember
+import ir.solina.files.core.dex.DexBatch
+import ir.solina.files.core.dex.DexBatchReport
 import ir.solina.files.core.dex.DexClass
 import ir.solina.files.core.dex.DexHit
 import ir.solina.files.core.dex.DexIndex
@@ -35,7 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-enum class DexView { SMALI, JAVA }
+enum class DexView { SMALI, JAVA, FLOW }
 
 data class DexJump(val line: Int, val start: Int = 0, val end: Int = 0, val find: SearchQuery? = null, val seq: Long = System.nanoTime())
 
@@ -85,6 +87,10 @@ data class DexUiState(
     val search: DexSearchState = DexSearchState(),
     val build: BuildRun? = null,
     val message: String? = null,
+    val selectMode: Boolean = false,
+    val selected: Set<String> = emptySet(),
+    val confirmBatch: Boolean = false,
+    val batchReport: DexBatchReport? = null,
 ) {
     val name: String get() = File(path).name
 }
@@ -225,12 +231,74 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setView(view: DexView) {
         if (_state.value.view == view) return
-        if (view == DexView.JAVA && _state.value.dirty) {
+        if (_state.value.dirty) {
             _state.update { it.copy(view = view) }
-            loadJava()
-        } else {
-            _state.update { it.copy(view = view) }
-            if (!(view == DexView.SMALI && _state.value.dirty)) loadCode()
+            if (view == DexView.JAVA) loadJava()
+            return
+        }
+        _state.update { it.copy(view = view) }
+        loadCode()
+    }
+
+    fun jumpToLine(line: Int) {
+        val cls = _state.value.open ?: return
+        _state.update { it.copy(view = DexView.SMALI, jump = DexJump(line)) }
+    }
+
+    fun toggleSelectMode() = _state.update { it.copy(selectMode = !it.selectMode, selected = if (it.selectMode) emptySet() else it.selected) }
+
+    fun toggleSelect(cls: DexClass) = _state.update {
+        it.copy(selected = if (cls.type in it.selected) it.selected - cls.type else it.selected + cls.type)
+    }
+
+    fun dismissBatchReport() = _state.update { it.copy(batchReport = null) }
+
+    fun requestBatchDelete() = _state.update { it.copy(confirmBatch = it.selected.isNotEmpty()) }
+
+    fun cancelBatchDelete() = _state.update { it.copy(confirmBatch = false) }
+
+    fun deleteSelected() {
+        val s = _state.value
+        if (!s.editable || s.selected.isEmpty()) return
+        _state.update { it.copy(confirmBatch = false) }
+        val input = File(s.path)
+        val types = s.selected
+        val title = tr(R.string.b2_batch_title)
+        val plan = listOf(
+            tr(R.string.b2_batch_step_scan),
+            tr(R.string.b2_batch_step_delete),
+            tr(R.string.b2_batch_step_fixup),
+            tr(R.string.b2_batch_step_write),
+            STEP_RELOAD,
+        )
+        viewModelScope.launch {
+            val result = runBuild(
+                title,
+                "${input.name} · ${BuildRun.number(types.size)}",
+                plan,
+                publish = ::publish,
+                summary = { (report, _): Pair<DexBatchReport, DexIndex> -> tr(R.string.b2_batch_deleted, BuildRun.number(report.deletedCount)) },
+            ) { log ->
+                val report = DexBatch.deleteClasses(input, types, File(work, "batch"), log)
+                log.step(STEP_RELOAD)
+                val loaded = DexIndex.load(input).also { index = it }
+                log.info(DexTools.classCount(loaded.size))
+                report to loaded
+            }
+            result.onSuccess { (report, loaded) ->
+                val tree = DexTree(loaded.classes)
+                _state.update {
+                    it.copy(
+                        classes = loaded.classes,
+                        tree = tree,
+                        pkg = if (tree.exists(it.pkg)) it.pkg else tree.landing(it.pkg),
+                        selected = emptySet(),
+                        selectMode = false,
+                        batchReport = report,
+                        apkNeedsSigning = it.apkNeedsSigning || s.isApk,
+                    )
+                }
+            }
         }
     }
 
