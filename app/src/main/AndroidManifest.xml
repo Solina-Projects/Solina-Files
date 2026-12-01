@@ -43,6 +43,7 @@
 
     <queries>
         <package android:name="com.termux" />
+        <package android:name="org.lsposed.lspatch" />
         <intent>
             <action android:name="ir.solina.files.plugin.action.FILE" />
             <data android:mimeType="*/*" />
