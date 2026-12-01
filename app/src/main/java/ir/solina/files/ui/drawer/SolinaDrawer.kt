@@ -47,6 +47,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ManageAccounts
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Cloud
@@ -63,6 +64,7 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SettingsSuggest
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Terminal
@@ -137,6 +139,9 @@ class DrawerActions(
     val onLogcat: () -> Unit = {},
     val onProcesses: () -> Unit = {},
     val onBatchOps: () -> Unit = {},
+    val onPartition: () -> Unit = {},
+    val onSetEdit: () -> Unit = {},
+    val onAppOps: () -> Unit = {},
     val onTextTools: () -> Unit = {},
 )
 
@@ -272,6 +277,9 @@ fun SolinaDrawerContent(
                     DrawerLink(stringResource(R.string.c_sys_logcat_title), Icons.Rounded.BugReport, actions.onLogcat),
                     DrawerLink(stringResource(R.string.c_sys_proc_title), Icons.Rounded.Memory, actions.onProcesses),
                     DrawerLink(stringResource(R.string.c_sys_batch_title), Icons.Rounded.ManageAccounts, actions.onBatchOps),
+                    DrawerLink(stringResource(R.string.d_sys_part_title), Icons.Rounded.Storage, actions.onPartition),
+                    DrawerLink(stringResource(R.string.d_sys_setedit_title), Icons.Rounded.SettingsSuggest, actions.onSetEdit),
+                    DrawerLink(stringResource(R.string.d_sys_appops_title), Icons.Rounded.AdminPanelSettings, actions.onAppOps),
                     DrawerLink(stringResource(R.string.c_docs_text_tools), Icons.Rounded.TextFields, actions.onTextTools),
                 ),
                 Modifier.stagger(),
