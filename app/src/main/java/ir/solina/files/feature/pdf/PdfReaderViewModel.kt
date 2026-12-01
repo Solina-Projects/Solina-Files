@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ir.solina.files.R
 import ir.solina.files.core.data.SettingsRepository
+import ir.solina.files.core.docs.DocxWriter
 import ir.solina.files.core.i18n.tr
 import ir.solina.files.core.pdf.view.OutlineItem
 import ir.solina.files.core.pdf.view.PageText
@@ -107,6 +108,10 @@ class PdfReaderViewModel(app: Application) : AndroidViewModel(app) {
     private var spotJob: Job? = null
 
     val marks = MutableStateFlow<List<Int>>(emptyList())
+
+    companion object {
+        private const val MAX_LONG_IMAGE_HEIGHT = 16384
+    }
 
     fun open(source: ReaderSource, rootEnabled: Boolean, password: String? = null) {
         if (document != null) return
@@ -297,6 +302,59 @@ class PdfReaderViewModel(app: Application) : AndroidViewModel(app) {
             onProgress(p + 1)
         }
         return sb.toString()
+    }
+
+    suspend fun pageTexts(onProgress: (Int) -> Unit): List<String> {
+        val count = document?.pageCount ?: return emptyList()
+        val out = ArrayList<String>(count)
+        for (p in 0 until count) {
+            out += text(p).text
+            onProgress(p + 1)
+        }
+        return out
+    }
+
+    suspend fun exportDocx(onProgress: (Int) -> Unit): ByteArray? {
+        val pages = pageTexts(onProgress)
+        if (pages.all { it.isBlank() }) return null
+        return DocxWriter.writeDocx(pages.map { it.split('\n') }, _title.value)
+    }
+
+    suspend fun exportLongImage(width: Int = 1080, onProgress: (Int) -> Unit): Bitmap? {
+        val d = document ?: return null
+        val count = d.pageCount
+        if (count == 0) return null
+        return withContext(Dispatchers.Default) {
+            val pageWidth = width.coerceIn(320, 1600)
+            val heights = IntArray(count)
+            var total = 0
+            for (p in 0 until count) {
+                val h = (pageWidth * d.pageHeight(p) / d.pageWidth(p)).toInt().coerceAtLeast(1)
+                heights[p] = h
+                total += h
+            }
+            var scale = 1f
+            if (total > MAX_LONG_IMAGE_HEIGHT) {
+                scale = MAX_LONG_IMAGE_HEIGHT.toFloat() / total
+                total = MAX_LONG_IMAGE_HEIGHT
+            }
+            val w = (pageWidth * scale).toInt().coerceAtLeast(1)
+            val out = Bitmap.createBitmap(w, total, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(out)
+            canvas.drawColor(android.graphics.Color.WHITE)
+            var y = 0
+            for (p in 0 until count) {
+                val ph = (heights[p] * scale).toInt().coerceAtLeast(1)
+                val bitmap = pageBitmap(p, w) ?: return@withContext null
+                val scaled = if (bitmap.height != ph) Bitmap.createScaledBitmap(bitmap, w, ph, true) else bitmap
+                canvas.drawBitmap(scaled, 0f, y.toFloat(), null)
+                if (scaled !== bitmap) scaled.recycle()
+                bitmap.recycle()
+                y += ph
+                onProgress(p + 1)
+            }
+            out
+        }
     }
 
     suspend fun pageBitmap(page: Int, width: Int): Bitmap? {
