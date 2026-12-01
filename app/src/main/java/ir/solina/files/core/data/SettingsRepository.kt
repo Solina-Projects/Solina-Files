@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import java.net.URLDecoder
+import java.net.URLEncoder
 import androidx.datastore.preferences.preferencesDataStore
 import ir.solina.files.core.color.RecentColors
 import ir.solina.files.core.model.ActionLayout
@@ -105,6 +107,9 @@ fun SolinaSettings.sortFor(path: String): SortOrder = FolderSorts.effective(path
 
 data class LastFolders(val left: String?, val right: String?)
 
+/** One persisted explorer tab: its id, each pane's path and the active pane (LEFT or RIGHT). */
+data class SavedTab(val id: Long, val left: String, val right: String, val active: String)
+
 class SettingsRepository(private val context: Context) {
 
     internal object Keys {
@@ -184,6 +189,8 @@ class SettingsRepository(private val context: Context) {
         val RUN_COMMANDS = stringPreferencesKey("run_commands")
         val LAST_LEFT = stringPreferencesKey("last_left")
         val LAST_RIGHT = stringPreferencesKey("last_right")
+        val TABS = stringPreferencesKey("explorer_tabs")
+        val TABS_ACTIVE = intPreferencesKey("explorer_tabs_active")
         val READER_THEME = stringPreferencesKey("reader_theme")
         val READER_KEEP_SCREEN = booleanPreferencesKey("reader_keep_screen_on")
         val READER_SPOTS = stringPreferencesKey("reader_spots")
@@ -200,20 +207,20 @@ class SettingsRepository(private val context: Context) {
             EDITOR_HIGHLIGHT_BRACKETS, EDITOR_PINCH_ZOOM, EDITOR_STICKY_SCROLL, EDITOR_INDENT_GUIDES, EDITOR_PIN_LINE_NUMBERS,
             EDITOR_CURSOR_ANIMATION, EDITOR_KEEP_SCREEN_ON, READER_KEEP_SCREEN, APP_LOCK, PERSIAN_CALENDAR,
         )
-        val INTS = listOf(SEED, TRASH_CLEAN_DAYS, EDITOR_TAB_WIDTH)
+        val INTS = listOf(SEED, TRASH_CLEAN_DAYS, EDITOR_TAB_WIDTH, TABS_ACTIVE)
         val FLOATS = listOf(TEXT_SCALE, EDITOR_TEXT_SIZE)
         val STRINGS = listOf(
             SORT_BY, FOLDER_SORTS, THEME_MODE, THEME_STYLE, CONTRAST, CORNERS, ICON_SHAPE, MOTION, VIEW_MODE, DATE_STYLE, SIZE_UNITS,
             START_FOLDER, START_PATH, CONFLICT, UI_DENSITY, OPEN_DEFAULTS, EDITOR_THEME, APK_EXTRACT_DIR, APK_NAME_PATTERN,
-            RENAME_HISTORY, RECENT_COLORS, PLUGIN_PINS, LAST_LEFT, LAST_RIGHT, RUN_COMMANDS, READER_THEME, READER_SPOTS, READER_MARKS,
+            RENAME_HISTORY, RECENT_COLORS, PLUGIN_PINS, LAST_LEFT, LAST_RIGHT, TABS, RUN_COMMANDS, READER_THEME, READER_SPOTS, READER_MARKS,
             ACTION_LAYOUT, ACTION_LAYOUT_SINGLE, ACTION_LAYOUT_DUAL, LOCK_DELAY, VAULT_LOCK_DELAY,
         )
 
         val PRIVATE: Set<String> = setOf(
-            PLUGIN_PINS.name, LAST_LEFT.name, LAST_RIGHT.name, READER_SPOTS.name, APP_LOCK.name, LOCK_DELAY.name, VAULT_LOCK_DELAY.name,
+            PLUGIN_PINS.name, LAST_LEFT.name, LAST_RIGHT.name, TABS.name, TABS_ACTIVE.name, READER_SPOTS.name, APP_LOCK.name, LOCK_DELAY.name, VAULT_LOCK_DELAY.name,
         )
         val HISTORY: Set<String> = setOf(
-            RENAME_HISTORY.name, RECENT_COLORS.name, PLUGIN_PINS.name, LAST_LEFT.name, LAST_RIGHT.name, READER_SPOTS.name, READER_MARKS.name,
+            RENAME_HISTORY.name, RECENT_COLORS.name, PLUGIN_PINS.name, LAST_LEFT.name, LAST_RIGHT.name, TABS.name, TABS_ACTIVE.name, READER_SPOTS.name, READER_MARKS.name,
             APP_LOCK.name, LOCK_DELAY.name, VAULT_LOCK_DELAY.name,
         )
     }
@@ -304,6 +311,46 @@ suspend fun setDhizukuAccess(value: Boolean) = context.dataStore.edit { it[Keys.
     suspend fun setLastFolders(left: String, right: String) = context.dataStore.edit {
         if (it[Keys.LAST_LEFT] != left) it[Keys.LAST_LEFT] = left
         if (it[Keys.LAST_RIGHT] != right) it[Keys.LAST_RIGHT] = right
+    }
+
+    // Header redesign fix: tabs are persisted in DataStore (same store as
+    // the last folders) so they survive app restarts and reinstalls of a
+    // new build. One line per tab: id, URL-encoded left/right paths and
+    // the active pane name, separated by unit separators. Tabs are local
+    // state like the last folders: excluded from settings backup and kept
+    // across a settings reset (see PRIVATE / HISTORY above).
+    val savedTabs: Flow<Pair<List<SavedTab>, Int>> = context.dataStore.data.map { p ->
+        decodeTabs(p[Keys.TABS]) to (p[Keys.TABS_ACTIVE] ?: 0)
+    }
+
+    suspend fun saveTabs(tabs: List<SavedTab>, activeTab: Int) = context.dataStore.edit { p ->
+        p[Keys.TABS] = encodeTabs(tabs)
+        p[Keys.TABS_ACTIVE] = activeTab
+    }
+
+    private fun encodeTabs(tabs: List<SavedTab>): String = tabs.joinToString("\n") { t ->
+        listOf(
+            t.id.toString(),
+            URLEncoder.encode(t.left, "UTF-8"),
+            URLEncoder.encode(t.right, "UTF-8"),
+            t.active,
+        ).joinToString("\u001f")
+    }
+
+    private fun decodeTabs(text: String?): List<SavedTab> {
+        if (text.isNullOrBlank()) return emptyList()
+        return text.split("\n").take(32).mapNotNull { line ->
+            runCatching {
+                val parts = line.split("\u001f")
+                require(parts.size == 4)
+                SavedTab(
+                    id = parts[0].toLong(),
+                    left = URLDecoder.decode(parts[1], "UTF-8"),
+                    right = URLDecoder.decode(parts[2], "UTF-8"),
+                    active = parts[3],
+                )
+            }.getOrNull()
+        }
     }
 
     val renameHistory: Flow<List<RenameRule>> = context.dataStore.data.map { p -> decodeHistory(p[Keys.RENAME_HISTORY]) }
