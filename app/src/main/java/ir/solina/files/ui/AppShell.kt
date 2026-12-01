@@ -107,6 +107,7 @@ import ir.solina.files.feature.arsc.ArscEditorScreen
 import ir.solina.files.feature.color.ColorPickerScreen
 import ir.solina.files.feature.compare.CompareScreen
 import ir.solina.files.feature.dex.DexScreen
+import ir.solina.files.feature.discovery.DiscoveryScreen
 import ir.solina.files.feature.editor.TextEditorScreen
 import ir.solina.files.feature.explorer.ExplorerScreen
 import ir.solina.files.feature.explorer.ExplorerViewModel
@@ -130,6 +131,7 @@ import ir.solina.files.feature.settings.SettingsPage
 import ir.solina.files.feature.settings.SettingsScreen
 import ir.solina.files.feature.settings.ToolbarTab
 import ir.solina.files.feature.share.ShareScreen
+import ir.solina.files.feature.sync.FolderSyncScreen
 import ir.solina.files.feature.termux.LanguagesScreen
 import ir.solina.files.feature.trash.RecycleBinScreen
 import ir.solina.files.ui.drawer.DrawerActions
@@ -160,6 +162,8 @@ sealed interface Route {
     data class Pdf(val path: String?, val uri: String?, val external: Boolean = false) : Route
     data object Apps : Route
     data object Remote : Route
+    data object Discovery : Route
+    data object FolderSync : Route
     data object Languages : Route
     data object ColorPicker : Route
     data object SigningKeys : Route
@@ -717,6 +721,18 @@ private fun Screen(
                 onOpenLocalFile = { actions.openFile(FileItem.of(File(it))) },
                 onLocate = actions.locate,
                 localDir = localDir,
+                onDiscover = { actions.push(Route.Discovery) },
+                onFolderSync = { actions.push(Route.FolderSync) },
+            )
+        }
+        Route.Discovery -> DiscoveryScreen(onBack = actions.pop)
+        Route.FolderSync -> {
+            // Perf item 16: select only the active pane path instead of
+            // reading the whole explorer state.
+            val currentFolder by remember(vm) { vm.selectState { it.pane(it.active).path } }.collectAsStateWithLifecycle()
+            FolderSyncScreen(
+                onBack = actions.pop,
+                localDir = currentFolder.takeUnless { RemoteUri.isRemote(it) },
             )
         }
         Route.Apps -> {
