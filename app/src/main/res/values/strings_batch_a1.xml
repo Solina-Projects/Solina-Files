@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch A1: MCP server, search inside archives, APK compare, encrypted remote passwords -->
+    <string name="settings_page_mcp">MCP server</string>
+    <string name="settings_kw_mcp">MCP AI server automation tools localhost token</string>
+    <string name="settings_summary_mcp">AI tools access over localhost (MCP)</string>
+    <string name="mcp_group_server">Server</string>
+    <string name="mcp_enable">Enable MCP server</string>
+    <string name="mcp_status_running">Running on 127.0.0.1:%1$d</string>
+    <string name="mcp_status_stopped">Stopped</string>
+    <string name="mcp_status_error">Failed to start: %1$s</string>
+    <string name="mcp_group_access">Access</string>
+    <string name="mcp_port_title">Port</string>
+    <string name="mcp_port_hint">Localhost port, 1024–65535</string>
+    <string name="mcp_port_save">Save port</string>
+    <string name="mcp_port_invalid">Enter a port between 1024 and 65535</string>
+    <string name="mcp_port_saved">Port saved</string>
+    <string name="mcp_token_title">Access token</string>
+    <string name="mcp_token_summary">AI tools must send this token. Never share it with anyone else.</string>
+    <string name="mcp_token_copy">Copy token</string>
+    <string name="mcp_token_copied">Token copied</string>
+    <string name="mcp_token_regenerate">New token</string>
+    <string name="mcp_roots_title">Allowed folders</string>
+    <string name="mcp_roots_hint">One folder per line. AI tools can only see files inside these folders.</string>
+    <string name="mcp_roots_save">Save folders</string>
+    <string name="mcp_roots_saved">Folders saved</string>
+    <string name="mcp_note">The server only listens on this device (127.0.0.1) and only answers requests with the token above. It can only list, read and search files — it can never change or delete anything.</string>
+
+    <string name="search_in_archives">Inside archives</string>
+    <string name="search_archive_hit">%1$d archive hits · %2$s:%3$d · %4$s</string>
+    <string name="search_archive_name_hit">%1$d archive hits · entry %2$s</string>
+
+    <string name="compare_apk_section_dex">DEX classes</string>
+    <string name="compare_apk_section_resources">Resources (resources.arsc)</string>
+    <string name="compare_apk_no_dex">No DEX classes found in one of the APKs</string>
+    <string name="compare_apk_no_arsc">No resources.arsc in one of the APKs</string>
+    <string name="compare_apk_more">+%1$d more</string>
+    <string name="compare_apk_identical">APKs match in DEX and resources</string>
+</resources>
