@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch D: OCR + MTExplorer UI bits (directional copy, swipe-to-select, go-to-path) -->
+    <string name="d_copy_arrow_right">Копировать →</string>
+    <string name="d_copy_arrow_left">← Копировать</string>
+    <string name="d_move_arrow_right">Переместить →</string>
+    <string name="d_move_arrow_left">← Переместить</string>
+    <string name="d_goto_history">Недавние пути</string>
+    <string name="d_goto_clear_history">Очистить</string>
+    <string name="d_goto_not_a_folder">Этот путь — не папка.</string>
+    <string name="d_ocr_title">Текст с изображения</string>
+    <string name="d_ocr_image">Распознать текст на этом изображении</string>
+    <string name="d_ocr_page_menu">Распознать текст на этой странице</string>
+    <string name="d_ocr_running">Чтение текста…</string>
+    <string name="d_ocr_no_text">Текст не найден.</string>
+    <string name="d_ocr_failed">Не удалось распознать текст.</string>
+    <string name="d_ocr_needs_play">Для распознавания текста на этом устройстве нужны сервисы Google Play. Установите или обновите их и попробуйте снова.</string>
+    <string name="d_ocr_latin_note">Распознавание на устройстве читает только латиницу; персидский и арабский скрипты не поддерживаются.</string>
+</resources>
