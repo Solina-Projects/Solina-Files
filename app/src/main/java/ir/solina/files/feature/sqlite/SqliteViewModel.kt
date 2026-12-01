@@ -102,17 +102,18 @@ class SqliteViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) {
                 val rows = current.browse(table, PAGE, offset)
                 val total = current.count(table)
-                rows to total
+                val cols = runCatching { current.columns(table) }.getOrDefault(emptyList())
+                Triple(rows, total, cols)
             }
         }
         result.onFailure { e ->
             _state.update { it.copy(queryError = tr(R.string.c_sys_sqlite_query_error, e.message.orEmpty())) }
             return
         }
-        val (rows, total) = result.getOrThrow()
+        val (rows, total, cols) = result.getOrThrow()
         _state.update {
             it.copy(
-                columns = runCatching { current.columns(table) }.getOrDefault(emptyList()),
+                columns = cols,
                 rows = rows.rows,
                 rowIdColumn = rows.rowIdColumn,
                 totalCount = total,
