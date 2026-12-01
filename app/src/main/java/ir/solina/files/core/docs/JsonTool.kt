@@ -60,7 +60,7 @@ object JsonTool {
         when {
             trimmed.startsWith("{") -> JSONObject(trimmed).toString(2)
             trimmed.startsWith("[") -> JSONArray(trimmed).toString(2)
-            else -> JSONObject(JSONTokener(trimmed).nextValue().toString()).toString(2)
+            else -> JSONTokener(trimmed).nextValue().toString()
         }
     }
 
