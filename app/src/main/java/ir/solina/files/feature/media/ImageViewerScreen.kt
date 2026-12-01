@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -41,6 +42,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -67,11 +69,14 @@ import ir.solina.files.core.media.ImageZoom
 import ir.solina.files.core.media.MediaList
 import ir.solina.files.core.media.MediaSiblings
 import ir.solina.files.core.model.FileItem
+import ir.solina.files.core.ocr.Ocr
 import ir.solina.files.core.util.FileKind
 import ir.solina.files.core.util.Formatters
 import ir.solina.files.core.util.IntentUtils
+import ir.solina.files.ui.rememberTextClipboard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.saket.telephoto.zoomable.DoubleClickToZoomListener
 import me.saket.telephoto.zoomable.DynamicZoomSpec
@@ -96,6 +101,29 @@ fun ImageViewerScreen(path: String, showHidden: Boolean, onBack: () -> Unit, onO
     }
     var chrome by remember { mutableStateOf(true) }
     var info by remember { mutableStateOf<File?>(null) }
+    // Batch D, gap 19: OCR of the current image via on-device ML Kit.
+    var ocr by remember { mutableStateOf<OcrUiState?>(null) }
+    val ocrScope = rememberCoroutineScope()
+    val clipboard = rememberTextClipboard()
+    fun runOcr(file: File) {
+        ocr = OcrUiState.Loading
+        ocrScope.launch {
+            if (!Ocr.isPlayServicesAvailable(context)) {
+                ocr = OcrUiState.NeedsPlayServices
+                return@launch
+            }
+            val bitmap = Ocr.decodeForRecognition(file)
+            if (bitmap == null) {
+                ocr = OcrUiState.Failed
+                return@launch
+            }
+            val result = Ocr.recognize(bitmap)
+            ocr = result.fold(
+                onSuccess = { if (it.isBlank()) OcrUiState.Empty else OcrUiState.Done(it) },
+                onFailure = { OcrUiState.Failed },
+            )
+        }
+    }
     val status = remember { mutableStateMapOf<File, PictureStatus>() }
     BackHandler(onBack = onBack)
     LightSystemBarIcons()
@@ -156,6 +184,9 @@ fun ImageViewerScreen(path: String, showHidden: Boolean, onBack: () -> Unit, onO
                 IconButton(onClick = { onEdit(current.path) }) {
                     Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.cmedia_image_editor_title), tint = Color.White)
                 }
+                IconButton(onClick = { runOcr(current) }) {
+                    Icon(Icons.Rounded.TextFields, contentDescription = stringResource(R.string.d_ocr_image), tint = Color.White)
+                }
                 IconButton(onClick = { info = current }) {
                     Icon(Icons.Rounded.Info, contentDescription = stringResource(R.string.media_image_info), tint = Color.White)
                 }
@@ -164,6 +195,15 @@ fun ImageViewerScreen(path: String, showHidden: Boolean, onBack: () -> Unit, onO
     }
 
     info?.let { file -> ImageInfoDialog(file, onDismiss = { info = null }) }
+
+    ocr?.let { state ->
+        OcrResultDialog(
+            state = state,
+            title = stringResource(R.string.d_ocr_title),
+            onCopy = { text -> clipboard.setText(text); ocr = null },
+            onDismiss = { ocr = null },
+        )
+    }
 }
 
 private data class PictureStatus(val width: Int, val height: Int, val zoom: String?)
