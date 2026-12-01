@@ -5,6 +5,7 @@ import com.reandroid.arsc.chunk.TableBlock
 import com.reandroid.arsc.coder.ValueCoder
 import com.reandroid.arsc.model.ResourceEntry
 import com.reandroid.arsc.value.Entry
+import com.reandroid.arsc.value.ResConfig
 import com.reandroid.arsc.value.ValueType
 import ir.solina.files.R
 import ir.solina.files.core.archive.ZipEditor
@@ -78,6 +79,45 @@ class ArscDocument private constructor(private val table: TableBlock) {
                 entry.setValueAsRaw(r.valueType, r.value)
             }
         }
+        dirty = true
+        val updated = build(res, packageOf(id))
+        index()[id] = updated
+        updated
+    }
+
+    /** Distinct locales of the "string" resources: "" is the default config. */
+    fun stringLocales(): List<String> =
+        index().values.filter { it.type == "string" }
+            .flatMap { r -> r.values.map { localeOfQualifiers(it.qualifiers) } }
+            .distinct()
+
+    /**
+     * Batch B2, gap 37 — create a value for a locale the resource does
+     * not have yet. The new config is copied from the resource's default
+     * config with only the language (and region) changed, and the entry
+     * is created with ResourceEntry.getOrCreate, so encoding the table
+     * writes it back like any other edit. When the config already exists
+     * this simply updates it through [setValue].
+     */
+    fun addLocaleValue(id: Int, qualifiers: String, text: String): Result<ArscResource> = runCatching {
+        val res = table.getResource(id) ?: throw IllegalArgumentException(tr(R.string.arsc_no_resource, String.format(Locale.ROOT, "0x%08x", id)))
+        val existing = entries(res).firstOrNull { (it.resConfig?.qualifiers ?: "") == qualifiers }
+        if (existing != null) return setValue(id, qualifiers, text)
+        val base = entries(res).firstOrNull { (it.resConfig?.qualifiers ?: "").isEmpty() }
+            ?: entries(res).firstOrNull()
+            ?: throw IllegalArgumentException(tr(R.string.arsc_no_value_for_config, displayQualifiers("")))
+        require(!base.isComplex) { tr(R.string.arsc_complex_not_editable) }
+        val baseConfig = base.resConfig ?: throw IllegalArgumentException(tr(R.string.arsc_no_value_for_config, displayQualifiers("")))
+        val (language, region) = localeParts(qualifiers)
+        require(language.length in 2..3 && language.all { it.isLetter() }) { tr(R.string.b2_translate_invalid_locale) }
+        val config = ResConfig().apply {
+            copyFrom(baseConfig)
+            setLanguage(language)
+            if (region != null) setRegion(region)
+        }
+        val created = res.getOrCreate(config)
+        require(!created.isComplex) { tr(R.string.arsc_complex_not_editable) }
+        created.setValueAsString(text)
         dirty = true
         val updated = build(res, packageOf(id))
         index()[id] = updated
