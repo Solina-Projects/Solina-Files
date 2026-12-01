@@ -33,9 +33,9 @@ import ir.solina.files.R
  * on surfaceContainerHigh like the pane-mode bar. The "+" pill opens a new
  * tab; each pill's close button closes that tab. No reorder: the tab model
  * has no move operation. The row only scrolls horizontally — no animation
- * state lives in the list, per the perf rules. Header redesign: the bar is
- * 80% of the pane width and its font 10% smaller, aligned at the start
- * side like the compact path header.
+ * state lives in the list, per the perf rules. Header redesign fix: the bar
+ * is FULL width again (the 80% width hid the chips), chips are 29dp tall
+ * (20% shorter than 36dp) and the font stays 10% smaller.
  */
 @Composable
 fun ExplorerTabsBar(
@@ -50,7 +50,7 @@ fun ExplorerTabsBar(
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier = modifier.fillMaxWidth(0.8f).padding(horizontal = 2.dp, vertical = 2.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LazyRow(
@@ -68,7 +68,7 @@ fun ExplorerTabsBar(
                     contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
                 ) {
                     Row(
-                        Modifier.padding(start = 12.dp, end = if (canClose) 4.dp else 12.dp).height(36.dp),
+                        Modifier.padding(start = 10.dp, end = if (canClose) 4.dp else 10.dp).height(29.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -83,12 +83,12 @@ fun ExplorerTabsBar(
                         if (canClose) {
                             IconButton(
                                 onClick = { onClose(index) },
-                                modifier = Modifier.size(24.dp),
+                                modifier = Modifier.size(20.dp),
                             ) {
                                 Icon(
                                     Icons.Rounded.Close,
                                     contentDescription = stringResource(R.string.tabs_close),
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(13.dp),
                                 )
                             }
                         }
@@ -96,7 +96,7 @@ fun ExplorerTabsBar(
                 }
             }
         }
-        IconButton(onClick = onNewTab, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = onNewTab, modifier = Modifier.size(32.dp)) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = colors.surfaceContainerHigh,
@@ -105,7 +105,7 @@ fun ExplorerTabsBar(
                 Icon(
                     Icons.Rounded.Add,
                     contentDescription = stringResource(R.string.tabs_new),
-                    modifier = Modifier.padding(8.dp).size(20.dp),
+                    modifier = Modifier.padding(6.dp).size(18.dp),
                 )
             }
         }
