@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch B2: APK translation mode + APKS / XAPK conversion -->
+    <string name="b2_apk_translate">ترجمه APK</string>
+
+    <string name="b2_translate_title">ترجمه APK</string>
+    <string name="b2_translate_hint">رشته‌های این APK را به زبان دیگر ترجمه کنید. اول زبان مبدا و مقصد را انتخاب کنید، روی هر رشته بزنید و ترجمه‌اش را بنویسید؛ با «ذخیره» همه ترجمه‌ها در APK نوشته می‌شود. رشته‌های جمع و آرایه در این نسخه ترجمه نمی‌شوند.</string>
+    <string name="b2_translate_source">زبان مبدا</string>
+    <string name="b2_translate_target">زبان مقصد</string>
+    <string name="b2_translate_default_locale">پیش‌فرض</string>
+    <string name="b2_translate_new_locale">زبان جدید…</string>
+    <string name="b2_translate_add_locale_title">افزودن زبان</string>
+    <string name="b2_translate_locale_code">کد زبان (مثلا fa)</string>
+    <string name="b2_translate_locale_code_hint">کد دو یا سه حرفی زبان؛ برای منطقه مثلا en-rUS بنویسید.</string>
+    <string name="b2_translate_invalid_locale">کد زبان معتبر نیست؛ مثلا fa یا en-rUS بنویسید.</string>
+    <string name="b2_translate_locale_exists">این زبان از قبل هست.</string>
+    <string name="b2_translate_only_missing">فقط ترجمه‌نشده‌ها</string>
+    <string name="b2_translate_search">جستجو در رشته‌ها</string>
+    <string name="b2_translate_missing">ترجمه نشده</string>
+    <string name="b2_translate_empty">در این زبان رشته‌ای نیست.</string>
+    <string name="b2_translate_count">%1$d رشته · %2$d ترجمه‌نشده</string>
+    <string name="b2_translate_source_text">متن اصلی</string>
+    <string name="b2_translate_target_text">ترجمه</string>
+    <string name="b2_translate_saving">ذخیره ترجمه‌ها</string>
+    <string name="b2_translate_saved">%1$d ترجمه ذخیره شد</string>
+    <string name="b2_translate_axml">رشته‌های XML</string>
+    <string name="b2_translate_arsc">رشته‌های ARSC</string>
+    <string name="b2_translate_axml_hint">متن‌های ثابتی که مستقیم در فایل‌های چیدمان و منو نوشته شده‌اند (نه در جدول رشته‌ها). با تغییر هر کدام، همان فایل XML دوباره کدگذاری و در APK نوشته می‌شود.</string>
+    <string name="b2_translate_axml_none">در فایل‌های XML این APK رشته متنی پیدا نشد.</string>
+    <string name="b2_translate_axml_saved">فایل %1$s ذخیره شد</string>
+    <string name="b2_translate_no_strings">این APK هیچ رشته متنی ندارد.</string>
+    <string name="b2_translate_cant_read">جدول رشته‌ها خوانده نشد.</string>
+    <string name="b2_translate_new_locale_note">زبان جدید از روی زبان پیش‌فرض ساخته می‌شود. رشته‌هایی که ترجمه نکنید، به زبان پیش‌فرض نمایش داده می‌شوند.</string>
+    <string name="b2_translate_no_source">این رشته در زبان مبدا متنی ندارد.</string>
+
+    <string name="b2_convert_title">تبدیل باندل APK</string>
+    <string name="b2_convert_kind_apks">APKS (باندل)</string>
+    <string name="b2_convert_kind_xapk">XAPK</string>
+    <string name="b2_convert_kind_apkm">APKM</string>
+    <string name="b2_convert_kind_zip">زیپ شامل APK</string>
+    <string name="b2_convert_kind_unknown">قالب ناشناخته</string>
+    <string name="b2_convert_parts">بخش‌ها (%1$d)</string>
+    <string name="b2_convert_single_apk">استخراج APK تکی</string>
+    <string name="b2_convert_extract_all">استخراج همه APKها</string>
+    <string name="b2_convert_install_selected">نصب بخش‌های انتخاب‌شده</string>
+    <string name="b2_convert_merge_note">ادغام چند بخش در یک APK ممکن نیست؛ بخش‌ها منابع و مانیفست مشترک دارند و ادغام واقعی نیاز به بازسازی کامل APK دارد. اگر فقط یک APK داخل فایل باشد، همان را بیرون می‌کشیم؛ وگرنه بخش‌های موردنیاز دستگاه را با نصب‌کننده اسپلیت نصب کنید.</string>
+    <string name="b2_convert_single_only">فقط وقتی یک APK داخل فایل باشد می‌شود آن را بیرون کشید.</string>
+    <string name="b2_convert_extracted">APK در %1$s ذخیره شد</string>
+    <string name="b2_convert_extracted_all">%1$d فایل APK در %2$s ذخیره شد</string>
+    <string name="b2_convert_no_apk">در این فایل هیچ APK نیست.</string>
+    <string name="b2_convert_cant_read">فایل باندل خوانده نشد.</string>
+    <string name="b2_convert_toc">فایل toc.pb دارد (متادیتای bundletool)</string>
+    <string name="b2_convert_obb_note">%1$d فایل OBB</string>
+    <string name="b2_convert_installed">%1$d بخش نصب شد.</string>
+    <string name="b2_convert_open">تبدیل</string>
+    <string name="b2_convert_no_base">APK پایه در این باندل نیست.</string>
+    <string name="b2_convert_version">نسخه %1$s</string>
+    <string name="b2_convert_single_note">فقط یک APK داخل فایل است؛ با «استخراج APK تکی» همان را بیرون بکشید.</string>
+</resources>
