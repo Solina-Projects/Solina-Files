@@ -155,7 +155,10 @@ import ir.solina.files.feature.docs.SvgScreen
 import ir.solina.files.feature.docs.TextBatchScreen
 import ir.solina.files.feature.logcat.LogcatScreen
 import ir.solina.files.feature.process.ProcessScreen
+import ir.solina.files.feature.appops.AppOpsScreen
 import ir.solina.files.feature.batchops.BatchOpsScreen
+import ir.solina.files.feature.partition.PartitionScreen
+import ir.solina.files.feature.setedit.SetEditScreen
 import ir.solina.files.feature.termux.LanguagesScreen
 import ir.solina.files.feature.terminal.TerminalScreen
 import ir.solina.files.feature.trash.RecycleBinScreen
@@ -237,6 +240,11 @@ sealed interface Route {
     data object Logcat : Route
     data object Processes : Route
     data object BatchOps : Route
+    /** Batch D: partition dumper / boot image tools (gap 17). */
+    data object Partition : Route
+    /** Batch D: SetEdit + Smart App Ops (gap 18). */
+    data object SetEdit : Route
+    data object AppOps : Route
 }
 
 private sealed interface OpenDialog {
@@ -410,6 +418,7 @@ fun AppShell(
             route is Route.Obfuscate || route is Route.ApkMods ||
             route == Route.ColorPicker ||
             route is Route.Sqlite || route == Route.Logcat || route == Route.Processes || route == Route.BatchOps ||
+            route == Route.Partition || route == Route.SetEdit || route == Route.AppOps ||
             route is Route.Json || route is Route.Svg || route is Route.Office || route == Route.TextBatch ||
             route is Route.Disassembler || route == Route.Terminal ||
             route == Route.Downloads || route == Route.Browser,
@@ -479,6 +488,9 @@ fun AppShell(
                         onLogcat = { push(Route.Logcat) },
                         onProcesses = { push(Route.Processes) },
                         onBatchOps = { push(Route.BatchOps) },
+                        onPartition = { push(Route.Partition) },
+                        onSetEdit = { push(Route.SetEdit) },
+                        onAppOps = { push(Route.AppOps) },
                         onTextTools = { push(Route.TextBatch) },
                         onVault = {
                             vm.openVault()
@@ -770,6 +782,9 @@ private fun Screen(
         Route.Logcat -> LogcatScreen(onBack = actions.pop)
         Route.Processes -> ProcessScreen(onBack = actions.pop)
         Route.BatchOps -> BatchOpsScreen(onBack = actions.pop)
+        Route.Partition -> PartitionScreen(onBack = actions.pop)
+        Route.SetEdit -> SetEditScreen(onBack = actions.pop)
+        Route.AppOps -> AppOpsScreen(onBack = actions.pop)
         is Route.Json -> JsonScreen(path = r.path, onBack = actions.pop)
         is Route.Svg -> SvgScreen(path = r.path, onBack = actions.pop)
         is Route.Office -> OfficePreviewScreen(path = r.path, onBack = actions.pop)
