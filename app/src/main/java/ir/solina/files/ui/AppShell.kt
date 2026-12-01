@@ -129,9 +129,12 @@ import ir.solina.files.feature.translate.TranslationScreen
 import ir.solina.files.feature.media.FontViewerScreen
 import ir.solina.files.feature.pdf.PdfReaderScreen
 import ir.solina.files.feature.pdf.ReaderSource
+import ir.solina.files.feature.media.ImageEditorScreen
 import ir.solina.files.feature.media.ImageViewerScreen
+import ir.solina.files.feature.media.MeasureToolsScreen
 import ir.solina.files.feature.media.MusicPlayerSheet
 import ir.solina.files.feature.media.VideoPlayerScreen
+import ir.solina.files.feature.media.VideoToolsScreen
 import ir.solina.files.feature.ninepatch.NinePatchScreen
 import ir.solina.files.feature.native.SoPatcherScreen
 import ir.solina.files.feature.open.OpenWithDialog
@@ -172,6 +175,12 @@ sealed interface Route {
     data class Archive(val path: String) : Route
     data class Image(val path: String) : Route
     data class Video(val path: String) : Route
+    /** Batch C: image editor + EXIF editing. */
+    data class ImageEditor(val path: String) : Route
+    /** Batch C: video tools (trim / stream extract / transcode). */
+    data class VideoTools(val path: String) : Route
+    /** Batch C: screen ruler + decibel meter. */
+    data object MeasureTools : Route
     data class Font(val path: String) : Route
     data class Pdf(val path: String?, val uri: String?, val external: Boolean = false) : Route
     data object Apps : Route
@@ -435,6 +444,7 @@ fun AppShell(
                         onSettings = { push(Route.Settings) },
                         onShare = { push(Route.Share) },
                         onColorPicker = { push(Route.ColorPicker) },
+                        onMeasureTools = { push(Route.MeasureTools) },
                         onSigningKeys = { push(Route.SigningKeys) },
                         onPlugins = { push(Route.Plugins) },
                         onLogcat = { push(Route.Logcat) },
@@ -736,8 +746,17 @@ private fun Screen(
             showHidden = settings.showHidden,
             onBack = actions.pop,
             onOpenWith = actions.openWith,
+            onEdit = { actions.push(Route.ImageEditor(it)) },
         )
-        is Route.Video -> VideoPlayerScreen(path = r.path, showHidden = settings.showHidden, onBack = actions.pop)
+        is Route.Video -> VideoPlayerScreen(
+            path = r.path,
+            showHidden = settings.showHidden,
+            onBack = actions.pop,
+            onTools = { actions.push(Route.VideoTools(r.path)) },
+        )
+        is Route.ImageEditor -> ImageEditorScreen(path = r.path, onBack = actions.pop)
+        is Route.VideoTools -> VideoToolsScreen(path = r.path, onBack = actions.pop)
+        Route.MeasureTools -> MeasureToolsScreen(onBack = actions.pop)
         is Route.Font -> FontViewerScreen(path = r.path, onBack = actions.pop)
         is Route.Pdf -> PdfReaderScreen(
             source = ReaderSource(r.path, r.uri),
