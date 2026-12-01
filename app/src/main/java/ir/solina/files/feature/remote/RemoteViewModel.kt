@@ -60,6 +60,9 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     private val opened = LinkedHashMap<String, OpenedRemote>()
 
     init {
+        // Batch A1: one-time migration — re-save any legacy plaintext remote
+        // password in encrypted form.
+        viewModelScope.launch { runCatching { repo.migrateLegacyPasswords() } }
         viewModelScope.launch { repo.connections.collect { list -> _state.update { it.copy(connections = list) } } }
     }
 
