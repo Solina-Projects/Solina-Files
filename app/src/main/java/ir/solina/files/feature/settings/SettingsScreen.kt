@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -97,6 +98,7 @@ enum class SettingsPage(@StringRes val title: Int, val icon: ImageVector, val ti
     READER(R.string.settings_page_reader, Icons.Rounded.PictureAsPdf, Tint.TERTIARY),
     APPS(R.string.settings_page_apps, Icons.Rounded.Android, Tint.TERTIARY),
     ACCESS(R.string.settings_page_access, Icons.Rounded.Shield, Tint.PRIMARY),
+    MCP(R.string.settings_page_mcp, Icons.Rounded.DataObject, Tint.PRIMARY),
     OPENING(R.string.settings_page_opening, Icons.AutoMirrored.Rounded.OpenInNew, Tint.SECONDARY),
     SECURITY(R.string.security_title, Icons.Rounded.Security, Tint.TERTIARY),
     BACKUP(R.string.settings_page_backup, Icons.Rounded.Restore, Tint.PRIMARY),
@@ -109,7 +111,7 @@ object SettingsIndex {
     val home = listOf(
         R.string.settings_home_look to listOf(SettingsPage.LANGUAGE, SettingsPage.APPEARANCE, SettingsPage.FILE_LIST, SettingsPage.TOOLBAR),
         R.string.settings_home_files to listOf(SettingsPage.BEHAVIOR, SettingsPage.OPERATIONS, SettingsPage.OPENING, SettingsPage.EDITOR, SettingsPage.READER, SettingsPage.APPS),
-        R.string.settings_home_system to listOf(SettingsPage.ACCESS, SettingsPage.SECURITY, SettingsPage.BACKUP, SettingsPage.ABOUT),
+        R.string.settings_home_system to listOf(SettingsPage.ACCESS, SettingsPage.MCP, SettingsPage.SECURITY, SettingsPage.BACKUP, SettingsPage.ABOUT),
     )
 
     val entries = listOf(
@@ -167,6 +169,7 @@ object SettingsIndex {
         SettingEntry(R.string.settings_entry_apk_folder, SettingsPage.APPS, R.string.settings_kw_apk_folder),
         SettingEntry(R.string.settings_root_access, SettingsPage.ACCESS, R.string.settings_kw_root_access),
         SettingEntry(R.string.settings_shizuku, SettingsPage.ACCESS, R.string.settings_kw_shizuku),
+        SettingEntry(R.string.settings_page_mcp, SettingsPage.MCP, R.string.settings_kw_mcp),
         SettingEntry(R.string.settings_opening_subtitle, SettingsPage.OPENING, R.string.settings_kw_opening),
         SettingEntry(R.string.security_secure_screen, SettingsPage.SECURITY, R.string.settings_kw_secure_screen),
         SettingEntry(R.string.lock_group, SettingsPage.SECURITY, R.string.settings_kw_app_lock),
@@ -236,6 +239,7 @@ fun SettingsScreen(
             SettingsPage.READER -> ReaderSettingsPage(settings, act, back)
             SettingsPage.APPS -> AppsPage(settings, act, back)
             SettingsPage.ACCESS -> AccessPage(settings, act, rootState, onRootAccess, back)
+            SettingsPage.MCP -> McpPage(back)
             SettingsPage.OPENING -> OpeningPage(settings, act, back)
             SettingsPage.SECURITY -> SecurityPage(settings, act, onOpenVault, back)
             SettingsPage.BACKUP -> BackupPage(act, activeFolder, back)
@@ -285,6 +289,7 @@ private fun summary(page: SettingsPage, s: SolinaSettings, rootState: RootState)
         onOff(s.rootAccess && rootState != RootState.DENIED, R.string.settings_summary_root_on, R.string.settings_summary_root_off),
         onOff(s.shizukuAccess, R.string.settings_summary_shizuku_on, R.string.settings_summary_shizuku_off),
     ).joinToString(separator())
+    SettingsPage.MCP -> tr(R.string.settings_summary_mcp)
     SettingsPage.OPENING -> s.openDefaults.size.let { n ->
         if (n == 0) tr(R.string.settings_summary_no_defaults) else trPlural(R.plurals.settings_summary_defaults, n, n)
     }
