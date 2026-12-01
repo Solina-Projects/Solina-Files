@@ -1258,14 +1258,11 @@ private fun QuickCreateButton(
     }
 }
 
-// Redesign v2: fixed pane-mode switch bar above the path header, always
-// visible in both modes. RTL row order puts dual-pane on the right and
-// single-pane on the left, as requested.
-@Composable
-// Header redesign: the pane-mode toggle moved from the full-width bar
-// under the app bar into the top bar, under the action icons — a compact
-// icon-only segmented pill with the same gliding-pill motion. Behavior is
-// unchanged (switching to dual also forces list view).
+// Header redesign: the pane-mode switch used to be a full-width bar above
+// the path header; it now lives in the top bar as a compact icon-only
+// segmented pill with the same gliding-pill motion. Behavior is unchanged
+// (switching to dual also forces list view). RTL order puts dual-pane on
+// the right and single-pane on the left.
 @Composable
 private fun PaneModeMiniBar(
     dual: Boolean,
