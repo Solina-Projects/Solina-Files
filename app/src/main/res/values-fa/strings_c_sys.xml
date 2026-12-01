@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch C: ابزارهای سیستمی — ویرایشگر SQLite، خواندن لاگ‌کت، مدیر پردازش‌ها، عملیات گروهی برنامه‌ها -->
+    <string name="c_sys_sqlite_title">ویرایشگر SQLite</string>
+    <string name="c_sys_sqlite_tables">جدول‌ها</string>
+    <string name="c_sys_sqlite_rows">ردیف‌ها</string>
+    <string name="c_sys_sqlite_query">دستور SQL</string>
+    <string name="c_sys_sqlite_query_hint">SELECT * FROM table …</string>
+    <string name="c_sys_sqlite_run">اجرا</string>
+    <string name="c_sys_sqlite_no_tables">در این پایگاه داده جدولی نیست</string>
+    <string name="c_sys_sqlite_open_failed">باز کردن پایگاه داده ممکن نشد: %1$s</string>
+    <string name="c_sys_sqlite_copy_note">این فایل برای نوشتن باز نشد، پس یک کپی از آن باز شد. تغییرها فقط در کپی می‌ماند.</string>
+    <string name="c_sys_sqlite_save_copy">ذخیره کپی</string>
+    <string name="c_sys_sqlite_saved_copy">کپی در %1$s ذخیره شد</string>
+    <string name="c_sys_sqlite_edit_cell">ویرایش مقدار</string>
+    <string name="c_sys_sqlite_add_row">افزودن ردیف</string>
+    <string name="c_sys_sqlite_delete_row">حذف ردیف</string>
+    <string name="c_sys_sqlite_delete_row_body">این ردیف حذف شود؟</string>
+    <string name="c_sys_sqlite_row_deleted">ردیف حذف شد</string>
+    <string name="c_sys_sqlite_cell_saved">مقدار ذخیره شد</string>
+    <string name="c_sys_sqlite_row_added">ردیف اضافه شد</string>
+    <string name="c_sys_sqlite_query_error">دستور اجرا نشد: %1$s</string>
+    <string name="c_sys_sqlite_affected">انجام شد: %1$d ردیف تغییر کرد</string>
+    <string name="c_sys_sqlite_no_rows">ردیفی نیست</string>
+    <string name="c_sys_sqlite_value">مقدار</string>
+    <string name="c_sys_sqlite_null_hint">خالی یعنی NULL</string>
+    <string name="c_sys_sqlite_browse">مرور</string>
+    <string name="c_sys_sqlite_no_rowid">این جدول شناسه ردیف ندارد، پس ردیف‌هایش اینجا قابل ویرایش نیست</string>
+
+    <string name="c_sys_logcat_title">لاگ‌کت</string>
+    <string name="c_sys_logcat_own_only">فقط لاگ‌های همین برنامه نشان داده می‌شود. اندروید لاگ کامل را فقط به برنامه‌های سیستمی می‌دهد (READ_LOGS)، پس لاگ برنامه‌های دیگر اینجا در دسترس نیست.</string>
+    <string name="c_sys_logcat_all">لاگ کامل دستگاه در این گوشی خواندنی است.</string>
+    <string name="c_sys_logcat_refresh">تازه‌کردن</string>
+    <string name="c_sys_logcat_filter_hint">جستجو در متن یا برچسب</string>
+    <string name="c_sys_logcat_empty">لاگی مطابق جستجو نیست</string>
+    <string name="c_sys_logcat_clear_view">پاک کردن نمایش</string>
+    <string name="c_sys_logcat_lines">%1$d خط</string>
+    <string name="c_sys_logcat_level_all">همه</string>
+
+    <string name="c_sys_proc_title">پردازش‌ها</string>
+    <string name="c_sys_proc_empty">پردازش در حال اجرایی پیدا نشد</string>
+    <string name="c_sys_proc_memory">حافظه: %1$s</string>
+    <string name="c_sys_proc_kill">پایان (پس‌زمینه)</string>
+    <string name="c_sys_proc_force_stop">توقف اجباری</string>
+    <string name="c_sys_proc_killed">پردازش پس‌زمینه تمام شد</string>
+    <string name="c_sys_proc_force_stopped">برنامه به اجبار متوقف شد</string>
+    <string name="c_sys_proc_needs_root">توقف اجباری و بستن پردازش برنامه‌های دیگر به روت نیاز دارد.</string>
+    <string name="c_sys_proc_limit">فقط پردازش‌های خود برنامه را می‌توان آزادانه بست. بقیه برنامه‌ها به روت نیاز دارند و پردازش‌های سیستمی محافظت‌شده‌اند.</string>
+    <string name="c_sys_proc_failed">متوقف نشد: %1$s</string>
+    <string name="c_sys_proc_importance_foreground">پیش‌زمینه</string>
+    <string name="c_sys_proc_importance_visible">قابل مشاهده</string>
+    <string name="c_sys_proc_importance_service">سرویس</string>
+    <string name="c_sys_proc_importance_background">پس‌زمینه</string>
+    <string name="c_sys_proc_importance_cached">کش‌شده</string>
+
+    <string name="c_sys_batch_title">عملیات گروهی برنامه‌ها</string>
+    <string name="c_sys_batch_freeze">فریز کردن</string>
+    <string name="c_sys_batch_unfreeze">آزاد کردن</string>
+    <string name="c_sys_batch_uninstall">حذف نصب</string>
+    <string name="c_sys_batch_backup">پشتیبان داده</string>
+    <string name="c_sys_batch_restore">بازگردانی داده</string>
+    <string name="c_sys_batch_clear_data">پاک کردن داده</string>
+    <string name="c_sys_batch_done">انجام شد: %1$d از %2$d برنامه</string>
+    <string name="c_sys_batch_partial">انجام شد: %1$d از %2$d برنامه. ناموفق: %3$s</string>
+    <string name="c_sys_batch_needs_root">فریز، آزاد کردن، حذف بی‌صدا، پشتیبان و بازگردانی داده و پاک کردن داده به روت نیاز دارند. بدون روت، حذف نصب برای هر برنامه پنجره سیستمی باز می‌کند.</string>
+    <string name="c_sys_batch_confirm_uninstall">برنامه‌های انتخاب‌شده حذف شوند؟</string>
+    <string name="c_sys_batch_confirm_uninstall_body">%1$d برنامه حذف می‌شود.</string>
+    <string name="c_sys_batch_backup_done">داده %1$d برنامه پشتیبان گرفته شد</string>
+    <string name="c_sys_batch_restore_done">داده %1$d برنامه بازگردانی شد</string>
+    <string name="c_sys_batch_no_backup">پشتیبانی برای %1$s پیدا نشد</string>
+    <string name="c_sys_batch_select_apps">اول برنامه انتخاب کن</string>
+    <string name="c_sys_batch_has_backup">پشتیبان آماده است</string>
+    <string name="c_sys_batch_root_note">روت: %1$s</string>
+    <string name="c_sys_batch_root_on">در دسترس است</string>
+    <string name="c_sys_batch_root_off">در دسترس نیست</string>
+    <string name="c_sys_batch_op_failed">%1$s: %2$s</string>
+</resources>
