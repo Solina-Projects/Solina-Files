@@ -735,28 +735,31 @@ private fun PathHeader(
     }
     val shownPath = display ?: if (path.startsWith(rootPath)) "/sdcard" + path.removePrefix(rootPath) else path
 
+    // Header redesign: the address bar is a compact pill at ~40% of
+    // the pane width (60% narrower), anchored at the pane's start side,
+    // with everything inside shrunk proportionally.
     Surface(
         color = container,
         contentColor = content,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxWidth(0.4f)
             .padding(horizontal = 2.dp, vertical = 4.dp)
             .combinedClickable(onClick = {}, onLongClick = onLongPress, onLongClickLabel = stringResource(R.string.explorer_jump_to_path)),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             // Redesign v2: a storage mark up front so the bar reads as a
             // designed header. Same height as before.
             Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(colors.primaryContainer),
+                Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(colors.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Folder, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(22.dp))
+                Icon(Icons.Rounded.Folder, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(14.dp))
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(6.dp))
             Column(Modifier.weight(1f)) {
-                Text(isolated(title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(shownPath, style = MaterialTheme.typography.labelSmall.asPath(), maxLines = 1, overflow = TextOverflow.StartEllipsis)
+                Text(isolated(title), style = MaterialTheme.typography.titleSmall.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize * 0.85f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(shownPath, style = MaterialTheme.typography.labelSmall.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize * 0.85f).asPath(), maxLines = 1, overflow = TextOverflow.StartEllipsis)
             }
             AnimatedVisibility(visible = viaRoot, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
                 Text(
@@ -786,7 +789,7 @@ private fun PathHeader(
                 )
             }
             AnimatedVisibility(visible = loading, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
-                CircularProgressIndicator(Modifier.padding(start = 6.dp).size(16.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.padding(start = 6.dp).size(12.dp), strokeWidth = 2.dp)
             }
             // Redesign v2: the grid/list layout toggle lives here now, in the
             // header's end corner — it used to float over the file list.
@@ -799,7 +802,7 @@ private fun PathHeader(
                     color = colors.surfaceContainerHighest,
                     contentColor = colors.onSurfaceVariant,
                     border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant),
-                    modifier = Modifier.padding(start = 8.dp).size(40.dp),
+                    modifier = Modifier.padding(start = 6.dp).size(28.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         androidx.compose.animation.AnimatedContent(
@@ -810,7 +813,7 @@ private fun PathHeader(
                             Icon(
                                 if (grid) Icons.Rounded.GridView else Icons.Rounded.ViewList,
                                 contentDescription = stringResource(R.string.settings_entry_view_mode),
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(14.dp),
                             )
                         }
                     }
