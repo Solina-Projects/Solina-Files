@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch C: 系统工具 — SQLite 编辑器、logcat 读取器、进程管理器、批量应用操作 -->
+    <string name="c_sys_sqlite_title">SQLite 编辑器</string>
+    <string name="c_sys_sqlite_tables">表</string>
+    <string name="c_sys_sqlite_rows">行</string>
+    <string name="c_sys_sqlite_query">SQL 查询</string>
+    <string name="c_sys_sqlite_query_hint">SELECT * FROM table …</string>
+    <string name="c_sys_sqlite_run">运行</string>
+    <string name="c_sys_sqlite_no_tables">此数据库中没有表</string>
+    <string name="c_sys_sqlite_open_failed">无法打开数据库：%1$s</string>
+    <string name="c_sys_sqlite_copy_note">此文件无法以写入方式打开，因此打开了它的副本。更改仅保留在副本中。</string>
+    <string name="c_sys_sqlite_save_copy">保存副本</string>
+    <string name="c_sys_sqlite_saved_copy">副本已保存到 %1$s</string>
+    <string name="c_sys_sqlite_edit_cell">编辑值</string>
+    <string name="c_sys_sqlite_add_row">添加行</string>
+    <string name="c_sys_sqlite_delete_row">删除行</string>
+    <string name="c_sys_sqlite_delete_row_body">删除此行吗？</string>
+    <string name="c_sys_sqlite_row_deleted">行已删除</string>
+    <string name="c_sys_sqlite_cell_saved">值已保存</string>
+    <string name="c_sys_sqlite_row_added">行已添加</string>
+    <string name="c_sys_sqlite_query_error">查询失败：%1$s</string>
+    <string name="c_sys_sqlite_affected">完成：影响了 %1$d 行</string>
+    <string name="c_sys_sqlite_no_rows">没有行</string>
+    <string name="c_sys_sqlite_value">值</string>
+    <string name="c_sys_sqlite_null_hint">留空表示 NULL</string>
+    <string name="c_sys_sqlite_browse">浏览</string>
+    <string name="c_sys_sqlite_no_rowid">此表没有行 ID，因此无法在此编辑行</string>
+
+    <string name="c_sys_logcat_title">Logcat</string>
+    <string name="c_sys_logcat_own_only">仅显示本应用的日志。Android 仅向系统应用提供完整日志（READ_LOGS），因此其他应用的日志在此不可用。</string>
+    <string name="c_sys_logcat_all">此设备上可以读取完整的设备日志。</string>
+    <string name="c_sys_logcat_refresh">刷新</string>
+    <string name="c_sys_logcat_filter_hint">按文本或标签筛选</string>
+    <string name="c_sys_logcat_empty">没有匹配的日志行</string>
+    <string name="c_sys_logcat_clear_view">清空显示</string>
+    <string name="c_sys_logcat_lines">%1$d 行</string>
+    <string name="c_sys_logcat_level_all">全部</string>
+
+    <string name="c_sys_proc_title">进程</string>
+    <string name="c_sys_proc_empty">未找到正在运行的进程</string>
+    <string name="c_sys_proc_memory">内存：%1$s</string>
+    <string name="c_sys_proc_kill">结束（后台）</string>
+    <string name="c_sys_proc_force_stop">强制停止</string>
+    <string name="c_sys_proc_killed">后台进程已结束</string>
+    <string name="c_sys_proc_force_stopped">应用已强制停止</string>
+    <string name="c_sys_proc_needs_root">强制停止和结束其他应用的进程需要 root 权限。</string>
+    <string name="c_sys_proc_limit">只能自由结束本应用的进程。其他应用需要 root，系统进程受到保护。</string>
+    <string name="c_sys_proc_failed">无法停止：%1$s</string>
+    <string name="c_sys_proc_importance_foreground">前台</string>
+    <string name="c_sys_proc_importance_visible">可见</string>
+    <string name="c_sys_proc_importance_service">服务</string>
+    <string name="c_sys_proc_importance_background">后台</string>
+    <string name="c_sys_proc_importance_cached">已缓存</string>
+
+    <string name="c_sys_batch_title">批量应用操作</string>
+    <string name="c_sys_batch_freeze">冻结</string>
+    <string name="c_sys_batch_unfreeze">解冻</string>
+    <string name="c_sys_batch_uninstall">卸载</string>
+    <string name="c_sys_batch_backup">备份数据</string>
+    <string name="c_sys_batch_restore">恢复数据</string>
+    <string name="c_sys_batch_clear_data">清除数据</string>
+    <string name="c_sys_batch_done">完成：%1$d / %2$d 个应用</string>
+    <string name="c_sys_batch_partial">完成：%1$d / %2$d 个应用。失败：%3$s</string>
+    <string name="c_sys_batch_needs_root">冻结、解冻、静默卸载、数据备份/恢复和清除数据需要 root。没有 root 时，卸载会为每个应用打开系统对话框。</string>
+    <string name="c_sys_batch_confirm_uninstall">卸载所选应用吗？</string>
+    <string name="c_sys_batch_confirm_uninstall_body">将卸载 %1$d 个应用。</string>
+    <string name="c_sys_batch_backup_done">已为 %1$d 个应用备份数据</string>
+    <string name="c_sys_batch_restore_done">已为 %1$d 个应用恢复数据</string>
+    <string name="c_sys_batch_no_backup">未找到 %1$s 的备份</string>
+    <string name="c_sys_batch_select_apps">请先选择应用</string>
+    <string name="c_sys_batch_has_backup">备份就绪</string>
+    <string name="c_sys_batch_root_note">Root：%1$s</string>
+    <string name="c_sys_batch_root_on">可用</string>
+    <string name="c_sys_batch_root_off">不可用</string>
+    <string name="c_sys_batch_op_failed">%1$s：%2$s</string>
+</resources>
