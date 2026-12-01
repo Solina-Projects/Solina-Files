@@ -92,10 +92,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import ir.solina.files.R
 import ir.solina.files.core.fs.DropKind
@@ -117,7 +114,6 @@ import ir.solina.files.ui.LocalSettings
 import ir.solina.files.core.remote.RemoteUri
 import ir.solina.files.feature.explorer.NavDirection
 import ir.solina.files.feature.explorer.PaneState
-import java.io.File
 import ir.solina.files.ui.expressive.Art
 import ir.solina.files.ui.expressive.ArtTone
 import ir.solina.files.ui.expressive.ExpressiveEmptyState
@@ -208,6 +204,7 @@ fun PaneColumn(
         PathHeader(
             path = state.path,
             display = displayPath,
+            singlePane = singlePane,
             rootPath = rootPath,
             highlighted = isActive && showActive,
             loading = state.loading,
@@ -706,9 +703,20 @@ private fun SwipeSelectBackground(target: SwipeToDismissBoxValue) {
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
+// Breadcrumb summary: show at most maxSegments trailing segments of an
+// absolute path; earlier segments collapse to "…". The current folder
+// (last segment) is always visible. Non-absolute paths show as-is.
+private fun summarizePath(path: String, maxSegments: Int): String {
+    if (!path.startsWith("/")) return path
+    val segments = path.split("/").filter { it.isNotEmpty() }
+    if (segments.size <= maxSegments) return path
+    return "…/" + segments.takeLast(maxSegments).joinToString("/")
+}
+
 private fun PathHeader(
     path: String,
     display: String?,
+    singlePane: Boolean = false,
     rootPath: String,
     highlighted: Boolean,
     loading: Boolean,
@@ -730,19 +738,20 @@ private fun PathHeader(
         motion.defaultEffectsSpec(),
         label = "headerContent",
     )
-    val title = when {
-        display != null -> RemoteUri.name(path).ifEmpty { display.substringBefore(':') }
-        path == rootPath -> stringResource(R.string.explorer_internal_storage)
-        path == "/" -> stringResource(R.string.explorer_root)
-        else -> File(path).name
-    }
-    val shownPath = display ?: if (path.startsWith(rootPath)) "/sdcard" + path.removePrefix(rootPath) else path
+    // No bold folder name: it duplicated the last path segment
+    // ("Download • /sdcard/Download"). The bar shows only the path;
+    // "/" stays "/".
+    val rawShownPath = display ?: if (path.startsWith(rootPath)) "/sdcard" + path.removePrefix(rootPath) else path
+    val maxSegments = if (singlePane) 3 else 2
+    val shownPath = summarizePath(rawShownPath, maxSegments)
 
     // Header redesign fix: the address bar is FULL width again (the 40%
     // width truncated the folder name) but SLIM — about half its old
-    // height. Folder name + path share ONE single line (name bold, then a
-    // dot, then the path), truncated with an ellipsis only if still too
-    // long. The small folder mark, badges and layout toggle are shrunk to
+    // height. It shows only the path on ONE single line (the bold folder
+    // name + dot duplicated the last segment), truncated with an
+    // ellipsis only if still too long; deep paths are breadcrumb-
+    // summarized to the last 3 segments (single pane) or 2 (dual pane).
+    // The small folder mark, badges and layout toggle are shrunk to
     // fit the slim bar; the purple highlighted-primaryContainer logic is
     // unchanged.
     Surface(
@@ -765,11 +774,7 @@ private fun PathHeader(
             }
             Spacer(Modifier.width(5.dp))
             Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(isolated(title)) }
-                    append(" • ")
-                    append(shownPath)
-                },
+                isolated(shownPath),
                 style = MaterialTheme.typography.titleSmall.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize * 0.85f).asPath(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -810,27 +815,34 @@ private fun PathHeader(
             // Redesign v2: the grid/list layout toggle lives here now, in the
             // header's end corner — it used to float over the file list.
             if (onLayoutClick != null) {
-                // Redesign v2: the button has its own ground (surface + outline),
-                // separate from the storage bar's primary container.
-                Surface(
-                    onClick = onLayoutClick,
-                    shape = CircleShape,
-                    color = colors.surfaceContainerHighest,
-                    contentColor = colors.onSurfaceVariant,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant),
-                    modifier = Modifier.padding(start = 5.dp).size(24.dp),
+                // Bigger touch target (48x24dp) around the small 24dp
+                // visual, so the slim bar stays slim: the button looks
+                // the same, but is much easier to tap.
+                Box(
+                    Modifier.padding(start = 5.dp).size(48.dp, 24.dp).clip(CircleShape).clickable { onLayoutClick() },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        androidx.compose.animation.AnimatedContent(
-                            targetState = isGrid,
-                            transitionSpec = { (fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.fastSpatialSpec(), initialScale = 0.92f)).togetherWith(fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec(), targetScale = 0.92f)) },
-                            label = "header-layout-icon",
-                        ) { grid ->
-                            Icon(
-                                if (grid) Icons.Rounded.GridView else Icons.Rounded.ViewList,
-                                contentDescription = stringResource(R.string.settings_entry_view_mode),
-                                modifier = Modifier.size(12.dp),
-                            )
+                    // Redesign v2: the button has its own ground (surface + outline),
+                    // separate from the storage bar's primary container.
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.surfaceContainerHighest,
+                        contentColor = colors.onSurfaceVariant,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant),
+                        modifier = Modifier.size(24.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            androidx.compose.animation.AnimatedContent(
+                                targetState = isGrid,
+                                transitionSpec = { (fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.fastSpatialSpec(), initialScale = 0.92f)).togetherWith(fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec(), targetScale = 0.92f)) },
+                                label = "header-layout-icon",
+                            ) { grid ->
+                                Icon(
+                                    if (grid) Icons.Rounded.GridView else Icons.Rounded.ViewList,
+                                    contentDescription = stringResource(R.string.settings_entry_view_mode),
+                                    modifier = Modifier.size(12.dp),
+                                )
+                            }
                         }
                     }
                 }
