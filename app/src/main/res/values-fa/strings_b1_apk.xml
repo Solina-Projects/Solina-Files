@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch B1: LSPatch integrated mode, native library (.so) patcher, manifest editor -->
+    <string name="b1_apk_lspatch">وصله با LSPatch</string>
+    <string name="b1_apk_manifest">ویرایش مانیفست</string>
+    <string name="b1_apk_so">وصله کتابخانه بومی (.so)</string>
+
+    <string name="b1_lspatch_title">وصله با LSPatch</string>
+    <string name="b1_lspatch_installed">LSPatch نصب است (نسخه %1$s)</string>
+    <string name="b1_lspatch_not_installed">LSPatch نصب نیست</string>
+    <string name="b1_lspatch_how">LSPatch بدون روت، چارچوب LSPosed را داخل APK تزریق می‌کند تا ماژول‌های Xposed در آن اجرا شوند. فایلز این APK را به برنامه LSPatch می‌دهد و وصله آنجا انجام می‌شود؛ خود فایلز وصله نمی‌کند.</string>
+    <string name="b1_lspatch_needs_android9">LSPatch به اندروید 9 یا بالاتر نیاز دارد؛ این گوشی قدیمی‌تر است.</string>
+    <string name="b1_lspatch_get">دریافت LSPatch</string>
+    <string name="b1_lspatch_open_failed">LSPatch باز نشد.</string>
+    <string name="b1_lspatch_not_installed_short">اول LSPatch را نصب کنید.</string>
+    <string name="b1_lspatch_modules">ماژول‌های Xposed روی این گوشی</string>
+    <string name="b1_lspatch_no_modules">هیچ ماژول Xposed نصب نیست. اول یک ماژول نصب کنید، بعد برگردید.</string>
+    <string name="b1_lspatch_modules_hint">ماژول‌هایی را که می‌خواهید وصله شوند تیک بزنید. داخل LSPatch هم دوباره انتخابشان کنید؛ هنگام وصله فهرست خودش را نشان می‌دهد.</string>
+    <string name="b1_lspatch_patch_button">وصله در LSPatch</string>
+    <string name="b1_lspatch_open_manager">باز کردن LSPatch</string>
+    <string name="b1_lspatch_share_title">ارسال APK به LSPatch</string>
+    <string name="b1_lspatch_handoff_done">APK به LSPatch فرستاده شد. وصله را آنجا تمام کنید، بعد APK وصله‌شده را نصب کنید.</string>
+
+    <string name="b1_manifest_title">ویرایشگر مانیفست</string>
+    <string name="b1_manifest_hint">مانیفست را به‌صورت XML ویرایش کنید، بعد ذخیره کنید. APK فقط وقتی تغییر می‌کند که XML درست باشد؛ XML خراب آن را دست‌نخورده می‌گذارد.</string>
+    <string name="b1_manifest_cant_read">مانیفست این APK خوانده نشد.</string>
+    <string name="b1_manifest_step_encode">کدگذاری مانیفست</string>
+    <string name="b1_manifest_saving">ذخیره مانیفست</string>
+    <string name="b1_manifest_saved">مانیفست %1$s ذخیره شد</string>
+    <string name="b1_manifest_no_entry">در %1$s فایل AndroidManifest.xml نیست</string>
+    <string name="b1_manifest_stored">در %1$s نوشته شد · %2$s</string>
+    <string name="b1_manifest_saved_title">مانیفست ذخیره شد</string>
+    <string name="b1_manifest_needs_sign">مانیفست عوض شد، پس امضای قبلی دیگر درست نیست. پیش از نصب، APK را امضا کنید.</string>
+
+    <string name="b1_so_title">وصله‌کننده کتابخانه بومی (.so)</string>
+    <string name="b1_so_hint">یک کتابخانه بومی داخل APK را وصله کنید: یک رشته را عوض کنید (به همان طول یا کوتاه‌تر) یا در یک آفست بایت خام بنویسید. اینجا دیس‌اسمبلر نیست؛ فقط وصله بایت و رشته است.</string>
+    <string name="b1_so_cant_list">کتابخانه‌های این APK فهرست نشدند.</string>
+    <string name="b1_so_none">این APK هیچ کتابخانه بومی (.so) ندارد.</string>
+    <string name="b1_so_libraries">کتابخانه‌ها (%1$d)</string>
+    <string name="b1_so_open">باز کردن</string>
+    <string name="b1_so_selected">انتخاب‌شده</string>
+    <string name="b1_so_search_strings">جستجو در رشته‌ها</string>
+    <string name="b1_so_search_symbols">جستجو در سیمبل‌ها</string>
+    <string name="b1_so_strings_count">%1$d رشته</string>
+    <string name="b1_so_showing_first">اولین %1$d تا نمایش داده شده</string>
+    <string name="b1_so_unnamed_symbol">(سیمبل بی‌نام)</string>
+    <string name="b1_so_hex_patch">وصله هگز</string>
+    <string name="b1_so_save_patches">ذخیره %1$d وصله</string>
+    <string name="b1_so_pending">وصله‌های در صف</string>
+    <string name="b1_so_bytes">بایت</string>
+    <string name="b1_so_replace_string">جایگزینی رشته</string>
+    <string name="b1_so_original_string">اصلی: %1$s</string>
+    <string name="b1_so_new_value">مقدار جدید</string>
+    <string name="b1_so_too_long">خیلی طولانی است؛ جایگزین باید در رشته اصلی جا شود.</string>
+    <string name="b1_so_fits">حداکثر %1$d بایت (طول رشته اصلی).</string>
+    <string name="b1_so_offset_hex">آفست (هگز، مثلا 1A2B)</string>
+    <string name="b1_so_hex_bytes">بایت‌ها (هگز، مثلا 90 90)</string>
+    <string name="b1_so_hex_hint">بایت‌ها دقیقا در همان آفست نوشته می‌شوند. وصله جای اشتباه می‌تواند کتابخانه را خراب کند؛ اول از APK یک کپی نگه دارید.</string>
+    <string name="b1_so_patch_queued">وصله در صف گذاشته شد.</string>
+    <string name="b1_so_bad_offset">این آفست هگز معتبر نیست.</string>
+    <string name="b1_so_bad_hex">این بایت‌ها هگز معتبر نیستند.</string>
+    <string name="b1_so_no_patches">هیچ وصله‌ای در صف نیست.</string>
+    <string name="b1_so_no_entry">ورودی %1$s در %2$s نیست</string>
+    <string name="b1_so_not_elf">%1$s یک کتابخانه ELF نیست.</string>
+    <string name="b1_so_step_extract">استخراج %1$s</string>
+    <string name="b1_so_step_patch">اعمال وصله‌ها</string>
+    <string name="b1_so_patched_bytes">%1$d وصله · %2$s</string>
+    <string name="b1_so_saving">ذخیره کتابخانه</string>
+    <string name="b1_so_saved">%1$s در %2$s وصله شد</string>
+    <string name="b1_so_saved_title">کتابخانه وصله شد</string>
+    <string name="b1_so_arch">معماری</string>
+    <string name="b1_so_endian">ترتیب بایت</string>
+    <string name="b1_so_sections">سکشن‌ها</string>
+    <string name="b1_so_symbols">سیمبل‌ها</string>
+    <string name="b1_so_size">حجم</string>
+</resources>
