@@ -28,8 +28,11 @@ object ProcessManager {
         val running = am.runningAppProcesses.orEmpty()
         val pids = running.map { it.pid }.toIntArray()
         val memByPid = if (pids.isNotEmpty()) {
+            // getProcessMemoryInfo returns infos in the same order as the
+            // requested pids (Debug.MemoryInfo has no pid field of its own).
             runCatching { am.getProcessMemoryInfo(pids) }.getOrNull()
-                ?.associate { it.pid to it.totalPss.toLong() }.orEmpty()
+                ?.let { infos -> pids.zip(infos) { pid, info -> pid to info.totalPss.toLong() }.toMap() }
+                .orEmpty()
         } else emptyMap()
         return running.map { p ->
             ProcInfo(
