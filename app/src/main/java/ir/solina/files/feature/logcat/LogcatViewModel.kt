@@ -42,7 +42,11 @@ class LogcatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.update { it.copy(loading = true) }
             val (lines, fullWorks) = withContext(Dispatchers.IO) {
-                if (showAll) LogcatReader.readAll() else LogcatReader.readOwn() to false
+                if (showAll) {
+                    LogcatReader.readAll()
+                } else {
+                    LogcatReader.readOwn() to false
+                }
             }
             _state.update { it.copy(loading = false, lines = lines, fullLogsWork = fullWorks) }
         }
