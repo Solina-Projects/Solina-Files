@@ -53,6 +53,17 @@ object VideoToolsCore {
     private fun MediaFormat.longOr(key: String, default: Long): Long =
         if (containsKey(key)) getLong(key) else default
 
+
+    // MediaExtractor sample flags and MediaCodec buffer flags share numeric
+    // values but lint treats them as different constants — map explicitly.
+    private fun sampleFlagsToBufferFlags(sampleFlags: Int): Int {
+        var out = 0
+        if (sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) out = out or MediaCodec.BUFFER_FLAG_KEY_FRAME
+        if (sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED != 0) out = out or MediaCodec.BUFFER_FLAG_CODEC_CONFIG
+        if (sampleFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME != 0) out = out or MediaCodec.BUFFER_FLAG_PARTIAL_FRAME
+        return out
+    }
+
     fun probe(file: File): VideoInfo? {
         val extractor = MediaExtractor()
         return runCatching {
@@ -133,7 +144,7 @@ object VideoToolsCore {
                             continue
                         }
                         info.presentationTimeUs = sampleTime - startUs
-                        info.flags = extractor.sampleFlags
+                        info.flags = sampleFlagsToBufferFlags(extractor.sampleFlags)
                         muxer.writeSampleData(muxerIndex, buffer, info)
                         extractor.advance()
                     }
@@ -178,7 +189,7 @@ object VideoToolsCore {
                 info.size = extractor.readSampleData(buffer, 0)
                 if (info.size < 0) break
                 info.presentationTimeUs = extractor.sampleTime
-                info.flags = extractor.sampleFlags
+                info.flags = sampleFlagsToBufferFlags(extractor.sampleFlags)
                 muxer.writeSampleData(muxerIndex, buffer, info)
                 extractor.advance()
             }
@@ -318,7 +329,7 @@ object VideoToolsCore {
                 info.size = extractor.readSampleData(buffer, 0)
                 if (info.size < 0) break
                 info.presentationTimeUs = extractor.sampleTime
-                info.flags = extractor.sampleFlags
+                info.flags = sampleFlagsToBufferFlags(extractor.sampleFlags)
                 muxer.writeSampleData(muxerAudioTrack, buffer, info)
                 extractor.advance()
             }
