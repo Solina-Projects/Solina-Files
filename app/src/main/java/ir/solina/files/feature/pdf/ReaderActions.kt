@@ -38,6 +38,18 @@ object ReaderActions {
         return out
     }
 
+    fun saveDocx(source: ReaderSource, title: String, bytes: ByteArray): File {
+        val out = freeFile(outputDir(source), baseName(title) + ".docx")
+        out.writeBytes(bytes)
+        return out
+    }
+
+    fun saveLongImage(source: ReaderSource, title: String, bitmap: Bitmap): File {
+        val out = freeFile(outputDir(source), baseName(title) + "-long.jpg")
+        FileOutputStream(out).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        return out
+    }
+
     fun savePng(source: ReaderSource, title: String, page: Int, bitmap: Bitmap): File {
         val out = freeFile(outputDir(source), "${baseName(title)}-p${page + 1}.png")
         FileOutputStream(out).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
