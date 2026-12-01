@@ -99,6 +99,9 @@ data class ApkDialogActions(
     val onSoPatcher: () -> Unit,
     /** Batch B2: APK translation mode. */
     val onTranslate: () -> Unit = {},
+    /** Batch B2: APK obfuscation suite + one-click APK mods. */
+    val onObfuscate: () -> Unit = {},
+    val onApkMods: () -> Unit = {},
     val onGoTo: (folder: String, reveal: String?) -> Unit,
     val onMessage: (String) -> Unit,
 )
@@ -416,6 +419,8 @@ private fun ButtonRow(
                     DropdownMenuItem(text = { Text(stringResource(R.string.b1_apk_manifest)) }, onClick = { menu = false; actions.onManifest() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.b2_apk_translate)) }, onClick = { menu = false; actions.onTranslate() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.b1_apk_so)) }, onClick = { menu = false; actions.onSoPatcher() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.b2_obfus_title)) }, onClick = { menu = false; actions.onObfuscate() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.b2_mods_title)) }, onClick = { menu = false; actions.onApkMods() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.apk_extract_icon)) }, onClick = { menu = false; vm.extractIcon() })
                 }
                 val installed = s.installed
