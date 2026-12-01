@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch C: PDF to Word / long image, Office preview, JSON viewer, SVG convert, text batch tools -->
+    <string name="c_docs_json">JSON</string>
+    <string name="c_docs_svg">SVG</string>
+    <string name="c_docs_office">Предпросмотр Office</string>
+    <string name="c_docs_text_tools">Текстовые инструменты</string>
+
+    <string name="c_docs_pdf_save_docx">Сохранить как Word (.docx)</string>
+    <string name="c_docs_pdf_save_long_image">Сохранить длинное изображение</string>
+    <string name="c_docs_pdf_exporting_docx">Создание файла Word…</string>
+    <string name="c_docs_pdf_rendering_long">Создание длинного изображения…</string>
+    <string name="c_docs_pdf_long_image_failed">Не удалось сохранить длинное изображение</string>
+    <string name="c_docs_pdf_no_text_docx">В этом PDF нет текста для экспорта</string>
+
+    <string name="c_docs_office_title">Предпросмотр Office</string>
+    <string name="c_docs_office_hint">Только предпросмотр: текст и сведения о файле. Полный рендер Office невозможен на этом устройстве без средства рендеринга Office.</string>
+    <string name="c_docs_office_kind_word">Документ Word</string>
+    <string name="c_docs_office_kind_excel">Таблица Excel</string>
+    <string name="c_docs_office_kind_powerpoint">Презентация PowerPoint</string>
+    <string name="c_docs_office_kind_odf">Файл OpenDocument</string>
+    <string name="c_docs_office_kind_legacy">Старый файл Office</string>
+    <string name="c_docs_office_kind_ofd">Файл OFD</string>
+    <string name="c_docs_office_kind_unknown">Неизвестный документ</string>
+    <string name="c_docs_office_note_legacy">Старые файлы .doc / .xls / .ppt используют двоичный формат OLE2 и не читаются на этом устройстве.</string>
+    <string name="c_docs_office_note_ofd">Файлы OFD нельзя предварительно просмотреть на этом устройстве.</string>
+    <string name="c_docs_office_note_unknown">Этот тип файла нельзя предварительно просмотреть.</string>
+    <string name="c_docs_office_note_unreadable">Файл не читается; возможно, он повреждён.</string>
+    <string name="c_docs_office_units_paragraphs">Абзацев: %1$d</string>
+    <string name="c_docs_office_units_sheets">Листов: %1$d</string>
+    <string name="c_docs_office_units_slides">Слайдов: %1$d</string>
+    <string name="c_docs_office_text">Текст</string>
+    <string name="c_docs_office_no_text">В этом файле нет текста.</string>
+    <string name="c_docs_office_truncated">Показаны первые %1$d символов текста.</string>
+    <string name="c_docs_office_creator">Автор</string>
+    <string name="c_docs_office_created">Создан</string>
+    <string name="c_docs_office_modified">Изменён</string>
+
+    <string name="c_docs_json_title">Просмотр JSON</string>
+    <string name="c_docs_json_format">Форматировать</string>
+    <string name="c_docs_json_minify">Сжать</string>
+    <string name="c_docs_json_save_formatted">Сохранить отформатированный</string>
+    <string name="c_docs_json_saved">Отформатированный JSON сохранён как %1$s</string>
+    <string name="c_docs_json_save_failed">Не удалось сохранить: %1$s</string>
+    <string name="c_docs_json_invalid">Недопустимый JSON</string>
+    <string name="c_docs_json_valid">Допустимый JSON · узлов: %1$d</string>
+    <string name="c_docs_json_empty">Этот файл пуст.</string>
+    <string name="c_docs_json_expand_all">Развернуть всё</string>
+    <string name="c_docs_json_collapse_all">Свернуть всё</string>
+    <string name="c_docs_json_root">корень</string>
+    <string name="c_docs_json_object">объект · %1$d</string>
+    <string name="c_docs_json_array">массив · %1$d</string>
+
+    <string name="c_docs_svg_title">Просмотр SVG</string>
+    <string name="c_docs_svg_convert">Сохранить как VectorDrawable</string>
+    <string name="c_docs_svg_saved">VectorDrawable сохранён как %1$s</string>
+    <string name="c_docs_svg_save_failed">Не удалось сохранить: %1$s</string>
+    <string name="c_docs_svg_copy_xml">Копировать XML</string>
+    <string name="c_docs_svg_shapes">Фигур: %1$d</string>
+    <string name="c_docs_svg_viewbox">ViewBox</string>
+    <string name="c_docs_svg_size">Размер</string>
+    <string name="c_docs_svg_warnings">Ограничения предпросмотра</string>
+    <string name="c_docs_svg_xml">XML VectorDrawable</string>
+    <string name="c_docs_svg_no_shapes">В этом SVG нет фигур для отрисовки.</string>
+    <string name="c_docs_svg_hint">Только подмножество: преобразуются rect, circle, ellipse, line, polyline, polygon и path; градиенты, текст и другие элементы пропускаются.</string>
+
+    <string name="c_docs_text_batch_title">Текстовые инструменты</string>
+    <string name="c_docs_text_batch_merge">Объединить файлы</string>
+    <string name="c_docs_text_batch_transcode">Сменить кодировку</string>
+    <string name="c_docs_text_batch_add_files">Добавить файлы</string>
+    <string name="c_docs_text_batch_no_files">Файлы ещё не добавлены. Добавьте текстовые файлы, чтобы объединить их или сменить их кодировку.</string>
+    <string name="c_docs_text_batch_source">Исходная кодировка</string>
+    <string name="c_docs_text_batch_target">Целевая кодировка</string>
+    <string name="c_docs_text_batch_auto">Автоопределение</string>
+    <string name="c_docs_text_batch_separator">Разделитель между файлами</string>
+    <string name="c_docs_text_batch_headers">Добавлять заголовок с именем файла перед каждым файлом</string>
+    <string name="c_docs_text_batch_line_endings">Окончания строк</string>
+    <string name="c_docs_text_batch_output_name">Имя выходного файла</string>
+    <string name="c_docs_text_batch_run">Выполнить</string>
+    <string name="c_docs_text_batch_done">Готово: %1$s</string>
+    <string name="c_docs_text_batch_failed">Ошибка: %1$s</string>
+    <string name="c_docs_text_batch_files">Файлов: %1$d</string>
+    <string name="c_docs_text_batch_hint">Результат сохраняется в Downloads. Двоичные файлы пропускаются.</string>
+    <string name="c_docs_text_batch_output_dir">Downloads</string>
+</resources>
