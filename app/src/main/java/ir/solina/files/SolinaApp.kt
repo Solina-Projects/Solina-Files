@@ -15,6 +15,7 @@ import ir.solina.files.core.remote.RemoteCredentialCrypto
 import ir.solina.files.core.remote.SafFileSystem
 import ir.solina.files.core.root.RootManager
 import ir.solina.files.core.shizuku.ShizukuManager
+import ir.solina.files.core.dhizuku.DhizukuManager
 import ir.solina.files.core.sound.SoundDevice
 import ir.solina.files.core.sound.SoundPoolDevice
 import ir.solina.files.core.sound.UiSounds
@@ -42,6 +43,7 @@ class SolinaFilesApp : Application(), SingletonImageLoader.Factory {
         RootManager.init(this)
         SafFileSystem.appContext = this
         runCatching { ShizukuManager.init(this) }
+        runCatching { DhizukuManager.init(this) }
         UiSounds.device = object : SoundDevice {
             override val ringer get() = soundDevice.ringer
             override val foreground get() = soundDevice.foreground
