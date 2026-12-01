@@ -33,7 +33,9 @@ import ir.solina.files.R
  * on surfaceContainerHigh like the pane-mode bar. The "+" pill opens a new
  * tab; each pill's close button closes that tab. No reorder: the tab model
  * has no move operation. The row only scrolls horizontally — no animation
- * state lives in the list, per the perf rules.
+ * state lives in the list, per the perf rules. Header redesign: the bar is
+ * 80% of the pane width and its font 10% smaller, aligned at the start
+ * side like the compact path header.
  */
 @Composable
 fun ExplorerTabsBar(
@@ -48,7 +50,7 @@ fun ExplorerTabsBar(
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
+        modifier = modifier.fillMaxWidth(0.8f).padding(horizontal = 2.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LazyRow(
@@ -72,7 +74,7 @@ fun ExplorerTabsBar(
                     ) {
                         Text(
                             titleOf(tab),
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize * 0.9f),
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
