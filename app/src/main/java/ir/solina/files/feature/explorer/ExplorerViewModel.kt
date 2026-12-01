@@ -1319,6 +1319,55 @@ class ExplorerViewModel(
         }
     }
 
+    private var nextTabId = 1L
+
+    /** Opens a new tab holding a copy of the current panes. */
+    fun newTab() {
+        val s = _state.value
+        val snapshot = ExplorerTab(
+            id = if (s.tabs.isEmpty()) 0L else s.tabs[s.activeTab].id,
+            left = s.left, right = s.right, active = s.active,
+        )
+        val base = if (s.tabs.isEmpty()) listOf(snapshot) else s.tabs.toMutableList().also { it[s.activeTab] = snapshot }
+        val fresh = ExplorerTab(id = nextTabId++, left = s.left, right = s.right, active = s.active)
+        _state.update { it.copy(tabs = base + fresh, activeTab = base.size) }
+        refreshAll()
+    }
+
+    /** Closes a tab; closing the last explicit tab returns to the implicit single tab. */
+    fun closeTab(index: Int) {
+        val s = _state.value
+        if (s.tabs.isEmpty() || index !in s.tabs.indices) return
+        if (s.tabs.size == 1) {
+            _state.update { it.copy(tabs = emptyList(), activeTab = 0) }
+            return
+        }
+        val tabs = s.tabs.toMutableList().also { it.removeAt(index) }
+        when {
+            index < s.activeTab -> _state.update { it.copy(tabs = tabs, activeTab = s.activeTab - 1) }
+            index == s.activeTab -> {
+                val next = (index - 1).coerceAtLeast(0)
+                val target = tabs[next]
+                _state.update { it.copy(tabs = tabs, activeTab = next, left = target.left, right = target.right, active = target.active) }
+                refresh(Pane.LEFT)
+                refresh(Pane.RIGHT)
+            }
+            else -> _state.update { it.copy(tabs = tabs) }
+        }
+    }
+
+    /** Switches to a tab, saving the current panes into the tab being left. */
+    fun switchTab(index: Int) {
+        val s = _state.value
+        if (s.tabs.isEmpty() || index !in s.tabs.indices || index == s.activeTab) return
+        val snapshot = s.tabs[s.activeTab].copy(left = s.left, right = s.right, active = s.active)
+        val tabs = s.tabs.toMutableList().also { it[s.activeTab] = snapshot }
+        val target = tabs[index]
+        _state.update { it.copy(tabs = tabs, activeTab = index, left = target.left, right = target.right, active = target.active) }
+        refresh(Pane.LEFT)
+        refresh(Pane.RIGHT)
+    }
+
     fun swapPanes() = _state.update {
         it.copy(left = it.right.copy(direction = NavDirection.NONE), right = it.left.copy(direction = NavDirection.NONE), active = it.inactive)
     }
