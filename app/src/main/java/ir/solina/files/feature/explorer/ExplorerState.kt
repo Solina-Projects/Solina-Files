@@ -115,10 +115,25 @@ fun taskState(title: String, p: OpProgress.Running): TaskState {
     )
 }
 
+// Batch A2: tabs. Each tab keeps its own pair of panes (folder + history)
+// and its own active pane, so tabs work in both single-pane and dual-pane
+// modes without changing the pane model. An empty list means the implicit
+// single tab: the live left/right/active panes are the tab.
+data class ExplorerTab(
+    val id: Long,
+    val left: PaneState,
+    val right: PaneState,
+    val active: Pane,
+) {
+    fun pane(p: Pane) = if (p == Pane.LEFT) left else right
+}
+
 data class ExplorerUiState(
     val left: PaneState,
     val right: PaneState,
     val active: Pane = Pane.LEFT,
+    val tabs: List<ExplorerTab> = emptyList(),
+    val activeTab: Int = 0,
     val settings: SolinaSettings = SolinaSettings(),
     val clipboard: ClipboardState? = null,
     val task: TaskState? = null,
