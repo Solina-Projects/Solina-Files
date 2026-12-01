@@ -404,8 +404,11 @@ fun ExplorerScreen(
             onCreateLinks = { dialog = Dialog.CreateLink(active, selectionInOrder()) },
             onMerge = { dialog = Dialog.Merge(active, selectionInOrder().filterNot { it.isDirectory }) },
             onCompare = {
-                val two = selectionInOrder().filterNot { it.isDirectory }
-                if (two.size == 2) onCompare(two[0], two[1])
+                // Batch B1: two files (file/APK/DEX compare) or two folders (folder compare).
+                val two = selectionInOrder()
+                if (two.size == 2 && (two.all { it.isDirectory } || two.none { it.isDirectory })) {
+                    onCompare(two[0], two[1])
+                }
             },
             onNewProject = { dialog = Dialog.NewProject(activePane.path) },
             onOpenTerminal = { termux.openTerminal(activePane.path) },
