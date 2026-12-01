@@ -70,6 +70,7 @@ object ArchiveManager {
         return zipSuffixes.any { n.endsWith(it) } ||
             n.endsWith(".7z") ||
             RarArchive.isRar(n) ||
+            ArchiveVolumes.isVolumePart(n) ||
             tarballSuffixes.any { n.endsWith(it) } ||
             singleSuffixes.any { n.endsWith(it) }
     }
@@ -90,7 +91,8 @@ object ArchiveManager {
         password: CharArray? = null,
         selection: ArchiveSelection? = null,
     ): Flow<OpProgress> = flow {
-        val file = from.file(archivePath)
+        // Batch B1: a volume part is extracted through its joined single archive.
+        val file = ArchiveVolumes.resolveJoinedIfPart(from.file(archivePath))
         val name = file.name.lowercase()
         val dest = to.file(destDir)
         val createdDest = !FsUtil.exists(dest, to)
