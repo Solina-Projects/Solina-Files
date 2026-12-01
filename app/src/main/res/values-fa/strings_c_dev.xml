@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch C: ARM64 disassembler, built-in terminal, downloader + browser -->
+    <string name="c2_dis_title">دیس‌اسمبلر</string>
+    <string name="c2_dis_hint">دیس‌اسمبلر داخلی ARM64 (فقط زیرمجموعه): دستورهای پردازش داده، خواندن و نوشتن حافظه، پرش‌ها و نام‌های مستعار رایج. دستورهای SIMD، ممیز شناور، سیستمی، اتمی و رمزنگاری به‌صورت .word نشان داده می‌شوند.</string>
+    <string name="c2_dis_search">جستجو در دستورها یا نمادها</string>
+    <string name="c2_dis_no_text">بخش .text پیدا نشد — کل فایل به‌صورت کد خام ARM64 خوانده شد.</string>
+    <string name="c2_dis_not_arm64">فقط فایل‌های AArch64 (ARM64) پشتیبانی می‌شوند</string>
+    <string name="c2_dis_raw">فایل خام (ELF نیست) — از ابتدای فایل به‌صورت ARM64 خوانده شد</string>
+    <string name="c2_dis_instructions">%1$d دستور</string>
+    <string name="c2_dis_more">نمایش بیشتر</string>
+    <string name="c2_dis_no_match">موردی پیدا نشد</string>
+    <string name="c2_dis_open_hex">باز کردن در ویرایشگر هگز</string>
+    <string name="c2_dis_unknown_count">%1$d دستور ناشناخته (.word)</string>
+    <string name="c2_dis_section">بخش: %1$s</string>
+    <string name="c2_dis_pick_lib">یک کتابخانه (.so) را برای دیس‌اسمبل انتخاب کنید</string>
+    <string name="c2_dis_no_libs">در این APK فایل .so پیدا نشد</string>
+
+    <string name="c2_term_title">ترمینال</string>
+    <string name="c2_term_hint">پوسته داخلی است، شبیه‌ساز ترمینال نیست. دستورها با sh اجرا می‌شوند، یا با su به‌صورت روت وقتی روت در دسترس باشد. برنامه‌های تعاملی (مثل vim و top)، کنترل کارها و بسته‌های ترمکس را ندارد — برای ترمینال کامل «باز کردن در ترمکس» را بزنید.</string>
+    <string name="c2_term_input">دستور</string>
+    <string name="c2_term_run">اجرا</string>
+    <string name="c2_term_clear">پاک کردن</string>
+    <string name="c2_term_restart">راه‌اندازی دوباره پوسته</string>
+    <string name="c2_term_mode_app">پوسته برنامه</string>
+    <string name="c2_term_mode_root">روت (su)</string>
+    <string name="c2_term_open_termux">باز کردن در ترمکس</string>
+    <string name="c2_term_no_termux">ترمکس نصب نیست</string>
+    <string name="c2_term_no_root">روت در دسترس نیست (su پیدا نشد)</string>
+    <string name="c2_term_working_dir">پوشه کاری: %1$s</string>
+    <string name="c2_term_not_running">پوسته در حال اجرا نیست — «راه‌اندازی دوباره» را بزنید</string>
+
+    <string name="c2_dl_title">دانلودها</string>
+    <string name="c2_dl_url">پیوند دانلود</string>
+    <string name="c2_dl_add">دانلود</string>
+    <string name="c2_dl_hint">فایل‌ها در Downloads/SolinaFiles ذخیره می‌شوند. دانلود ناتمام را می‌شود ادامه داد.</string>
+    <string name="c2_dl_empty">هنوز دانلودی نیست</string>
+    <string name="c2_dl_open">باز کردن</string>
+    <string name="c2_dl_retry">تلاش دوباره</string>
+    <string name="c2_dl_cancel">لغو</string>
+    <string name="c2_dl_done">تمام شد</string>
+    <string name="c2_dl_failed">ناموفق: %1$s</string>
+    <string name="c2_dl_downloading">در حال دانلود… %1$d%%</string>
+    <string name="c2_dl_size">%1$s / %2$s</string>
+    <string name="c2_dl_unknown_size">حجم نامشخص</string>
+    <string name="c2_dl_bad_url">یک پیوند http یا https معتبر وارد کنید</string>
+    <string name="c2_dl_started">دانلود شروع شد</string>
+    <string name="c2_dl_queued">در صف</string>
+    <string name="c2_dl_cancelled">لغو شد</string>
+
+    <string name="c2_web_title">مرورگر</string>
+    <string name="c2_web_address">نشانی یا جستجو</string>
+    <string name="c2_web_history">تاریخچه</string>
+    <string name="c2_web_clear_history">پاک کردن تاریخچه</string>
+    <string name="c2_web_empty_history">تاریخچه‌ای نیست</string>
+    <string name="c2_web_open_downloads">دانلودها</string>
+    <string name="c2_web_page_error">بارگذاری صفحه ناموفق بود: %1$s</string>
+    <string name="c2_web_download_started">دانلود شروع شد: %1$s</string>
+    <string name="c2_web_reload">بارگذاری دوباره</string>
+    <string name="c2_web_forward">جلو</string>
+
+    <string name="c2_drawer_terminal">ترمینال</string>
+    <string name="c2_drawer_downloads">دانلودها</string>
+    <string name="c2_drawer_browser">مرورگر</string>
+</resources>
