@@ -26,6 +26,8 @@ data class SearchUiState(
     val includeSubdirs: Boolean = true,
     val includeHidden: Boolean = false,
     val typeFilter: TypeFilter = TypeFilter.ALL,
+    /** Batch A1: also look inside archives (ZIP/7z/TAR/…). */
+    val searchArchives: Boolean = false,
     val running: Boolean = false,
     val scanned: Int = 0,
     val results: List<SearchResult> = emptyList(),
@@ -52,6 +54,7 @@ class SearchViewModel : ViewModel() {
     fun setIncludeSubdirs(v: Boolean) = _state.update { it.copy(includeSubdirs = v) }
     fun setIncludeHidden(v: Boolean) = _state.update { it.copy(includeHidden = v) }
     fun setTypeFilter(v: TypeFilter) = _state.update { it.copy(typeFilter = v) }
+    fun setSearchArchives(v: Boolean) = _state.update { it.copy(searchArchives = v) }
 
     fun start() {
         val s = _state.value
@@ -68,6 +71,7 @@ class SearchViewModel : ViewModel() {
             onlyDirs = s.typeFilter == TypeFilter.DIRS,
             content = s.content,
             contentRegex = s.contentRegex,
+            searchArchives = s.searchArchives,
         )
         _state.update { it.copy(running = true, results = emptyList(), scanned = 0, finished = false, stoppedEarly = false) }
         job = viewModelScope.launch {
