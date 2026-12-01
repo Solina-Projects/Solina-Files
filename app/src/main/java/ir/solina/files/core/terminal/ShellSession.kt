@@ -108,7 +108,7 @@ class ShellSession(private val scope: CoroutineScope) {
             }
         }
         val proc = process
-        if (proc == null || !proc.isAlive) return false
+        if (proc == null || !proc.isAliveCompat()) return false
         return try {
             proc.outputStream.write((command + "\n").toByteArray(Charsets.UTF_8))
             proc.outputStream.flush()
@@ -136,6 +136,21 @@ class ShellSession(private val scope: CoroutineScope) {
         _lines.update { current ->
             if (current.size >= MAX_LINES) current.drop(current.size - MAX_LINES + 1) + line
             else current + line
+        }
+    }
+
+    // Process.isAlive needs API 26; below that, exitValue() throws
+    // IllegalThreadStateException while the process is still running.
+    private fun Process.isAliveCompat(): Boolean {
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            isAlive()
+        } else {
+            try {
+                exitValue()
+                false
+            } catch (_: IllegalThreadStateException) {
+                true
+            }
         }
     }
 
