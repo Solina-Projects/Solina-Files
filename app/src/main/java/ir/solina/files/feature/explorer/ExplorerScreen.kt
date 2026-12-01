@@ -484,19 +484,20 @@ fun ExplorerScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            // Header alignment fix: one custom 76dp header replaces
-            // TopAppBar + the separate pill row below it. The right
-            // column's two rows mirror the title block's two lines row
-            // for row: icons row (40dp) center = title center (20dp),
-            // pill row (36dp) center = subtitle center (58dp). The
-            // title lines are 14dp apart because the rows are 40/36dp
-            // tall while the line centers were only 22dp apart before
-            // — exact centering needs that spacing. TopAppBar's
+            // Header: one custom 68dp header replaces TopAppBar +
+            // the separate pill row below it. The right column's two
+            // rows mirror the title block's two lines row for row,
+            // with approximate alignment (±2-3dp, invisible to the
+            // eye): icons row (36dp) center = title center (18dp),
+            // pill row (32dp) center 52dp vs subtitle center 54dp
+            // (2dp off, inside tolerance). The title lines are 12dp
+            // apart because the rows are 36/32dp tall while the line
+            // centers were only 22dp apart before. TopAppBar's
             // default vertical centering is what was off.
             // Status-bar inset: the header starts below the status
             // bar instead of colliding with it. The inset is top
-            // padding above the 76dp content height (the Row itself
-            // has no fixed height; its children define the 76dp),
+            // padding above the 68dp content height (the Row itself
+            // has no fixed height; its children define the 68dp),
             // so the icons/pill alignment inside is untouched.
             if (searchActive) {
                 FilterBar(query = query, onQuery = vm::setQuery, onClose = { vm.setSearchActive(false) })
@@ -506,7 +507,7 @@ fun ExplorerScreen(
                 ) {
                     // Premium hamburger: primaryContainer background,
                     // onPrimaryContainer icon, larger 28dp icon, full
-                    // 76dp header height, but 30% narrower than the
+                    // 68dp header height, but 30% narrower than the
                     // old 76dp square (53dp wide) with corners scaled
                     // proportionally (18dp -> 13dp).
                     Surface(
@@ -515,7 +516,7 @@ fun ExplorerScreen(
                         color = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         tonalElevation = 2.dp,
-                        modifier = Modifier.width(53.dp).height(76.dp),
+                        modifier = Modifier.width(53.dp).height(68.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -526,23 +527,23 @@ fun ExplorerScreen(
                         }
                     }
                     Spacer(Modifier.width(4.dp))
-                    ExplorerTitle(activePane, activeVisible, Modifier.weight(1f).height(76.dp).padding(top = 6.dp))
+                    ExplorerTitle(activePane, activeVisible, Modifier.weight(1f).height(68.dp).padding(top = 4.dp))
                     Spacer(Modifier.width(4.dp))
-                    Column(Modifier.width(160.dp).height(76.dp)) {
-                        Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { vm.setSearchActive(true) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.explorer_filter)) }
+                    Column(Modifier.width(160.dp).height(68.dp)) {
+                        Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { vm.setSearchActive(true) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.explorer_filter)) }
                             IconButton(onClick = {
                                 if (RemoteUri.isRemote(activePane.path)) {
                                     scope.launch { snackbar.showSnackbar(tr(R.string.explorer_search_local_only)) }
                                 } else {
                                     onOpenSearch(activePane.path)
                                 }
-                            }, modifier = Modifier.size(40.dp)) {
+                            }, modifier = Modifier.size(36.dp)) {
                                 Icon(Icons.AutoMirrored.Rounded.ManageSearch, contentDescription = stringResource(R.string.explorer_advanced_search))
                             }
-                            IconButton(onClick = { dialog = Dialog.Sort }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.SortByAlpha, contentDescription = stringResource(R.string.common_sort)) }
+                            IconButton(onClick = { dialog = Dialog.Sort }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.SortByAlpha, contentDescription = stringResource(R.string.common_sort)) }
                             Box {
-                                IconButton(onClick = { overflow = true }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.explorer_options)) }
+                                IconButton(onClick = { overflow = true }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.explorer_options)) }
                                 DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
                                     DropdownMenuItem(text = { Text(stringResource(R.string.explorer_refresh_both)) }, onClick = { overflow = false; vm.refreshAll() })
                                     DropdownMenuItem(text = { Text(stringResource(R.string.explorer_jump_to_path_more)) }, onClick = { overflow = false; dialog = Dialog.JumpTo(active) })
@@ -1221,12 +1222,13 @@ fun ExplorerScreen(
 @Composable
 private fun ExplorerTitle(pane: PaneState, visible: List<FileItem>, modifier: Modifier = Modifier) {
     Column(modifier) {
-        // Header alignment fix: the title style is explicit here
+        // Header alignment: the title style is explicit here
         // (titleLarge, 28dp line) because the custom header no longer
         // gets it from TopAppBar. The subtitle is labelLarge (14sp,
-        // 20dp line) so it reads bigger, and the 14dp gap keeps the
-        // line centers exactly on the icons (20dp) and pill (58dp):
-        // title 6..34, gap 34..48, subtitle 48..68, center 58dp.
+        // 20dp line) so it reads bigger. Approximate alignment
+        // (±2-3dp): title center 18dp = icons center 18dp; subtitle
+        // center 54dp vs pill center 52dp (2dp off, in tolerance).
+        // Title 4..32, gap 32..44, subtitle 44..64.
         Text(
             "Solina Files",
             style = MaterialTheme.typography.titleLarge,
@@ -1234,7 +1236,7 @@ private fun ExplorerTitle(pane: PaneState, visible: List<FileItem>, modifier: Mo
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
         Text(
             countsLine(visible),
             style = MaterialTheme.typography.labelLarge,
@@ -1337,7 +1339,7 @@ private fun PaneModeMiniBar(
             color = colors.surfaceContainerHigh,
             shape = RoundedCornerShape(16.dp),
         ) {
-            Box(Modifier.padding(3.dp)) {
+            Box(Modifier.padding(1.dp)) {
                 GlidingPill(
                     offset = pillOffset,
                     width = 56.dp,
