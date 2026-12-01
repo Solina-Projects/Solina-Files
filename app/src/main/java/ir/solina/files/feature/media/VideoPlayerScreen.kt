@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -114,7 +115,7 @@ class VideoPlayerViewModel(app: Application) : AndroidViewModel(app) {
 
 @androidx.annotation.OptIn(ExperimentalApi::class, androidx.media3.common.util.UnstableApi::class)
 @Composable
-fun VideoPlayerScreen(path: String, showHidden: Boolean, onBack: () -> Unit, vm: VideoPlayerViewModel = viewModel()) {
+fun VideoPlayerScreen(path: String, showHidden: Boolean, onBack: () -> Unit, onTools: (() -> Unit)? = null, vm: VideoPlayerViewModel = viewModel()) {
     LaunchedEffect(path) { vm.open(path, showHidden) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.player?.pause() }
     var controls by remember { mutableStateOf(true) }
@@ -166,6 +167,12 @@ fun VideoPlayerScreen(path: String, showHidden: Boolean, onBack: () -> Unit, vm:
                                         contentDescription = stringResource(if (fill) R.string.media_fit_screen else R.string.media_fill_screen),
                                         tint = Color.White,
                                     )
+                                }
+                                val tools = onTools
+                                if (tools != null) {
+                                    IconButton(onClick = tools) {
+                                        Icon(Icons.Rounded.Tune, contentDescription = stringResource(R.string.cmedia_video_tools_title), tint = Color.White)
+                                    }
                                 }
                             }
                         }
