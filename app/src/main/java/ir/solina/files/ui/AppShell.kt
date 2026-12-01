@@ -96,12 +96,14 @@ import ir.solina.files.core.util.IntentUtils
 import ir.solina.files.feature.apk.ApkDialog
 import ir.solina.files.feature.apk.ApkDialogActions
 import ir.solina.files.feature.apk.ApkInfoScreen
+import ir.solina.files.feature.apk.ApkModsScreen
 import ir.solina.files.feature.apk.BundleConvertScreen
 import ir.solina.files.feature.apk.Il2CppScreen
 import ir.solina.files.feature.apk.JiaguScreen
 import ir.solina.files.feature.apk.LsPatchScreen
 import ir.solina.files.feature.apk.ManifestEditorScreen
 import ir.solina.files.feature.apk.InstallPolicy
+import ir.solina.files.feature.apk.ObfuscateScreen
 import ir.solina.files.feature.apk.SignApkDialog
 import ir.solina.files.feature.apk.SplitInstallDialog
 import ir.solina.files.feature.apps.AppsActions
@@ -193,6 +195,10 @@ sealed interface Route {
     data class Translate(val path: String, val entry: String?) : Route
     /** Batch B2: APKS / XAPK conversion. */
     data class BundleConvert(val path: String) : Route
+    /** Batch B2: APK obfuscation suite. */
+    data class Obfuscate(val path: String) : Route
+    /** Batch B2: one-click APK mods. */
+    data class ApkMods(val path: String) : Route
 }
 
 private sealed interface OpenDialog {
@@ -359,6 +365,7 @@ fun AppShell(
         enabled = route == Route.Settings || route is Route.Customize || route == Route.RecycleBin || route is Route.Search || route is Route.ApkInfo ||
             route is Route.LsPatch || route is Route.Manifest || route is Route.SoPatcher ||
             route is Route.Translate || route is Route.BundleConvert ||
+            route is Route.Obfuscate || route is Route.ApkMods ||
             route == Route.ColorPicker,
     ) { events ->
         try {
@@ -521,6 +528,8 @@ fun AppShell(
                 onManifest = { openDialog = null; stack.push(Route.Manifest(d.path)) },
                 onSoPatcher = { openDialog = null; stack.push(Route.SoPatcher(d.path)) },
                 onTranslate = { openDialog = null; stack.push(Route.Translate(d.path, null)) },
+                onObfuscate = { openDialog = null; stack.push(Route.Obfuscate(d.path)) },
+                onApkMods = { openDialog = null; stack.push(Route.ApkMods(d.path)) },
                 onGoTo = { folder, reveal -> locate(folder, reveal) },
                 onMessage = ::message,
             ),
@@ -671,6 +680,8 @@ private fun Screen(
             onLsPatch = { actions.push(Route.LsPatch(r.path)) },
             onManifest = { actions.push(Route.Manifest(r.path)) },
             onSoPatcher = { actions.push(Route.SoPatcher(r.path)) },
+            onObfuscate = { actions.push(Route.Obfuscate(r.path)) },
+            onApkMods = { actions.push(Route.ApkMods(r.path)) },
         )
         is Route.LsPatch -> LsPatchScreen(path = r.path, onBack = actions.pop)
         is Route.Manifest -> ManifestEditorScreen(
@@ -683,6 +694,8 @@ private fun Screen(
             onBack = actions.pop,
             onSignApk = { p -> actions.signApk(FileItem.of(File(p))) },
         )
+        is Route.Obfuscate -> ObfuscateScreen(path = r.path, onBack = actions.pop)
+        is Route.ApkMods -> ApkModsScreen(path = r.path, onBack = actions.pop)
         is Route.Archive -> {
             // Perf item 16: select only the inactive pane path instead of
             // reading the whole explorer state, so explorer changes do not
