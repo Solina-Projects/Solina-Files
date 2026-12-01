@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch A1: MCP server, search inside archives, APK compare, encrypted remote passwords -->
+    <string name="settings_page_mcp">MCP 服务器</string>
+    <string name="settings_kw_mcp">MCP AI 服务器 自动化 工具 本地主机 令牌</string>
+    <string name="settings_summary_mcp">AI 工具通过本地主机访问 (MCP)</string>
+    <string name="mcp_group_server">服务器</string>
+    <string name="mcp_enable">启用 MCP 服务器</string>
+    <string name="mcp_status_running">正在 127.0.0.1:%1$d 上运行</string>
+    <string name="mcp_status_stopped">已停止</string>
+    <string name="mcp_status_error">启动失败：%1$s</string>
+    <string name="mcp_group_access">访问</string>
+    <string name="mcp_port_title">端口</string>
+    <string name="mcp_port_hint">本地主机端口，1024–65535</string>
+    <string name="mcp_port_save">保存端口</string>
+    <string name="mcp_port_invalid">请输入 1024 到 65535 之间的端口</string>
+    <string name="mcp_port_saved">端口已保存</string>
+    <string name="mcp_token_title">访问令牌</string>
+    <string name="mcp_token_summary">AI 工具必须发送此令牌。请勿与他人分享。</string>
+    <string name="mcp_token_copy">复制令牌</string>
+    <string name="mcp_token_copied">令牌已复制</string>
+    <string name="mcp_token_regenerate">新令牌</string>
+    <string name="mcp_roots_title">允许的文件夹</string>
+    <string name="mcp_roots_hint">每行一个文件夹。AI 工具只能查看这些文件夹内的文件。</string>
+    <string name="mcp_roots_save">保存文件夹</string>
+    <string name="mcp_roots_saved">文件夹已保存</string>
+    <string name="mcp_note">服务器仅监听本设备 (127.0.0.1)，且仅响应带有上述令牌的请求。它只能列出、读取和搜索文件——绝不会更改或删除任何内容。</string>
+
+    <string name="search_in_archives">压缩包内</string>
+    <string name="search_archive_hit">%1$d 个压缩包命中 · %2$s:%3$d · %4$s</string>
+    <string name="search_archive_name_hit">%1$d 个压缩包命中 · 条目 %2$s</string>
+
+    <string name="compare_apk_section_dex">DEX 类</string>
+    <string name="compare_apk_section_resources">资源 (resources.arsc)</string>
+    <string name="compare_apk_no_dex">其中一个 APK 中未找到 DEX 类</string>
+    <string name="compare_apk_no_arsc">其中一个 APK 中没有 resources.arsc</string>
+    <string name="compare_apk_more">还有 %1$d 个</string>
+    <string name="compare_apk_identical">APK 在 DEX 和资源方面一致</string>
+</resources>
