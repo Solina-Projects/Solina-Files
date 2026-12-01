@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch B2: APK obfuscation suite + one-click APK mods -->
+    <string name="b2_obfus_title">مبهم‌سازی APK</string>
+    <string name="b2_obfus_hint">رشته‌ها را رمز می‌کند، جریان کد را سخت‌تر می‌کند و نام متدها و فیلدهای خصوصی را کوتاه می‌کند. بعد از کار، APK دوباره امضا می‌شود و کنار فایل اصلی ذخیره می‌شود.</string>
+    <string name="b2_obfus_limits">محدودیت‌ها: Dex2C و محافظ ماشین مجازی (VM-protect) نیاز به کد نیتیو دارند و اینجا نیستند. تغییر نام کلاس‌ها انجام نمی‌شود (مانیفست و رفلکشن خراب می‌شود). متد خصوصی که با رفلکشن و با نام صدا زده شود ممکن است بعد از تغییر نام کار نکند.</string>
+    <string name="b2_obfus_opt_strings">رمز کردن رشته‌ها</string>
+    <string name="b2_obfus_opt_strings_desc">متن‌های داخل کد را رمز می‌کند؛ موقع اجرا همان مقدار برمی‌گردد.</string>
+    <string name="b2_obfus_opt_flow">سخت کردن جریان کد</string>
+    <string name="b2_obfus_opt_flow_desc">قبل از return ها یک شاخه‌ی همیشه‌درست با کد مرده می‌گذارد.</string>
+    <string name="b2_obfus_opt_rename">تغییر نام اعضا</string>
+    <string name="b2_obfus_opt_rename_desc">نام متدها و فیلدهای خصوصی کلاس‌های اصلی را کوتاه می‌کند (a، b، …).</string>
+    <string name="b2_obfus_apply">مبهم‌سازی و امضا</string>
+    <string name="b2_obfus_pick_one">اول یک گزینه را انتخاب کن.</string>
+    <string name="b2_obfus_done">APK مبهم شد: %1$s</string>
+    <string name="b2_obfus_found">%1$s کلاس · %2$s فایل dex</string>
+    <string name="b2_obfus_rename_plan">%1$s عضو تغییر نام می‌گیرد</string>
+    <string name="b2_obfus_step_patch">تغییر دادن dex</string>
+    <string name="b2_obfus_step_dex">تغییر دادن %1$s</string>
+    <string name="b2_obfus_no_dex">در %1$s فایل dex نیست</string>
+    <string name="b2_obfus_skip_class">رد شد %1$s: %2$s</string>
+    <string name="b2_obfus_reassemble_failed">دوباره سرهم نشد</string>
+    <string name="b2_obfus_extra_exists">%1$s از قبل در این dex هست — کپی تزریقی رد شد</string>
+    <string name="b2_obfus_result_strings">%1$d رشته رمز شد</string>
+    <string name="b2_obfus_result_methods">%1$d متد سخت شد</string>
+    <string name="b2_obfus_result_renamed">%1$d عضو تغییر نام گرفت</string>
+    <string name="b2_obfus_result_skipped">%1$d کلاس رد شد</string>
+
+    <string name="b2_mods_title">تغییرات آماده APK</string>
+    <string name="b2_mods_hint">هر تغییر را تیک بزن و با یک دکمه اعمال کن. APK کپی می‌شود، تغییر می‌خورد و دوباره امضا می‌شود؛ فایل اصلی دست نمی‌خورد.</string>
+    <string name="b2_mods_limits">محدودیت‌ها: حذف Xposed و پاپ‌آپ حدسی است و فقط الگوهای رایج را می‌گیرد. پاپ‌آپ حذف‌شده ممکن است یک دیالوگ null به‌جا بگذارد. FLAG_SECURE فقط روی اکتیویتی‌ها می‌نشیند.</string>
+    <string name="b2_mods_opt_xposed">حذف تشخیص Xposed</string>
+    <string name="b2_mods_opt_xposed_desc">متدهایی که Xposed را چک می‌کنند، false برمی‌گردانند.</string>
+    <string name="b2_mods_opt_popup">حذف پاپ‌آپ و دیالوگ</string>
+    <string name="b2_mods_opt_popup_desc">نمایش دیالوگ، آلرت و پاپ‌آپ را حذف می‌کند.</string>
+    <string name="b2_mods_opt_log">حذف لاگ‌ها</string>
+    <string name="b2_mods_opt_log_desc">فراخوانی‌های Log و Timber و println را پاک می‌کند.</string>
+    <string name="b2_mods_opt_secure">جلوگیری از اسکرین‌شات</string>
+    <string name="b2_mods_opt_secure_desc">روی همه‌ی اکتیویتی‌ها FLAG_SECURE می‌گذارد.</string>
+    <string name="b2_mods_opt_crash">ثبت کرش</string>
+    <string name="b2_mods_opt_crash_desc">موقع کرش، علت را در crash.log کنار فایل‌های برنامه می‌نویسد.</string>
+    <string name="b2_mods_opt_rename">تغییر نام پکیج</string>
+    <string name="b2_mods_opt_rename_desc">نام پکیج برنامه را عوض می‌کند (مثل کلون).</string>
+    <string name="b2_mods_new_package">نام پکیج جدید</string>
+    <string name="b2_mods_rename_hint">خالی بگذار یعنی نام پکیج عوض نمی‌شود.</string>
+    <string name="b2_mods_nothing_selected">اول یک تغییر را انتخاب کن.</string>
+    <string name="b2_mods_apply">اعمال و امضا</string>
+    <string name="b2_mods_done">APK تغییر کرد: %1$s</string>
+    <string name="b2_mods_step_patch">اعمال تغییرها</string>
+    <string name="b2_mods_result_xposed">%1$d چک Xposed حذف شد</string>
+    <string name="b2_mods_result_popup">%1$d پاپ‌آپ حذف شد</string>
+    <string name="b2_mods_result_log">%1$d فراخوانی لاگ حذف شد</string>
+    <string name="b2_mods_result_secure">%1$d اکتیویتی امن شد</string>
+    <string name="b2_mods_result_crash">ثبت کرش در %1$d جا نصب شد</string>
+    <string name="b2_mods_result_renamed">نام پکیج عوض شد</string>
+    <string name="b2_mods_result_none">چیزی برای تغییر پیدا نشد — APK فقط کپی و امضا شد.</string>
+    <string name="b2_output_saved">خروجی: %1$s</string>
+</resources>
