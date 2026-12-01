@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch B1: LSPatch integrated mode, native library (.so) patcher, manifest editor -->
+    <string name="b1_apk_lspatch">Patch with LSPatch</string>
+    <string name="b1_apk_manifest">Edit manifest</string>
+    <string name="b1_apk_so">Patch native library (.so)</string>
+
+    <string name="b1_lspatch_title">Patch with LSPatch</string>
+    <string name="b1_lspatch_installed">LSPatch is installed (version %1$s)</string>
+    <string name="b1_lspatch_not_installed">LSPatch is not installed</string>
+    <string name="b1_lspatch_how">LSPatch injects the LSPosed framework into an APK without root, so Xposed modules can run in it. Files hands this APK to the LSPatch app, which does the patching — Files does not patch it itself.</string>
+    <string name="b1_lspatch_needs_android9">LSPatch needs Android 9 or newer; this device is too old for it.</string>
+    <string name="b1_lspatch_get">Get LSPatch</string>
+    <string name="b1_lspatch_open_failed">Could not open LSPatch.</string>
+    <string name="b1_lspatch_not_installed_short">Install LSPatch first.</string>
+    <string name="b1_lspatch_modules">Xposed modules on this device</string>
+    <string name="b1_lspatch_no_modules">No Xposed modules installed. Install a module first, then come back here.</string>
+    <string name="b1_lspatch_modules_hint">Tick the modules to patch in. Pick them again inside LSPatch — it shows its own module list when patching.</string>
+    <string name="b1_lspatch_patch_button">Patch in LSPatch</string>
+    <string name="b1_lspatch_open_manager">Open LSPatch</string>
+    <string name="b1_lspatch_share_title">Send APK to LSPatch</string>
+    <string name="b1_lspatch_handoff_done">APK sent to LSPatch. Finish the patch there, then install the patched APK.</string>
+
+    <string name="b1_manifest_title">Manifest editor</string>
+    <string name="b1_manifest_hint">Edit the manifest as XML, then save. The APK is only changed after the XML is valid; a broken XML leaves it untouched.</string>
+    <string name="b1_manifest_cant_read">Could not read the manifest of this APK.</string>
+    <string name="b1_manifest_step_encode">Encoding manifest</string>
+    <string name="b1_manifest_saving">Saving manifest</string>
+    <string name="b1_manifest_saved">Manifest of %1$s saved</string>
+    <string name="b1_manifest_no_entry">No AndroidManifest.xml in %1$s</string>
+    <string name="b1_manifest_stored">Wrote into %1$s · %2$s</string>
+    <string name="b1_manifest_saved_title">Manifest saved</string>
+    <string name="b1_manifest_needs_sign">The manifest changed, so the old signature no longer matches. Sign the APK before installing it.</string>
+
+    <string name="b1_so_title">Native library (.so) patcher</string>
+    <string name="b1_so_hint">Patch a native library inside the APK: replace a string (same length or shorter) or write raw bytes at an offset. There is no disassembler here — this is byte and string patching only.</string>
+    <string name="b1_so_cant_list">Could not list the libraries of this APK.</string>
+    <string name="b1_so_none">This APK has no native libraries (.so).</string>
+    <string name="b1_so_libraries">Libraries (%1$d)</string>
+    <string name="b1_so_open">Open</string>
+    <string name="b1_so_selected">Selected</string>
+    <string name="b1_so_search_strings">Search strings</string>
+    <string name="b1_so_search_symbols">Search symbols</string>
+    <string name="b1_so_strings_count">%1$d strings</string>
+    <string name="b1_so_showing_first">showing first %1$d</string>
+    <string name="b1_so_unnamed_symbol">(unnamed symbol)</string>
+    <string name="b1_so_hex_patch">Hex patch</string>
+    <string name="b1_so_save_patches">Save %1$d patch(es)</string>
+    <string name="b1_so_pending">Queued patches</string>
+    <string name="b1_so_bytes">bytes</string>
+    <string name="b1_so_replace_string">Replace string</string>
+    <string name="b1_so_original_string">Original: %1$s</string>
+    <string name="b1_so_new_value">New value</string>
+    <string name="b1_so_too_long">Too long — the replacement must fit inside the original string.</string>
+    <string name="b1_so_fits">Up to %1$d bytes (the length of the original).</string>
+    <string name="b1_so_offset_hex">Offset (hex, e.g. 1A2B)</string>
+    <string name="b1_so_hex_bytes">Bytes (hex, e.g. 90 90)</string>
+    <string name="b1_so_hex_hint">Bytes are written exactly at the offset. Patching the wrong place can break the library — keep a copy of the APK first.</string>
+    <string name="b1_so_patch_queued">Patch queued.</string>
+    <string name="b1_so_bad_offset">That offset is not valid hex.</string>
+    <string name="b1_so_bad_hex">Those bytes are not valid hex.</string>
+    <string name="b1_so_no_patches">No patches queued.</string>
+    <string name="b1_so_no_entry">No entry %1$s in %2$s</string>
+    <string name="b1_so_not_elf">%1$s is not an ELF library.</string>
+    <string name="b1_so_step_extract">Extracting %1$s</string>
+    <string name="b1_so_step_patch">Applying patches</string>
+    <string name="b1_so_patched_bytes">%1$d patch(es) · %2$s</string>
+    <string name="b1_so_saving">Saving library</string>
+    <string name="b1_so_saved">%1$s patched in %2$s</string>
+    <string name="b1_so_saved_title">Library patched</string>
+    <string name="b1_so_arch">Architecture</string>
+    <string name="b1_so_endian">Byte order</string>
+    <string name="b1_so_sections">Sections</string>
+    <string name="b1_so_symbols">Symbols</string>
+    <string name="b1_so_size">Size</string>
+</resources>
