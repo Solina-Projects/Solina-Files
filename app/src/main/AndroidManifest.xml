@@ -23,6 +23,12 @@
 
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Batch C: READ_LOGS is only granted to system apps on modern Android;
+         declared so the logcat reader can use it where it is granted, and
+         KILL_BACKGROUND_PROCESSES lets the process manager end background
+         processes without root. -->
+    <uses-permission android:name="android.permission.READ_LOGS" />
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
