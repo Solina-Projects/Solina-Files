@@ -106,6 +106,7 @@ import ir.solina.files.feature.archive.ArchiveScreen
 import ir.solina.files.feature.arsc.ArscEditorScreen
 import ir.solina.files.feature.color.ColorPickerScreen
 import ir.solina.files.feature.compare.CompareScreen
+import ir.solina.files.feature.payload.PayloadScreen
 import ir.solina.files.feature.dex.DexScreen
 import ir.solina.files.feature.discovery.DiscoveryScreen
 import ir.solina.files.feature.editor.TextEditorScreen
@@ -171,6 +172,8 @@ sealed interface Route {
     data object Share : Route
     data class Dex(val path: String) : Route
     data class Compare(val left: String, val right: String) : Route
+    /** Batch B1: OTA payload.bin viewer. */
+    data class Payload(val path: String) : Route
     data class Arsc(val path: String, val entry: String?) : Route
 }
 
@@ -290,6 +293,7 @@ fun AppShell(
             Opener.PDF_READER -> stack.push(Route.Pdf(item.path, null))
             Opener.DEX_EDITOR -> stack.push(Route.Dex(item.path))
             Opener.ARSC_EDITOR -> stack.push(Route.Arsc(item.path, null))
+            Opener.PAYLOAD_VIEWER -> stack.push(Route.Payload(item.path))
         }
     }
 
@@ -686,6 +690,10 @@ private fun Screen(
             leftPath = r.left,
             rightPath = r.right,
             rootEnabled = settings.rootAccess,
+            onBack = actions.pop,
+        )
+        is Route.Payload -> PayloadScreen(
+            path = r.path,
             onBack = actions.pop,
         )
         Route.Languages -> LanguagesScreen(onBack = actions.pop)
