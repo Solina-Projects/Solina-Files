@@ -55,9 +55,25 @@ fun McpPage(onBack: () -> Unit) {
         onBack,
         subtitle = stringResource(R.string.settings_summary_mcp),
     ) {
+        // SettingsGroup's content lambda is a plain (non-@Composable) scope, so
+        // all strings for switch()/custom() are resolved here, in @Composable
+        // context, and passed in as plain values.
+        val enableTitle = stringResource(R.string.mcp_enable)
+        val statusSummary = when (val s = status) {
+            is McpStatus.Running -> stringResource(R.string.mcp_status_running, s.port)
+            is McpStatus.Error -> stringResource(R.string.mcp_status_error, s.message)
+            McpStatus.Stopped -> stringResource(R.string.mcp_status_stopped)
+        }
+        val portTitle = stringResource(R.string.mcp_port_title)
+        val portHint = stringResource(R.string.mcp_port_hint)
+        val tokenTitle = stringResource(R.string.mcp_token_title)
+        val tokenSummary = stringResource(R.string.mcp_token_summary)
+        val rootsTitle = stringResource(R.string.mcp_roots_title)
+        val rootsHint = stringResource(R.string.mcp_roots_hint)
+
         SettingsGroup(stringResource(R.string.mcp_group_server)) {
             switch(
-                title = stringResource(R.string.mcp_enable),
+                title = enableTitle,
                 checked = config.enabled,
                 onChange = { enabled ->
                     scope.launch {
@@ -65,11 +81,7 @@ fun McpPage(onBack: () -> Unit) {
                         if (enabled) McpServer.ensureStarted(context) else McpServer.stop()
                     }
                 },
-                summary = when (val s = status) {
-                    is McpStatus.Running -> stringResource(R.string.mcp_status_running, s.port)
-                    is McpStatus.Error -> stringResource(R.string.mcp_status_error, s.message)
-                    McpStatus.Stopped -> stringResource(R.string.mcp_status_stopped)
-                },
+                summary = statusSummary,
                 icon = Icons.Rounded.DataObject,
                 tint = Tint.PRIMARY,
             )
@@ -77,8 +89,8 @@ fun McpPage(onBack: () -> Unit) {
 
         SettingsGroup(stringResource(R.string.mcp_group_access), footer = stringResource(R.string.mcp_note)) {
             custom(
-                title = stringResource(R.string.mcp_port_title),
-                summary = stringResource(R.string.mcp_port_hint),
+                title = portTitle,
+                summary = portHint,
             ) {
                 OutlinedTextField(
                     value = portText,
@@ -116,8 +128,8 @@ fun McpPage(onBack: () -> Unit) {
             }
 
             custom(
-                title = stringResource(R.string.mcp_token_title),
-                summary = stringResource(R.string.mcp_token_summary),
+                title = tokenTitle,
+                summary = tokenSummary,
             ) {
                 Text(
                     config.token.ifBlank { "…" },
@@ -150,8 +162,8 @@ fun McpPage(onBack: () -> Unit) {
             }
 
             custom(
-                title = stringResource(R.string.mcp_roots_title),
-                summary = stringResource(R.string.mcp_roots_hint),
+                title = rootsTitle,
+                summary = rootsHint,
             ) {
                 OutlinedTextField(
                     value = rootsText,
