@@ -96,6 +96,8 @@ import ir.solina.files.core.util.IntentUtils
 import ir.solina.files.feature.apk.ApkDialog
 import ir.solina.files.feature.apk.ApkDialogActions
 import ir.solina.files.feature.apk.ApkInfoScreen
+import ir.solina.files.feature.apk.LsPatchScreen
+import ir.solina.files.feature.apk.ManifestEditorScreen
 import ir.solina.files.feature.apk.InstallPolicy
 import ir.solina.files.feature.apk.SignApkDialog
 import ir.solina.files.feature.apk.SplitInstallDialog
@@ -125,6 +127,7 @@ import ir.solina.files.feature.media.ImageViewerScreen
 import ir.solina.files.feature.media.MusicPlayerSheet
 import ir.solina.files.feature.media.VideoPlayerScreen
 import ir.solina.files.feature.ninepatch.NinePatchScreen
+import ir.solina.files.feature.native.SoPatcherScreen
 import ir.solina.files.feature.open.OpenWithDialog
 import ir.solina.files.feature.remote.RemoteScreen
 import ir.solina.files.feature.search.SearchScreen
@@ -171,6 +174,9 @@ sealed interface Route {
     data object Plugins : Route
     data object Share : Route
     data class Dex(val path: String) : Route
+    data class LsPatch(val path: String) : Route
+    data class Manifest(val path: String) : Route
+    data class SoPatcher(val path: String) : Route
     data class Compare(val left: String, val right: String) : Route
     /** Batch B1: OTA payload.bin viewer. */
     data class Payload(val path: String) : Route
@@ -339,6 +345,7 @@ fun AppShell(
     var backProgress by remember { mutableFloatStateOf(0f) }
     PredictiveBackHandler(
         enabled = route == Route.Settings || route is Route.Customize || route == Route.RecycleBin || route is Route.Search || route is Route.ApkInfo ||
+            route is Route.LsPatch || route is Route.Manifest || route is Route.SoPatcher ||
             route == Route.ColorPicker,
     ) { events ->
         try {
@@ -495,6 +502,9 @@ fun AppShell(
                 onSign = { openDialog = OpenDialog.SignApk(FileItem.of(File(d.path))) },
                 onDetails = { openDialog = null; stack.push(Route.ApkInfo(d.path)) },
                 onDexTools = { openDialog = null; stack.push(Route.Dex(d.path)) },
+                onLsPatch = { openDialog = null; stack.push(Route.LsPatch(d.path)) },
+                onManifest = { openDialog = null; stack.push(Route.Manifest(d.path)) },
+                onSoPatcher = { openDialog = null; stack.push(Route.SoPatcher(d.path)) },
                 onGoTo = { folder, reveal -> locate(folder, reveal) },
                 onMessage = ::message,
             ),
@@ -641,6 +651,20 @@ private fun Screen(
             path = r.path,
             onBack = actions.pop,
             onSign = { actions.signApk(FileItem.of(File(r.path))) },
+            onLsPatch = { actions.push(Route.LsPatch(r.path)) },
+            onManifest = { actions.push(Route.Manifest(r.path)) },
+            onSoPatcher = { actions.push(Route.SoPatcher(r.path)) },
+        )
+        is Route.LsPatch -> LsPatchScreen(path = r.path, onBack = actions.pop)
+        is Route.Manifest -> ManifestEditorScreen(
+            path = r.path,
+            onBack = actions.pop,
+            onSignApk = { p -> actions.signApk(FileItem.of(File(p))) },
+        )
+        is Route.SoPatcher -> SoPatcherScreen(
+            path = r.path,
+            onBack = actions.pop,
+            onSignApk = { p -> actions.signApk(FileItem.of(File(p))) },
         )
         is Route.Archive -> {
             // Perf item 16: select only the inactive pane path instead of
