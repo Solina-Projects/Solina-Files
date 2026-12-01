@@ -3,10 +3,12 @@ package ir.solina.files.feature.explorer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,7 +98,10 @@ fun ExplorerTabsBar(
                 }
             }
         }
-        IconButton(onClick = onNewTab, modifier = Modifier.size(32.dp)) {
+        // Gap + end inset: the "+" used to touch the last chip (clipping it)
+        // and sit flush against the screen edge.
+        Spacer(Modifier.width(6.dp))
+        IconButton(onClick = onNewTab, modifier = Modifier.padding(end = 4.dp).size(32.dp)) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = colors.surfaceContainerHigh,

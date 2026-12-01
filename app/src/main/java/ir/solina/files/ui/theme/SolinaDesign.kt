@@ -22,7 +22,9 @@ import ir.solina.files.core.model.ThemeStyle
  */
 object SolinaDesign {
     const val SEED_ARGB: Int = ThemeSeeds.SOLINA_EXPRESSIVE
-    val STYLE: ThemeStyle = ThemeStyle.EXPRESSIVE
+    // TonalSpot, not Expressive: Expressive rotates the primary hue by 240
+    // degrees, which turned the purple seed into a teal primary.
+    val STYLE: ThemeStyle = ThemeStyle.TONAL_SPOT
     val CONTRAST: ContrastLevel = ContrastLevel.MEDIUM
     const val WALLPAPER_COLORS_DEFAULT: Boolean = false
 

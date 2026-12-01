@@ -506,24 +506,22 @@ fun ExplorerScreen(
                 Row(
                     Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 4.dp),
                 ) {
-                    // Premium hamburger: primaryContainer background,
-                    // onPrimaryContainer icon, larger 28dp icon, full
-                    // 68dp header height, but 30% narrower than the
-                    // old 76dp square (53dp wide) with corners scaled
-                    // proportionally (18dp -> 13dp).
+                    // Hamburger: a 48dp square (the standard touch target)
+                    // centred in the 68dp header. It used to stretch to the
+                    // full header height as a 53x68dp slab that dwarfed the
+                    // title and touched the screen edge.
                     Surface(
                         onClick = onOpenDrawer,
-                        shape = RoundedCornerShape(13.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        tonalElevation = 2.dp,
-                        modifier = Modifier.width(53.dp).height(68.dp),
+                        modifier = Modifier.align(Alignment.CenterVertically).padding(start = 4.dp).size(48.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 Icons.Rounded.Menu,
                                 contentDescription = stringResource(R.string.explorer_menu),
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(24.dp),
                             )
                         }
                     }

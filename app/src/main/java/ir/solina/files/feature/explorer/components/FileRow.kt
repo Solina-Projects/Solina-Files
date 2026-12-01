@@ -557,7 +557,7 @@ private fun ApkIconOrKind(item: FileItem, kind: FileKind, size: Dp, shape: Shape
 private fun KindIcon(item: FileItem, kind: FileKind, iconSize: Dp, shape: Shape, contentPaddingFraction: Float = 0.22f) {
     val colors = MaterialTheme.colorScheme
     // PERF_AUDIT_2 item 15: narrow appearance slice only (see FileRow).
-    val tile = KindPalette.colors(kind, LocalAppearancePrefs.current.colorfulIcons, colors, colors.background.luminance() < 0.5f)
+    val glyph = KindPalette.glyph(kind, LocalAppearancePrefs.current.colorfulIcons, colors, colors.background.luminance() < 0.5f)
     // Show the file-type symbol by itself: no colored tile/background or inset.
     Box(
         Modifier.size(iconSize),
@@ -570,14 +570,14 @@ private fun KindIcon(item: FileItem, kind: FileKind, iconSize: Dp, shape: Shape,
             Icon(
                 Icons.Rounded.Folder,
                 contentDescription = stringResource(kind.label),
-                tint = tile.content,
+                tint = glyph,
                 modifier = Modifier.fillMaxSize().padding(iconSize * 0.08f),
             )
         } else {
             Icon(
                 kind.icon,
                 contentDescription = stringResource(kind.label),
-                tint = tile.content,
+                tint = glyph,
                 modifier = Modifier.padding(iconSize * contentPaddingFraction),
             )
         }

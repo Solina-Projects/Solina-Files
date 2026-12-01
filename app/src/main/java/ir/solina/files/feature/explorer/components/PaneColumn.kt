@@ -393,7 +393,8 @@ private fun FolderList(
         modifier = Modifier
             .fillMaxSize()
             .then(if (drag != null) Modifier.onGloballyPositioned { drag.scrollers[pane.ordinal] = PaneScroller(it.boundsInRoot(), listState) { d -> listState.scrollBy(d) } } else Modifier),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        // Bottom inset: the last rows scroll up clear of the floating buttons.
+        contentPadding = PaddingValues(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (hasParent) {
@@ -594,7 +595,7 @@ private fun FolderGrid(
                 .fillMaxSize()
                 .testTag("file-grid")
                 .then(if (drag != null) Modifier.onGloballyPositioned { drag.scrollers[pane.ordinal] = PaneScroller(it.boundsInRoot(), gridState) { d -> gridState.scrollBy(d) } } else Modifier),
-            contentPadding = PaddingValues(4.dp),
+            contentPadding = PaddingValues(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 88.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
