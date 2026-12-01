@@ -27,6 +27,8 @@ enum class Opener(@StringRes val label: Int) {
     ARSC_EDITOR(R.string.model_opener_arsc),
     /** Batch B1: OTA payload.bin viewer. */
     PAYLOAD_VIEWER(R.string.b1_payload_viewer),
+    /** Batch C: SQLite database editor. */
+    SQLITE_EDITOR(R.string.c_sys_sqlite_title),
 }
 
 sealed interface OpenTarget {
@@ -74,6 +76,7 @@ object OpenResolver {
             ext in splitBundles -> Opener.SPLIT_APK_INSTALLER
             ext == "dex" || ext == "odex" -> Opener.DEX_EDITOR
             ext == "arsc" -> Opener.ARSC_EDITOR
+            ext in setOf("db", "sqlite", "sqlite3", "db3") -> Opener.SQLITE_EDITOR
             ext in browsable -> Opener.ARCHIVE_VIEWER
             ext in fonts -> Opener.FONT_VIEWER
             ext in markdown -> Opener.MARKDOWN_VIEWER
@@ -100,7 +103,7 @@ object OpenResolver {
         Opener.TEXT_EDITOR, Opener.MARKDOWN_VIEWER, Opener.PDF_READER, Opener.HEX_EDITOR, Opener.ARCHIVE_VIEWER, Opener.IMAGE_VIEWER, Opener.NINE_PATCH_EDITOR,
         Opener.MUSIC_PLAYER, Opener.VIDEO_PLAYER, Opener.FONT_VIEWER, Opener.APK_VIEWER,
         Opener.SPLIT_APK_INSTALLER, Opener.DEX_EDITOR, Opener.ARSC_EDITOR, Opener.SIGNING_KEY,
-        Opener.PAYLOAD_VIEWER,
+        Opener.PAYLOAD_VIEWER, Opener.SQLITE_EDITOR,
     )
 
     fun candidates(item: FileItem): List<Opener> = (listOfNotNull(builtIn(item)) + anyFile).distinct()
