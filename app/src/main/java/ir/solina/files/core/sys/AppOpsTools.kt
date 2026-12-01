@@ -74,12 +74,14 @@ object AppOpsTools {
         return found
     }
 
-    // No-root fallback: checkOpNoThrow answers for any package, but only
-    // for the ops the framework knows on this Android version.
+    // No-root fallback: the String overload of checkOpNoThrow answers for
+    // any package, but only for the ops the framework knows on this
+    // Android version. The op strings ("android:camera" etc.) are passed
+    // through as-is — no OPSTR_* constants needed (several of them do not
+    // exist in the public SDK).
     fun checkMode(context: Context, uid: Int, packageName: String, op: String): String? {
         val am = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return null
-        val opInt = opStringToInt(op) ?: return null
-        val mode = runCatching { am.checkOpNoThrow(opInt, uid, packageName) }.getOrNull() ?: return null
+        val mode = runCatching { am.checkOpNoThrow(op, uid, packageName) }.getOrNull() ?: return null
         return when (mode) {
             AppOpsManager.MODE_ALLOWED -> MODE_ALLOW
             AppOpsManager.MODE_IGNORED -> MODE_IGNORE
@@ -87,27 +89,6 @@ object AppOpsTools {
             AppOpsManager.MODE_FOREGROUND -> if (Build.VERSION.SDK_INT >= 29) MODE_FOREGROUND else MODE_ALLOW
             else -> MODE_DENY
         }
-    }
-
-    // The OPSTR_* constants are just these strings; mapping by hand keeps
-    // this file free of API-level guards.
-    private fun opStringToInt(op: String): Int? = when (op) {
-        "android:camera" -> AppOpsManager.OPSTR_CAMERA
-        "android:record_audio" -> AppOpsManager.OPSTR_RECORD_AUDIO
-        "android:coarse_location" -> AppOpsManager.OPSTR_COARSE_LOCATION
-        "android:fine_location" -> AppOpsManager.OPSTR_FINE_LOCATION
-        "android:read_external_storage" -> AppOpsManager.OPSTR_READ_EXTERNAL_STORAGE
-        "android:write_external_storage" -> AppOpsManager.OPSTR_WRITE_EXTERNAL_STORAGE
-        "android:post_notification" -> AppOpsManager.OPSTR_POST_NOTIFICATION
-        "android:system_alert_window" -> AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW
-        "android:run_in_background" -> AppOpsManager.OPSTR_RUN_IN_BACKGROUND
-        "android:read_contacts" -> AppOpsManager.OPSTR_READ_CONTACTS
-        "android:read_phone_state" -> AppOpsManager.OPSTR_READ_PHONE_STATE
-        "android:read_sms" -> AppOpsManager.OPSTR_READ_SMS
-        "android:send_sms" -> AppOpsManager.OPSTR_SEND_SMS
-        "android:vibrate" -> AppOpsManager.OPSTR_VIBRATE
-        "android:read_calendar" -> AppOpsManager.OPSTR_READ_CALENDAR
-        else -> null
     }
 
     // Root only. Returns false without root so the UI can explain why.
