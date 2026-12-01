@@ -47,17 +47,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
@@ -297,7 +302,7 @@ private data class Flash(val paths: Set<String>, val seq: Int, val pulses: Int) 
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun FolderList(
     folder: FolderPage,
@@ -400,26 +405,45 @@ private fun FolderList(
             item(key = "empty", contentType = "empty") { EmptyFolder(folder.error) }
         }
         items(folder.items, key = { it.path }, contentType = { "file" }) { item ->
-            FileRow(
-                item = item,
-                selected = item.path in selected,
-                flashKey = if (item.path in flash.paths) flash.seq else 0,
-                flashPulses = flash.pulses,
-                showThumbnail = !folder.viaRoot && !RemoteUri.isRemote(folder.path),
-                onClick = { if (selecting) onToggleSelect(item) else onOpen(item) },
-                onLongClick = { onItemMenu(item) },
-                onIconClick = { onToggleSelect(item) },
+            // Batch D, MTExplorer gap: swipe-to-select. A horizontal swipe
+            // past the threshold toggles the row's selection and the row
+            // snaps back; the swipe never dismisses the row. Swiping is
+            // off while a file drag is in progress, so a drag cannot also
+            // flip the selection.
+            val toggle by rememberUpdatedState(onToggleSelect)
+            val swipeState = rememberSwipeToDismissBoxState(
+                confirmValueChange = { value ->
+                    if (value != SwipeToDismissBoxValue.Settled) toggle(item)
+                    false
+                },
+            )
+            SwipeToDismissBox(
+                state = swipeState,
+                backgroundContent = { SwipeSelectBackground(swipeState.targetValue) },
+                enableDismissFromStartToEnd = drag == null,
+                enableDismissFromEndToStart = drag == null,
                 modifier = Modifier.animateItem(
                     fadeInSpec = motion.defaultEffectsSpec(),
                     placementSpec = motion.defaultSpatialSpec(),
                     fadeOutSpec = motion.fastEffectsSpec(),
                 ),
-                drop = links.look(item),
-                onDragStart = links.start(item),
-                singlePane = singlePane,
-                showSelectionCheckbox = false,
-                folderStats = folderStats[item.path],
-            )
+            ) {
+                FileRow(
+                    item = item,
+                    selected = item.path in selected,
+                    flashKey = if (item.path in flash.paths) flash.seq else 0,
+                    flashPulses = flash.pulses,
+                    showThumbnail = !folder.viaRoot && !RemoteUri.isRemote(folder.path),
+                    onClick = { if (selecting) onToggleSelect(item) else onOpen(item) },
+                    onLongClick = { onItemMenu(item) },
+                    onIconClick = { onToggleSelect(item) },
+                    drop = links.look(item),
+                    onDragStart = links.start(item),
+                    singlePane = singlePane,
+                    showSelectionCheckbox = false,
+                    folderStats = folderStats[item.path],
+                )
+            }
         }
     }
     }
@@ -655,6 +679,24 @@ private fun ParentRow(onClick: () -> Unit, look: DropLook = DropLook.NONE) {
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = 12.dp),
+        )
+    }
+}
+
+// Batch D: the swipe-to-select background. A check mark on the side the
+// row is being swiped towards; nothing is shown while the row is settled.
+@Composable
+private fun SwipeSelectBackground(target: SwipeToDismissBoxValue) {
+    if (target == SwipeToDismissBoxValue.Settled) return
+    Box(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = if (target == SwipeToDismissBoxValue.DismissedToEnd) Alignment.CenterStart else Alignment.CenterEnd,
+    ) {
+        Icon(
+            Icons.Rounded.Check,
+            contentDescription = stringResource(R.string.common_select),
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 20.dp),
         )
     }
 }
