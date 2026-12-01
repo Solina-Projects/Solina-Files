@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.ButtonGroupDefaults
@@ -132,6 +133,7 @@ class DrawerActions(
     val onLogcat: () -> Unit = {},
     val onProcesses: () -> Unit = {},
     val onBatchOps: () -> Unit = {},
+    val onTextTools: () -> Unit = {},
 )
 
 // Redesign v2: one shape for every place tile, colour by file kind.
@@ -263,6 +265,7 @@ fun SolinaDrawerContent(
                     DrawerLink(stringResource(R.string.c_sys_logcat_title), Icons.Rounded.BugReport, actions.onLogcat),
                     DrawerLink(stringResource(R.string.c_sys_proc_title), Icons.Rounded.Memory, actions.onProcesses),
                     DrawerLink(stringResource(R.string.c_sys_batch_title), Icons.Rounded.ManageAccounts, actions.onBatchOps),
+                    DrawerLink(stringResource(R.string.c_docs_text_tools), Icons.Rounded.TextFields, actions.onTextTools),
                 ),
                 Modifier.stagger(),
             )
