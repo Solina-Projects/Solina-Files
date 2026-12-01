@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch C: system tools — SQLite editor, logcat reader, process manager, batch app ops -->
+    <string name="c_sys_sqlite_title">SQLite editor</string>
+    <string name="c_sys_sqlite_tables">Tables</string>
+    <string name="c_sys_sqlite_rows">Rows</string>
+    <string name="c_sys_sqlite_query">SQL query</string>
+    <string name="c_sys_sqlite_query_hint">SELECT * FROM table …</string>
+    <string name="c_sys_sqlite_run">Run</string>
+    <string name="c_sys_sqlite_no_tables">No tables in this database</string>
+    <string name="c_sys_sqlite_open_failed">Could not open database: %1$s</string>
+    <string name="c_sys_sqlite_copy_note">This file could not be opened for writing, so a copy was opened. Changes stay in the copy.</string>
+    <string name="c_sys_sqlite_save_copy">Save copy</string>
+    <string name="c_sys_sqlite_saved_copy">Copy saved to %1$s</string>
+    <string name="c_sys_sqlite_edit_cell">Edit value</string>
+    <string name="c_sys_sqlite_add_row">Add row</string>
+    <string name="c_sys_sqlite_delete_row">Delete row</string>
+    <string name="c_sys_sqlite_delete_row_body">Delete this row?</string>
+    <string name="c_sys_sqlite_row_deleted">Row deleted</string>
+    <string name="c_sys_sqlite_cell_saved">Value saved</string>
+    <string name="c_sys_sqlite_row_added">Row added</string>
+    <string name="c_sys_sqlite_query_error">Query failed: %1$s</string>
+    <string name="c_sys_sqlite_affected">Done: %1$d rows affected</string>
+    <string name="c_sys_sqlite_no_rows">No rows</string>
+    <string name="c_sys_sqlite_value">Value</string>
+    <string name="c_sys_sqlite_null_hint">Empty means NULL</string>
+    <string name="c_sys_sqlite_browse">Browse</string>
+    <string name="c_sys_sqlite_no_rowid">This table has no row id, so rows cannot be edited here</string>
+
+    <string name="c_sys_logcat_title">Logcat</string>
+    <string name="c_sys_logcat_own_only">Only this app’s own logs are shown. Android only gives full logs to system apps (READ_LOGS), so other apps’ logs are not available here.</string>
+    <string name="c_sys_logcat_all">Full device logs are readable on this device.</string>
+    <string name="c_sys_logcat_refresh">Refresh</string>
+    <string name="c_sys_logcat_filter_hint">Filter by text or tag</string>
+    <string name="c_sys_logcat_empty">No log lines match</string>
+    <string name="c_sys_logcat_clear_view">Clear view</string>
+    <string name="c_sys_logcat_lines">%1$d lines</string>
+    <string name="c_sys_logcat_level_all">All</string>
+
+    <string name="c_sys_proc_title">Processes</string>
+    <string name="c_sys_proc_empty">No running processes found</string>
+    <string name="c_sys_proc_memory">Memory: %1$s</string>
+    <string name="c_sys_proc_kill">End (background)</string>
+    <string name="c_sys_proc_force_stop">Force stop</string>
+    <string name="c_sys_proc_killed">Background process ended</string>
+    <string name="c_sys_proc_force_stopped">App force-stopped</string>
+    <string name="c_sys_proc_needs_root">Force stop and killing other apps’ processes need root.</string>
+    <string name="c_sys_proc_limit">Only the app’s own processes can be ended freely. Other apps need root, and system processes are protected.</string>
+    <string name="c_sys_proc_failed">Could not stop: %1$s</string>
+    <string name="c_sys_proc_importance_foreground">Foreground</string>
+    <string name="c_sys_proc_importance_visible">Visible</string>
+    <string name="c_sys_proc_importance_service">Service</string>
+    <string name="c_sys_proc_importance_background">Background</string>
+    <string name="c_sys_proc_importance_cached">Cached</string>
+
+    <string name="c_sys_batch_title">Batch app ops</string>
+    <string name="c_sys_batch_freeze">Freeze</string>
+    <string name="c_sys_batch_unfreeze">Unfreeze</string>
+    <string name="c_sys_batch_uninstall">Uninstall</string>
+    <string name="c_sys_batch_backup">Back up data</string>
+    <string name="c_sys_batch_restore">Restore data</string>
+    <string name="c_sys_batch_clear_data">Clear data</string>
+    <string name="c_sys_batch_done">Done: %1$d of %2$d apps</string>
+    <string name="c_sys_batch_partial">Done: %1$d of %2$d apps. Failed: %3$s</string>
+    <string name="c_sys_batch_needs_root">Freeze, unfreeze, silent uninstall, data backup/restore and clear data need root. Without root, uninstall opens the system dialog for each app.</string>
+    <string name="c_sys_batch_confirm_uninstall">Uninstall selected apps?</string>
+    <string name="c_sys_batch_confirm_uninstall_body">%1$d apps will be uninstalled.</string>
+    <string name="c_sys_batch_backup_done">Data backed up for %1$d apps</string>
+    <string name="c_sys_batch_restore_done">Data restored for %1$d apps</string>
+    <string name="c_sys_batch_no_backup">No backup found for %1$s</string>
+    <string name="c_sys_batch_select_apps">Select apps first</string>
+    <string name="c_sys_batch_has_backup">Backup ready</string>
+    <string name="c_sys_batch_root_note">Root: %1$s</string>
+    <string name="c_sys_batch_root_on">available</string>
+    <string name="c_sys_batch_root_off">not available</string>
+    <string name="c_sys_batch_op_failed">%1$s: %2$s</string>
+</resources>
