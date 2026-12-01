@@ -147,6 +147,7 @@ private fun QueryForm(ui: SearchUiState, vm: SearchViewModel) {
                 FilterChip(ui.caseSensitive, { vm.setCaseSensitive(!ui.caseSensitive) }, label = { Text(stringResource(R.string.search_case)) })
                 FilterChip(ui.includeSubdirs, { vm.setIncludeSubdirs(!ui.includeSubdirs) }, label = { Text(stringResource(R.string.search_subdirs)) })
                 FilterChip(ui.includeHidden, { vm.setIncludeHidden(!ui.includeHidden) }, label = { Text(stringResource(R.string.search_hidden)) })
+                FilterChip(ui.searchArchives, { vm.setSearchArchives(!ui.searchArchives) }, label = { Text(stringResource(R.string.search_in_archives)) })
             }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -221,6 +222,21 @@ private fun ResultRow(result: SearchResult, onOpenItem: (FileItem) -> Unit) {
                 val first = result.contentHits.first()
                 Text(
                     stringResource(R.string.search_hit, result.contentHits.size, first.line, first.preview),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            if (result.archiveHits.isNotEmpty()) {
+                val first = result.archiveHits.first()
+                Text(
+                    if (first.line == 0) {
+                        stringResource(R.string.search_archive_name_hit, result.archiveHits.size, first.entryPath)
+                    } else {
+                        stringResource(R.string.search_archive_hit, result.archiveHits.size, first.entryPath, first.line, first.preview)
+                    },
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 2,
