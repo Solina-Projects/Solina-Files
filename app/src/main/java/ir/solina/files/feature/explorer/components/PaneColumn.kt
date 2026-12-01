@@ -664,20 +664,22 @@ private fun ParentRow(onClick: () -> Unit, look: DropLook = DropLook.NONE) {
             .clip(RoundedCornerShape(14.dp))
             .background(if (look.hovered) colors.primaryContainer.copy(alpha = 0.6f) else Color.Transparent)
             .clickable(onClickLabel = stringResource(R.string.explorer_parent_folder), onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Slim parent row (~36dp instead of ~52dp): it sits above every
+        // file, so each dp here is a dp less list on screen.
         DropHalo(anim, look.anchor) {
             Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant),
+                Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(colors.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.ArrowUpward, contentDescription = null, tint = colors.onSurfaceVariant)
+                Icon(Icons.Rounded.ArrowUpward, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
         }
         Text(
             "..",
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = 12.dp),
         )

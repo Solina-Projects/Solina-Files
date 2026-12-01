@@ -225,21 +225,12 @@ fun FileRow(
             val date = if (list.showDate) Formatters.listDate(item.lastModified, list.dateStyle, list.use24Hour) else null
             val info = trailingInfo(item, list, singlePane, folderStats)
             if (date != null || info != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        date.orEmpty(),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = (metaSp * fontScale).sp,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
+                // The size/count icons are decorative (the text next to
+                // them carries the meaning). DataUsage was a ring that
+                // read as a loading spinner, so folders use Storage.
+                val infoRow: @Composable (Dp) -> Unit = { startPad ->
                     if (info != null) {
-                        // The size/count icons are decorative (the text next to
-                        // them carries the meaning). DataUsage was a ring that
-                        // read as a loading spinner, so folders use Storage.
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = startPad)) {
                             Icon(Icons.Rounded.Storage, contentDescription = null, modifier = Modifier.size(13.dp), tint = colors.onSurfaceVariant)
                             Spacer(Modifier.width(3.dp))
                             Text(info.first, style = MaterialTheme.typography.labelSmall, fontSize = (metaSp * fontScale).sp, color = colors.onSurfaceVariant, maxLines = 1)
@@ -251,6 +242,23 @@ fun FileRow(
                             }
                         }
                     }
+                }
+                // Narrow dual-pane rows: the size comes first and the date
+                // gives way (it used to be cut to "Nov 23, 2…" next to the
+                // size). Single pane keeps date left, size right.
+                val sizeFirst = !singlePane && info != null
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (sizeFirst) infoRow(0.dp)
+                    Text(
+                        date.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = (metaSp * fontScale).sp,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(start = if (sizeFirst && date != null) 8.dp else 0.dp),
+                    )
+                    if (!sizeFirst) infoRow(8.dp)
                 }
             }
         }
