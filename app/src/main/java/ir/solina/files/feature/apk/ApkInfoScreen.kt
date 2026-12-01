@@ -75,6 +75,8 @@ fun ApkInfoScreen(
     onLsPatch: () -> Unit = {},
     onManifest: () -> Unit = {},
     onSoPatcher: () -> Unit = {},
+    onObfuscate: () -> Unit = {},
+    onApkMods: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val file = remember(path) { File(path) }
@@ -124,8 +126,14 @@ fun ApkInfoScreen(
             OutlinedButton(onClick = onManifest, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.b1_apk_manifest))
             }
-            OutlinedButton(onClick = onSoPatcher, modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            OutlinedButton(onClick = onSoPatcher, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.b1_apk_so))
+            }
+            OutlinedButton(onClick = onObfuscate, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.b2_obfus_title))
+            }
+            OutlinedButton(onClick = onApkMods, modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                Text(stringResource(R.string.b2_mods_title))
             }
         }
     }
