@@ -245,6 +245,8 @@ fun ExplorerScreen(
     val storagePrompt by remember(vm) { vm.selectState { it.storagePrompt } }.collectAsStateWithLifecycle()
     val undo by remember(vm) { vm.selectState { it.undo } }.collectAsStateWithLifecycle()
     val incoming by remember(vm) { vm.selectState { it.incoming } }.collectAsStateWithLifecycle()
+    val tabs by remember(vm) { vm.selectState { it.tabs } }.collectAsStateWithLifecycle()
+    val activeTab by remember(vm) { vm.selectState { it.activeTab } }.collectAsStateWithLifecycle()
     fun paneState(p: Pane) = if (p == Pane.LEFT) leftPane else rightPane
     val activePane = paneState(active)
     fun isRemotePane(p: Pane) = RemoteUri.isRemote(paneState(p).path)
@@ -583,6 +585,26 @@ fun ExplorerScreen(
                     layoutMenuExpanded = false
                 }
             },
+        )
+        // Batch A2: tabs. An empty list is the implicit single tab: show one
+        // tab for the live panes, without a close button. Tabs hold their own
+        // pane pairs, so the bar works the same in single and dual mode.
+        val barTabs = if (tabs.isEmpty()) {
+            listOf(ExplorerTab(id = 0L, left = leftPane, right = rightPane, active = active))
+        } else {
+            tabs
+        }
+        ExplorerTabsBar(
+            tabs = barTabs,
+            activeTab = if (tabs.isEmpty()) 0 else activeTab,
+            canClose = tabs.isNotEmpty(),
+            titleOf = { tab ->
+                val shown = displayPath(tab.pane(tab.active).path)
+                shown.substringAfterLast('/').ifBlank { shown }
+            },
+            onSelect = { if (tabs.isNotEmpty()) vm.switchTab(it) },
+            onClose = { vm.closeTab(it) },
+            onNewTab = { vm.newTab() },
         )
         val panes = if (dual) listOf(Pane.LEFT, Pane.RIGHT) else listOf(active)
         @Composable
