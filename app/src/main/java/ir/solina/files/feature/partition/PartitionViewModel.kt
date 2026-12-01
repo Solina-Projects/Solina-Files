@@ -189,6 +189,8 @@ class PartitionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun bootError(e: Exception): String = when ((e as? BootImageException)?.message) {
+        "root" -> tr(R.string.d_sys_part_err_root)
+        "dd-failed" -> tr(R.string.d_sys_part_err_no_file)
         "no-file" -> tr(R.string.d_sys_part_err_no_file)
         "bad-magic" -> tr(R.string.d_sys_part_err_bad_magic)
         "too-small" -> tr(R.string.d_sys_part_err_too_small)
