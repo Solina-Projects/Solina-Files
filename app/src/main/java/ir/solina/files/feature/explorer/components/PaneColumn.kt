@@ -690,7 +690,7 @@ private fun SwipeSelectBackground(target: SwipeToDismissBoxValue) {
     if (target == SwipeToDismissBoxValue.Settled) return
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer),
-        contentAlignment = if (target == SwipeToDismissBoxValue.DismissedToEnd) Alignment.CenterStart else Alignment.CenterEnd,
+        contentAlignment = if (target == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd,
     ) {
         Icon(
             Icons.Rounded.Check,
