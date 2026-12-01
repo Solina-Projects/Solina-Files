@@ -44,6 +44,15 @@ object VideoToolsCore {
 
     const val MAX_TRIM_SECONDS = 3600f
 
+
+    // MediaFormat.intOr(key, default) / getLong(key, default) need API 29;
+    // the single-arg getters + containsKey work from API 16 (minSdk 24).
+    private fun MediaFormat.intOr(key: String, default: Int): Int =
+        if (containsKey(key)) getInteger(key) else default
+
+    private fun MediaFormat.longOr(key: String, default: Long): Long =
+        if (containsKey(key)) getLong(key) else default
+
     fun probe(file: File): VideoInfo? {
         val extractor = MediaExtractor()
         return runCatching {
@@ -59,13 +68,13 @@ object VideoToolsCore {
                 val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
                 if (mime.startsWith("video/") && videoMime == null) {
                     videoMime = mime
-                    width = format.getInteger(MediaFormat.KEY_WIDTH, 0)
-                    height = format.getInteger(MediaFormat.KEY_HEIGHT, 0)
-                    bitrate = format.getInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-                    durationUs = maxOf(durationUs, format.getLong(MediaFormat.KEY_DURATION, 0L))
+                    width = format.intOr(MediaFormat.KEY_WIDTH, 0)
+                    height = format.intOr(MediaFormat.KEY_HEIGHT, 0)
+                    bitrate = format.intOr(MediaFormat.KEY_BIT_RATE, bitrate)
+                    durationUs = maxOf(durationUs, format.longOr(MediaFormat.KEY_DURATION, 0L))
                 } else if (mime.startsWith("audio/") && audioMime == null) {
                     audioMime = mime
-                    durationUs = maxOf(durationUs, format.getLong(MediaFormat.KEY_DURATION, 0L))
+                    durationUs = maxOf(durationUs, format.longOr(MediaFormat.KEY_DURATION, 0L))
                 }
             }
             if (videoMime == null && audioMime == null) return null
@@ -209,13 +218,13 @@ object VideoToolsCore {
             throw IllegalStateException("no video track")
         }
         val srcFormat = extractor.getTrackFormat(videoTrack)
-        val srcWidth = srcFormat.getInteger(MediaFormat.KEY_WIDTH, 0)
-        val srcHeight = srcFormat.getInteger(MediaFormat.KEY_HEIGHT, 0)
+        val srcWidth = srcFormat.intOr(MediaFormat.KEY_WIDTH, 0)
+        val srcHeight = srcFormat.intOr(MediaFormat.KEY_HEIGHT, 0)
         val outWidth = min(targetWidth, srcWidth)
         val outHeight = min(targetHeight, srcHeight)
         val width = if (outWidth % 2 == 0) outWidth else outWidth - 1
         val height = if (outHeight % 2 == 0) outHeight else outHeight - 1
-        val frameRate = srcFormat.getInteger(MediaFormat.KEY_FRAME_RATE, 30).coerceIn(1, 60)
+        val frameRate = srcFormat.intOr(MediaFormat.KEY_FRAME_RATE, 30).coerceIn(1, 60)
 
         val encoderFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
         encoderFormat.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
