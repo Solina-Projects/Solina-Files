@@ -113,7 +113,7 @@ object DexBatch {
             for (f in def.fields) add(f.type, cls.type, tr(R.string.b2_batch_kind_field))
             for (m in def.methods) {
                 add(m.returnType, cls.type, tr(R.string.b2_batch_kind_method))
-                for (p in m.parameterTypes) add(p, cls.type, tr(R.string.b2_batch_kind_method))
+                for (p in m.parameterTypes) add(p.toString(), cls.type, tr(R.string.b2_batch_kind_method))
                 val impl = m.implementation ?: continue
                 for (insn in impl.instructions) {
                     if (insn !is ReferenceInstruction) continue
