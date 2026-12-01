@@ -763,19 +763,20 @@ private fun PathHeader(
             .padding(horizontal = 2.dp, vertical = 2.dp)
             .combinedClickable(onClick = {}, onLongClick = onLongPress, onLongClickLabel = stringResource(R.string.explorer_jump_to_path)),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
             // Redesign v2: a storage mark up front so the bar reads as a
-            // designed header, shrunk for the slim bar.
+            // designed header. Still slim (~36dp), but the mark, text and
+            // badges are large enough to read without shrinking hacks.
             Box(
-                Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(colors.primaryContainer),
+                Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(colors.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Folder, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(12.dp))
+                Icon(Icons.Rounded.Folder, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(16.dp))
             }
-            Spacer(Modifier.width(5.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 isolated(shownPath),
-                style = MaterialTheme.typography.titleSmall.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize * 0.85f).asPath(),
+                style = MaterialTheme.typography.titleSmall.asPath(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -783,43 +784,42 @@ private fun PathHeader(
             AnimatedVisibility(visible = viaRoot, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
                 Text(
                     stringResource(R.string.explorer_badge_root),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize * 0.85f),
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = colors.onTertiary,
                     maxLines = 1,
                     modifier = Modifier
-                        .padding(start = 5.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .padding(start = 8.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(colors.tertiary)
-                        .padding(horizontal = 4.dp, vertical = 0.dp),
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
             AnimatedVisibility(visible = readOnly, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
                 Text(
                     stringResource(R.string.explorer_badge_read_only),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize * 0.85f),
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = colors.onSecondaryContainer,
                     maxLines = 1,
                     modifier = Modifier
-                        .padding(start = 5.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .padding(start = 8.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(colors.secondaryContainer)
-                        .padding(horizontal = 4.dp, vertical = 0.dp)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                         .testTag("read-only-badge"),
                 )
             }
             AnimatedVisibility(visible = loading, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
-                CircularProgressIndicator(Modifier.padding(start = 5.dp).size(10.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.padding(start = 8.dp).size(14.dp), strokeWidth = 2.dp)
             }
             // Redesign v2: the grid/list layout toggle lives here now, in the
             // header's end corner — it used to float over the file list.
             if (onLayoutClick != null) {
-                // Bigger touch target (48x24dp) around the small 24dp
-                // visual, so the slim bar stays slim: the button looks
-                // the same, but is much easier to tap.
+                // 48x32dp touch target around the 28dp visual, so the
+                // bar stays slim while the button is easy to tap.
                 Box(
-                    Modifier.padding(start = 5.dp).size(48.dp, 24.dp).clip(CircleShape).clickable { onLayoutClick() },
+                    Modifier.padding(start = 8.dp).size(48.dp, 32.dp).clip(CircleShape).clickable { onLayoutClick() },
                     contentAlignment = Alignment.Center,
                 ) {
                     // Redesign v2: the button has its own ground (surface + outline),
@@ -829,7 +829,7 @@ private fun PathHeader(
                         color = colors.surfaceContainerHighest,
                         contentColor = colors.onSurfaceVariant,
                         border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant),
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(28.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             androidx.compose.animation.AnimatedContent(
@@ -840,7 +840,7 @@ private fun PathHeader(
                                 Icon(
                                     if (grid) Icons.Rounded.GridView else Icons.Rounded.ViewList,
                                     contentDescription = stringResource(R.string.settings_entry_view_mode),
-                                    modifier = Modifier.size(12.dp),
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         }

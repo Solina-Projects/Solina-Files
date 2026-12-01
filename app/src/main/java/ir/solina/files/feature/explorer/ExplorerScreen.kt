@@ -68,6 +68,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -803,7 +804,7 @@ fun ExplorerScreen(
             floatingVisibleActions.forEach { action ->
                 when (action) {
                 FloatingAction.HOME -> {
-                FloatingActionButton(
+                SmallFloatingActionButton(
                     onClick = { vm.goHome(active); quickCreateExpanded = false; layoutMenuExpanded = false },
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -813,7 +814,7 @@ fun ExplorerScreen(
             
                 }
                 FloatingAction.REFRESH -> {
-                FloatingActionButton(
+                SmallFloatingActionButton(
                     onClick = { vm.refresh(active); quickCreateExpanded = false; layoutMenuExpanded = false },
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -823,7 +824,7 @@ fun ExplorerScreen(
             
                 }
                 FloatingAction.BOOKMARKS -> {
-                    FloatingActionButton(
+                    SmallFloatingActionButton(
                         onClick = { dialog = Dialog.Bookmarks; quickCreateExpanded = false; layoutMenuExpanded = false },
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -833,7 +834,7 @@ fun ExplorerScreen(
                 }
                 FloatingAction.SWAP_PANES -> {
                 if (dual) {
-                FloatingActionButton(
+                SmallFloatingActionButton(
                     onClick = { vm.swapPanes() },
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -912,16 +913,10 @@ fun ExplorerScreen(
                                     quickCreateExpanded = !quickCreateExpanded
                                     layoutMenuExpanded = false
                                 },
-                                containerColor = if (quickCreateExpanded) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest
-                                },
-                                contentColor = if (quickCreateExpanded) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
+                                // The one primary action: always the brand colour,
+                                // so it stands apart from the small neutral buttons.
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             ) {
                                 Icon(
                                     Icons.Rounded.Add,
@@ -933,10 +928,10 @@ fun ExplorerScreen(
                     }
                 }
                 FloatingAction.ORIENTATION -> {
-                FloatingActionButton(
+                SmallFloatingActionButton(
                     onClick = { horizontalSplit = !horizontalSplit },
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
                     Icon(
                         imageVector = if (horizontalSplit) Icons.Rounded.ViewAgenda else Icons.Rounded.ViewColumn,
@@ -950,15 +945,15 @@ fun ExplorerScreen(
                 // stays exhaustive over FloatingAction.
                 FloatingAction.VIEW_LAYOUT -> Unit
                 FloatingAction.PANE_MODE -> {
-                FloatingActionButton(
+                SmallFloatingActionButton(
                     onClick = {
                         if (!dual && settings.list.viewMode == ir.solina.files.core.model.ViewMode.GRID) vm.toggleViewMode()
                         vm.setDualPanePreferred(!dual)
                         quickCreateExpanded = false
                         layoutMenuExpanded = false
                     },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
                     Icon(
                         imageVector = if (dual) Icons.Rounded.ViewColumn else Icons.Rounded.ViewAgenda,
