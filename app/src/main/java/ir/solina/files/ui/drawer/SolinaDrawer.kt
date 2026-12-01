@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Straighten
@@ -130,6 +131,9 @@ class DrawerActions(
     val onSigningKeys: () -> Unit,
     val onPlugins: () -> Unit,
     val onVault: () -> Unit = {},
+    val onTerminal: () -> Unit = {},
+    val onDownloads: () -> Unit = {},
+    val onBrowser: () -> Unit = {},
     val onLogcat: () -> Unit = {},
     val onProcesses: () -> Unit = {},
     val onBatchOps: () -> Unit = {},
@@ -262,6 +266,9 @@ fun SolinaDrawerContent(
                     DrawerLink(stringResource(R.string.cmedia_measure_title), Icons.Rounded.Straighten, actions.onMeasureTools),
                     DrawerLink(stringResource(R.string.keys_title), Icons.Rounded.Key, actions.onSigningKeys),
                     DrawerLink(stringResource(R.string.plugin_title), Icons.Rounded.Extension, actions.onPlugins),
+                    DrawerLink(stringResource(R.string.c2_drawer_terminal), Icons.Rounded.Terminal, actions.onTerminal),
+                    DrawerLink(stringResource(R.string.c2_drawer_downloads), Icons.Rounded.Download, actions.onDownloads),
+                    DrawerLink(stringResource(R.string.c2_drawer_browser), Icons.Rounded.Public, actions.onBrowser),
                     DrawerLink(stringResource(R.string.c_sys_logcat_title), Icons.Rounded.BugReport, actions.onLogcat),
                     DrawerLink(stringResource(R.string.c_sys_proc_title), Icons.Rounded.Memory, actions.onProcesses),
                     DrawerLink(stringResource(R.string.c_sys_batch_title), Icons.Rounded.ManageAccounts, actions.onBatchOps),
