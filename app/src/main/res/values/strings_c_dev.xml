@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch C: ARM64 disassembler, built-in terminal, downloader + browser -->
+    <string name="c2_dis_title">Disassembler</string>
+    <string name="c2_dis_hint">Built-in ARM64 disassembler (subset only): data-processing, loads and stores, branches and common aliases. SIMD, floating-point, system, atomic and crypto instructions show as .word.</string>
+    <string name="c2_dis_search">Search instructions or symbols</string>
+    <string name="c2_dis_no_text">No .text section found — the whole file is read as raw ARM64 code.</string>
+    <string name="c2_dis_not_arm64">Only AArch64 (ARM64) files are supported</string>
+    <string name="c2_dis_raw">Raw file (not ELF) — read as ARM64 from the start of the file</string>
+    <string name="c2_dis_instructions">%1$d instructions</string>
+    <string name="c2_dis_more">Show more</string>
+    <string name="c2_dis_no_match">No match</string>
+    <string name="c2_dis_open_hex">Open in hex editor</string>
+    <string name="c2_dis_unknown_count">%1$d unknown instructions (.word)</string>
+    <string name="c2_dis_section">Section: %1$s</string>
+    <string name="c2_dis_pick_lib">Pick a library (.so) to disassemble</string>
+    <string name="c2_dis_no_libs">No .so files found in this APK</string>
+
+    <string name="c2_term_title">Terminal</string>
+    <string name="c2_term_hint">Built-in shell, not a terminal emulator. Commands run with sh, or as root with su when root is available. No interactive programs (like vim and top), no job control and no Termux packages — use Open in Termux for a full terminal.</string>
+    <string name="c2_term_input">Command</string>
+    <string name="c2_term_run">Run</string>
+    <string name="c2_term_clear">Clear</string>
+    <string name="c2_term_restart">Restart shell</string>
+    <string name="c2_term_mode_app">App shell</string>
+    <string name="c2_term_mode_root">Root (su)</string>
+    <string name="c2_term_open_termux">Open in Termux</string>
+    <string name="c2_term_no_termux">Termux is not installed</string>
+    <string name="c2_term_no_root">No root available (su not found)</string>
+    <string name="c2_term_working_dir">Working folder: %1$s</string>
+    <string name="c2_term_not_running">Shell is not running — press Restart</string>
+
+    <string name="c2_dl_title">Downloads</string>
+    <string name="c2_dl_url">Download link</string>
+    <string name="c2_dl_add">Download</string>
+    <string name="c2_dl_hint">Files are saved in Downloads/SolinaFiles. An interrupted download can be resumed.</string>
+    <string name="c2_dl_empty">No downloads yet</string>
+    <string name="c2_dl_open">Open</string>
+    <string name="c2_dl_retry">Retry</string>
+    <string name="c2_dl_cancel">Cancel</string>
+    <string name="c2_dl_done">Done</string>
+    <string name="c2_dl_failed">Failed: %1$s</string>
+    <string name="c2_dl_downloading">Downloading… %1$d%%</string>
+    <string name="c2_dl_size">%1$s / %2$s</string>
+    <string name="c2_dl_unknown_size">Unknown size</string>
+    <string name="c2_dl_bad_url">Enter a valid http or https link</string>
+    <string name="c2_dl_started">Download started</string>
+    <string name="c2_dl_queued">Queued</string>
+    <string name="c2_dl_cancelled">Cancelled</string>
+
+    <string name="c2_web_title">Browser</string>
+    <string name="c2_web_address">Address or search</string>
+    <string name="c2_web_history">History</string>
+    <string name="c2_web_clear_history">Clear history</string>
+    <string name="c2_web_empty_history">No history yet</string>
+    <string name="c2_web_open_downloads">Downloads</string>
+    <string name="c2_web_page_error">Page failed to load: %1$s</string>
+    <string name="c2_web_download_started">Download started: %1$s</string>
+    <string name="c2_web_reload">Reload</string>
+    <string name="c2_web_forward">Forward</string>
+
+    <string name="c2_drawer_terminal">Terminal</string>
+    <string name="c2_drawer_downloads">Downloads</string>
+    <string name="c2_drawer_browser">Browser</string>
+</resources>
