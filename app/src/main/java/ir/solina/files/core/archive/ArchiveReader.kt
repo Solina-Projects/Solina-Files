@@ -103,17 +103,23 @@ object ArchiveReader {
 
     fun supports(name: String): Boolean {
         val n = name.lowercase()
-        return isZip(n) || n.endsWith(".7z") || RarArchive.isRar(n) || tarballSuffixes.any { n.endsWith(it) } || singleSuffixes.any { n.endsWith(it) }
+        // Batch B1: split archive volumes are opened by joining their parts first.
+        return isZip(n) || n.endsWith(".7z") || RarArchive.isRar(n) || ArchiveVolumes.isVolumePart(n) ||
+            tarballSuffixes.any { n.endsWith(it) } || singleSuffixes.any { n.endsWith(it) }
     }
 
     fun canUpdate(name: String) = isZip(name)
 
     fun list(file: File, password: CharArray? = null, access: FileAccess = LocalFileAccess): List<ArchiveEntry> {
-        val cacheable = password == null || password.isEmpty()
+        // Batch B1: a volume part is listed through its joined single archive.
+        val joined = ArchiveVolumes.resolveJoinedIfPart(file)
+        val isVolume = joined !== file
+        val cacheable = (password == null || password.isEmpty()) && !isVolume
         val key = ListCacheKey(file.absolutePath, file.lastModified(), file.length())
         if (cacheable) {
             synchronized(listCache) { listCache[key]?.let { return it } }
         }
+        val file = joined
         val name = file.name.lowercase()
         val entries: List<ArchiveEntry> = when {
             isZip(name) -> listZip(file, access)
