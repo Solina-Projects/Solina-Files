@@ -102,6 +102,7 @@ import ir.solina.files.core.model.ViewMode
 import ir.solina.files.core.open.OpenResolver
 import ir.solina.files.core.open.OpenTarget
 import ir.solina.files.core.root.RootState
+import ir.solina.files.core.dhizuku.DhizukuManager
 import ir.solina.files.core.shizuku.ShizukuManager
 import ir.solina.files.core.text.GrammarCatalog
 import ir.solina.files.core.util.Formatters
@@ -407,6 +408,8 @@ fun AccessPage(settings: SolinaSettings, act: SettingsActions, rootState: RootSt
     val scope = rememberCoroutineScope()
     val shizuku by ShizukuManager.state.collectAsState()
     LaunchedEffect(Unit) { ShizukuManager.refresh() }
+    val dhizuku by DhizukuManager.state.collectAsState()
+    LaunchedEffect(Unit) { DhizukuManager.refresh() }
     SettingsPageScaffold(stringResource(R.string.settings_page_access), onBack, subtitle = stringResource(R.string.settings_access_subtitle)) {
         SettingsGroup(stringResource(R.string.settings_group_root)) {
             switch(
@@ -436,6 +439,24 @@ fun AccessPage(settings: SolinaSettings, act: SettingsActions, rootState: RootSt
                     shizuku == ShizukuManager.Status.NOT_RUNNING -> tr(R.string.settings_shizuku_start)
                     shizuku == ShizukuManager.Status.NEEDS_PERMISSION -> tr(R.string.settings_shizuku_allow)
                     else -> tr(R.string.settings_shizuku_on)
+                },
+                icon = Icons.Rounded.SdStorage,
+            )
+        }
+        SettingsGroup(stringResource(R.string.settings_dhizuku), footer = stringResource(R.string.settings_dhizuku_footer)) {
+            switch(
+                tr(R.string.settings_dhizuku_access),
+                settings.dhizukuAccess,
+                { enabled ->
+                    act.run { setDhizukuAccess(enabled) }
+                    if (enabled) scope.launch { DhizukuManager.ensurePermission() }
+                },
+                summary = when {
+                    !settings.dhizukuAccess -> tr(R.string.settings_dhizuku_off)
+                    !DhizukuManager.isInstalled -> tr(R.string.settings_dhizuku_install)
+                    dhizuku == DhizukuManager.Status.NOT_RUNNING -> tr(R.string.settings_dhizuku_start)
+                    dhizuku == DhizukuManager.Status.NEEDS_PERMISSION -> tr(R.string.settings_dhizuku_allow)
+                    else -> tr(R.string.settings_dhizuku_on)
                 },
                 icon = Icons.Rounded.SdStorage,
             )
