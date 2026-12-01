@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch B1: folder compare, DEX compare, manifest compare, archive volumes, payload.bin -->
+    <string name="b1_compare_folders_identical">پوشه‌ها یکسان‌اند</string>
+    <string name="b1_compare_dex_identical">فایل‌های DEX یکسان‌اند</string>
+    <string name="b1_compare_manifest_section">AndroidManifest.xml</string>
+    <string name="b1_compare_manifest_missing">در یکی از APKها AndroidManifest.xml نیست</string>
+    <string name="b1_compare_manifest_identical">مانیفست‌ها یکسان‌اند</string>
+    <string name="b1_payload_viewer">پیلود OTA</string>
+    <string name="b1_payload_partitions">پارتیشن‌ها</string>
+    <string name="b1_payload_extract">استخراج</string>
+    <string name="b1_payload_extract_all">استخراج همه پارتیشن‌های کامل</string>
+    <string name="b1_payload_full">کامل</string>
+    <string name="b1_payload_delta">فقط دلتا</string>
+    <string name="b1_payload_ops">%1$d عملیات</string>
+    <string name="b1_payload_extracted_to">استخراج شد در %1$s</string>
+    <string name="b1_payload_extract_failed">استخراج ناموفق بود: %1$s</string>
+    <string name="b1_payload_empty">در این پیلود پارتیشنی نیست</string>
+    <string name="b1_payload_not_payload">این فایل payload.bin نیست</string>
+    <string name="b1_payload_bad_manifest">مانیفست پیلود خوانده نشد</string>
+    <string name="b1_payload_bad_hash">جمع‌زد کنترلی داده‌های پیلود نمی‌خواند</string>
+    <string name="b1_payload_short_data">داده‌های پیلود ناقص تمام شد</string>
+    <string name="b1_payload_no_partition">پارتیشن پیدا نشد: %1$s</string>
+    <string name="b1_payload_delta_only">%1$s فقط دلتاست و به پارتیشن قدیمی نیاز دارد</string>
+    <string name="b1_volume_part_missing">تکه ولوم پیدا نشد: %1$s</string>
+    <string name="b1_volume_join_failed">تکه‌های ولوم برای %1$s به هم وصل نشدند</string>
+</resources>
