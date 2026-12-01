@@ -98,7 +98,7 @@ data class ApkDialogActions(
     val onManifest: () -> Unit,
     val onSoPatcher: () -> Unit,
     /** Batch B2: APK translation mode. */
-    val onTranslate: () -> Unit,
+    val onTranslate: () -> Unit = {},
     val onGoTo: (folder: String, reveal: String?) -> Unit,
     val onMessage: (String) -> Unit,
 )
