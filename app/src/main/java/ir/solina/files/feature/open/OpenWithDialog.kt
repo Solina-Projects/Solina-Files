@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DataArray
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.DataObject
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.FontDownload
@@ -104,6 +105,9 @@ val Opener.icon: ImageVector
         Opener.PDF_READER -> Icons.Rounded.PictureAsPdf
         Opener.DEX_EDITOR -> Icons.Rounded.Code
         Opener.ARSC_EDITOR -> Icons.Rounded.DataObject
+        Opener.JSON_VIEWER -> Icons.Rounded.DataObject
+        Opener.SVG_VIEWER -> Icons.Rounded.Image
+        Opener.OFFICE_PREVIEW -> Icons.Rounded.Description
     }
 
 private data class AppChoice(val target: OpenTarget.App, val label: String, val icon: ImageBitmap?)
