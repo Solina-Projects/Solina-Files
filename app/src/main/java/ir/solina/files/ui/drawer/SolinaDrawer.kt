@@ -45,6 +45,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Cloud
@@ -125,6 +127,9 @@ class DrawerActions(
     val onSigningKeys: () -> Unit,
     val onPlugins: () -> Unit,
     val onVault: () -> Unit = {},
+    val onLogcat: () -> Unit = {},
+    val onProcesses: () -> Unit = {},
+    val onBatchOps: () -> Unit = {},
 )
 
 // Redesign v2: one shape for every place tile, colour by file kind.
@@ -252,6 +257,9 @@ fun SolinaDrawerContent(
                     DrawerLink(stringResource(R.string.color_picker_title), Icons.Rounded.Palette, actions.onColorPicker),
                     DrawerLink(stringResource(R.string.keys_title), Icons.Rounded.Key, actions.onSigningKeys),
                     DrawerLink(stringResource(R.string.plugin_title), Icons.Rounded.Extension, actions.onPlugins),
+                    DrawerLink(stringResource(R.string.c_sys_logcat_title), Icons.Rounded.BugReport, actions.onLogcat),
+                    DrawerLink(stringResource(R.string.c_sys_proc_title), Icons.Rounded.Memory, actions.onProcesses),
+                    DrawerLink(stringResource(R.string.c_sys_batch_title), Icons.Rounded.ManageAccounts, actions.onBatchOps),
                 ),
                 Modifier.stagger(),
             )
