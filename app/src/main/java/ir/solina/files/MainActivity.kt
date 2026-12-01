@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.solina.files.core.data.SettingsRepository
 import ir.solina.files.core.data.SolinaSettings
 import ir.solina.files.core.i18n.L10n
+import ir.solina.files.core.mcp.McpServer
 import ir.solina.files.core.sound.UiSounds
 import ir.solina.files.core.util.Formatters
 import ir.solina.files.feature.pdf.ReaderSource
@@ -113,6 +114,8 @@ class MainActivity : FragmentActivity() {
                 if (settingsFlow.first().dualPanePreferred) {
                     settingsRepo.setDualPanePreferred(false)
                 }
+                // Batch A1: resume the local MCP server when it was left enabled.
+                McpServer.ensureStarted(applicationContext)
             }
             val settings by settingsFlow.collectAsStateWithLifecycle(initialValue = initial)
             val sounds = settings.appearance.sounds
