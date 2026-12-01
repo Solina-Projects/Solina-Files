@@ -89,6 +89,7 @@ val Opener.icon: ImageVector
         Opener.APK_VIEWER -> Icons.Rounded.Android
         Opener.SPLIT_APK_INSTALLER -> Icons.Rounded.InstallMobile
         Opener.ARCHIVE_VIEWER -> Icons.Rounded.FolderZip
+        Opener.PAYLOAD_VIEWER -> Icons.Rounded.FolderZip
         Opener.TEXT_EDITOR -> Icons.Rounded.EditNote
         Opener.MARKDOWN_VIEWER -> Icons.AutoMirrored.Rounded.Article
         Opener.HEX_EDITOR -> Icons.Rounded.DataArray
