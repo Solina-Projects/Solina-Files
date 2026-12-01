@@ -5,7 +5,7 @@ import java.nio.ByteOrder
 
 /**
  * Batch B1: decode binary Android XML (AXML) — the format AndroidManifest.xml
- * and every res/*.xml file inside an APK is stored in — back to readable XML
+ * and every res/<name>.xml file inside an APK is stored in — back to readable XML
  * text. Pure Kotlin, no new dependency.
  *
  * Encoding back to binary AXML is the job of [AxmlCodec] (which already
