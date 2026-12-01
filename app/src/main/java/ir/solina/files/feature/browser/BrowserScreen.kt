@@ -261,7 +261,7 @@ private fun HistoryList(
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(history, key = { it.url + it.time }) { entry ->
-                    ElevatedCard(Modifier.fillMaxWidth(), onClick = { onOpen(entry.url) }) {
+                    ElevatedCard(onClick = { onOpen(entry.url) }, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Text(entry.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                             Text(entry.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
