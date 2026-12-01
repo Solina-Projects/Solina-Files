@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch B2: APK translation mode + APKS / XAPK conversion -->
+    <string name="b2_apk_translate">Перевод APK</string>
+
+    <string name="b2_translate_title">Перевод APK</string>
+    <string name="b2_translate_hint">Переведите строки этого APK на другой язык. Сначала выберите исходный и целевой языки, нажмите на строку и введите перевод; кнопка «Сохранить» запишет все переводы в APK. Множественные формы и массивы в этой версии не переводятся.</string>
+    <string name="b2_translate_source">Исходный язык</string>
+    <string name="b2_translate_target">Целевой язык</string>
+    <string name="b2_translate_default_locale">По умолчанию</string>
+    <string name="b2_translate_new_locale">Новый язык…</string>
+    <string name="b2_translate_add_locale_title">Добавить язык</string>
+    <string name="b2_translate_locale_code">Код языка (например, fa)</string>
+    <string name="b2_translate_locale_code_hint">Код языка из двух-трёх букв; для региона — например, en-rUS.</string>
+    <string name="b2_translate_invalid_locale">Неверный код языка; например, fa или en-rUS.</string>
+    <string name="b2_translate_locale_exists">Этот язык уже есть.</string>
+    <string name="b2_translate_only_missing">Только непереведённые</string>
+    <string name="b2_translate_search">Поиск по строкам</string>
+    <string name="b2_translate_missing">Не переведено</string>
+    <string name="b2_translate_empty">На этом языке строк нет.</string>
+    <string name="b2_translate_count">Строк: %1$d · непереведённых: %2$d</string>
+    <string name="b2_translate_source_text">Оригинал</string>
+    <string name="b2_translate_target_text">Перевод</string>
+    <string name="b2_translate_saving">Сохранение переводов</string>
+    <string name="b2_translate_saved">Сохранено переводов: %1$d</string>
+    <string name="b2_translate_axml">Строки XML</string>
+    <string name="b2_translate_arsc">Строки ARSC</string>
+    <string name="b2_translate_axml_hint">Тексты, записанные напрямую в файлах разметки и меню (не в таблице строк). При изменении каждого такой XML-файл перекодируется и записывается в APK.</string>
+    <string name="b2_translate_axml_none">В XML-файлах этого APK текстовых строк не найдено.</string>
+    <string name="b2_translate_axml_saved">Файл %1$s сохранён</string>
+    <string name="b2_translate_no_strings">В этом APK нет текстовых строк.</string>
+    <string name="b2_translate_cant_read">Не удалось прочитать таблицу строк.</string>
+    <string name="b2_translate_new_locale_note">Новый язык создаётся на основе языка по умолчанию. Строки без перевода будут показаны на языке по умолчанию.</string>
+    <string name="b2_translate_no_source">У этой строки нет текста на исходном языке.</string>
+
+    <string name="b2_convert_title">Преобразование пакета APK</string>
+    <string name="b2_convert_kind_apks">APKS (пакет)</string>
+    <string name="b2_convert_kind_xapk">XAPK</string>
+    <string name="b2_convert_kind_apkm">APKM</string>
+    <string name="b2_convert_kind_zip">ZIP с APK</string>
+    <string name="b2_convert_kind_unknown">Неизвестный формат</string>
+    <string name="b2_convert_parts">Части (%1$d)</string>
+    <string name="b2_convert_single_apk">Извлечь один APK</string>
+    <string name="b2_convert_extract_all">Извлечь все APK</string>
+    <string name="b2_convert_install_selected">Установить выбранные части</string>
+    <string name="b2_convert_merge_note">Объединить несколько частей в один APK нельзя: у частей общие ресурсы и манифест, а настоящее объединение требует полной пересборки APK. Если в файле только один APK, мы извлечём его; иначе установите нужные устройству части через установщик сплитов.</string>
+    <string name="b2_convert_single_only">Извлечь можно только когда в файле один APK.</string>
+    <string name="b2_convert_extracted">APK сохранён: %1$s</string>
+    <string name="b2_convert_extracted_all">Сохранено APK: %1$d, папка: %2$s</string>
+    <string name="b2_convert_no_apk">В этом файле нет APK.</string>
+    <string name="b2_convert_cant_read">Не удалось прочитать файл пакета.</string>
+    <string name="b2_convert_toc">Есть файл toc.pb (метаданные bundletool)</string>
+    <string name="b2_convert_obb_note">Файлов OBB: %1$d</string>
+    <string name="b2_convert_installed">Установлено частей: %1$d.</string>
+    <string name="b2_convert_open">Преобразовать</string>
+    <string name="b2_convert_no_base">В пакете нет базового APK.</string>
+    <string name="b2_convert_version">Версия %1$s</string>
+    <string name="b2_convert_single_note">В файле только один APK; извлеките его кнопкой «Извлечь один APK».</string>
+</resources>
