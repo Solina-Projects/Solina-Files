@@ -35,6 +35,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateTopPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Check
@@ -486,27 +491,33 @@ fun ExplorerScreen(
             // column's two rows mirror the title block's two lines row
             // for row: icons row (40dp) center = title center (20dp),
             // pill row (36dp) center = subtitle center (58dp). The
-            // title lines are 16dp apart because the rows are 40/36dp
+            // title lines are 14dp apart because the rows are 40/36dp
             // tall while the line centers were only 22dp apart before
             // — exact centering needs that spacing. TopAppBar's
             // default vertical centering is what was off.
+            // Status-bar inset: the header starts below the status
+            // bar instead of colliding with it. The inset is top
+            // padding above the 76dp content height (the Row itself
+            // has no fixed height; its children define the 76dp),
+            // so the icons/pill alignment inside is untouched.
             if (searchActive) {
                 FilterBar(query = query, onQuery = vm::setQuery, onClose = { vm.setSearchActive(false) })
             } else {
                 Row(
-                    Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 4.dp),
+                    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 4.dp),
                 ) {
-                    // Premium hamburger, unchanged except full height
-                    // of the new header (76dp): primaryContainer
-                    // background, onPrimaryContainer icon, rounded 18dp
-                    // corners, larger 28dp icon.
+                    // Premium hamburger: primaryContainer background,
+                    // onPrimaryContainer icon, larger 28dp icon, full
+                    // 76dp header height, but 30% narrower than the
+                    // old 76dp square (53dp wide) with corners scaled
+                    // proportionally (18dp -> 13dp).
                     Surface(
                         onClick = onOpenDrawer,
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(13.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         tonalElevation = 2.dp,
-                        modifier = Modifier.size(76.dp),
+                        modifier = Modifier.width(53.dp).height(76.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -756,8 +767,12 @@ fun ExplorerScreen(
         // the header fix: the two-row top bar is ~6dp taller but the tabs
         // bar is ~7dp shorter and the slim path header ~24dp shorter, so
         // the stack above the file list shrank ~25dp (180dp -> 155dp).
+        // The stack also grows by the status-bar inset now that the
+        // header starts below the status bar, so the anchor grows by
+        // the same inset — otherwise the panel would cover the path
+        // header's layout button.
         Box(
-            Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 155.dp, end = 16.dp),
+            Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 155.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), end = 16.dp),
         ) {
             LayoutMenuPanel(
                 dual = dual,
@@ -1210,8 +1225,10 @@ private fun ExplorerTitle(pane: PaneState, visible: List<FileItem>, modifier: Mo
     Column(modifier) {
         // Header alignment fix: the title style is explicit here
         // (titleLarge, 28dp line) because the custom header no longer
-        // gets it from TopAppBar, and the 16dp gap puts the line
-        // centers exactly on the icons (20dp) and pill (58dp).
+        // gets it from TopAppBar. The subtitle is labelLarge (14sp,
+        // 20dp line) so it reads bigger, and the 14dp gap keeps the
+        // line centers exactly on the icons (20dp) and pill (58dp):
+        // title 6..34, gap 34..48, subtitle 48..68, center 58dp.
         Text(
             "Solina Files",
             style = MaterialTheme.typography.titleLarge,
@@ -1219,10 +1236,10 @@ private fun ExplorerTitle(pane: PaneState, visible: List<FileItem>, modifier: Mo
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         Text(
             countsLine(visible),
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
