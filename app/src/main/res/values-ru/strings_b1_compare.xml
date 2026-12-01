@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch B1: folder compare, DEX compare, manifest compare, archive volumes, payload.bin -->
+    <string name="b1_compare_folders_identical">Папки совпадают</string>
+    <string name="b1_compare_dex_identical">DEX-файлы совпадают</string>
+    <string name="b1_compare_manifest_section">AndroidManifest.xml</string>
+    <string name="b1_compare_manifest_missing">В одном из APK нет AndroidManifest.xml</string>
+    <string name="b1_compare_manifest_identical">Манифесты совпадают</string>
+    <string name="b1_payload_viewer">OTA-payload</string>
+    <string name="b1_payload_partitions">Разделы</string>
+    <string name="b1_payload_extract">Извлечь</string>
+    <string name="b1_payload_extract_all">Извлечь все полные разделы</string>
+    <string name="b1_payload_full">Полный</string>
+    <string name="b1_payload_delta">Только дельта</string>
+    <string name="b1_payload_ops">Операций: %1$d</string>
+    <string name="b1_payload_extracted_to">Извлечено в %1$s</string>
+    <string name="b1_payload_extract_failed">Ошибка извлечения: %1$s</string>
+    <string name="b1_payload_empty">В этом payload нет разделов</string>
+    <string name="b1_payload_not_payload">Это не файл payload.bin</string>
+    <string name="b1_payload_bad_manifest">Не удалось прочитать манифест payload</string>
+    <string name="b1_payload_bad_hash">Контрольная сумма данных payload не совпала</string>
+    <string name="b1_payload_short_data">Данные payload оборвались раньше времени</string>
+    <string name="b1_payload_no_partition">Раздел не найден: %1$s</string>
+    <string name="b1_payload_delta_only">%1$s — только дельта, нужен старый раздел</string>
+    <string name="b1_volume_part_missing">Отсутствует часть тома: %1$s</string>
+    <string name="b1_volume_join_failed">Не удалось соединить части тома %1$s</string>
+</resources>
