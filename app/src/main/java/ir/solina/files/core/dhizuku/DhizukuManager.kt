@@ -73,7 +73,13 @@ object DhizukuManager {
             return runCatching { pm.getPackageInfo("com.rosan.dhizuku", 0); true }.getOrDefault(false)
         }
 
-    private fun availableSafe() = supported && runCatching { Dhizuku.isAvailable() }.getOrDefault(false)
+    // Dhizuku-API 2.5.4 has no isAvailable(): init() returning true is the
+    // availability check (binder received from an active device owner).
+    private fun availableSafe(): Boolean {
+        if (!supported) return false
+        val ctx = appContext ?: return false
+        return runCatching { Dhizuku.init(ctx) }.getOrDefault(false)
+    }
 
     private fun permittedSafe() = runCatching { Dhizuku.isPermissionGranted() }.getOrDefault(false)
 
@@ -81,7 +87,7 @@ object DhizukuManager {
         if (!availableSafe()) return false
         if (permittedSafe()) return true
         val granted = suspendCancellableCoroutine { cont ->
-            val listener = object : DhizukuRequestPermissionListener {
+            val listener = object : DhizukuRequestPermissionListener() {
                 override fun onRequestPermission(grantResult: Int) {
                     if (cont.isActive) cont.resume(grantResult == PackageManager.PERMISSION_GRANTED)
                 }
