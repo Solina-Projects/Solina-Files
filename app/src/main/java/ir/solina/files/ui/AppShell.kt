@@ -110,12 +110,14 @@ import ir.solina.files.feature.apps.AppsActions
 import ir.solina.files.feature.apps.AppsScreen
 import ir.solina.files.feature.archive.ArchiveActions
 import ir.solina.files.feature.archive.ArchiveScreen
+import ir.solina.files.feature.browser.BrowserScreen
 import ir.solina.files.feature.arsc.ArscEditorScreen
 import ir.solina.files.feature.color.ColorPickerScreen
 import ir.solina.files.feature.compare.CompareScreen
 import ir.solina.files.feature.payload.PayloadScreen
 import ir.solina.files.feature.dex.DexScreen
 import ir.solina.files.feature.discovery.DiscoveryScreen
+import ir.solina.files.feature.download.DownloadsScreen
 import ir.solina.files.feature.editor.TextEditorScreen
 import ir.solina.files.feature.explorer.ExplorerScreen
 import ir.solina.files.feature.explorer.ExplorerViewModel
@@ -137,6 +139,7 @@ import ir.solina.files.feature.media.VideoPlayerScreen
 import ir.solina.files.feature.media.VideoToolsScreen
 import ir.solina.files.feature.ninepatch.NinePatchScreen
 import ir.solina.files.feature.native.SoPatcherScreen
+import ir.solina.files.feature.native.DisassemblerScreen
 import ir.solina.files.feature.open.OpenWithDialog
 import ir.solina.files.feature.remote.RemoteScreen
 import ir.solina.files.feature.search.SearchScreen
@@ -154,6 +157,7 @@ import ir.solina.files.feature.logcat.LogcatScreen
 import ir.solina.files.feature.process.ProcessScreen
 import ir.solina.files.feature.batchops.BatchOpsScreen
 import ir.solina.files.feature.termux.LanguagesScreen
+import ir.solina.files.feature.terminal.TerminalScreen
 import ir.solina.files.feature.trash.RecycleBinScreen
 import ir.solina.files.ui.drawer.DrawerActions
 import ir.solina.files.ui.drawer.SolinaDrawerContent
@@ -204,6 +208,13 @@ sealed interface Route {
     data class LsPatch(val path: String) : Route
     data class Manifest(val path: String) : Route
     data class SoPatcher(val path: String) : Route
+    /** Batch C: ARM64 disassembler (gap 16). */
+    data class Disassembler(val path: String, val lib: String?) : Route
+    /** Batch C: built-in terminal (gap 27). */
+    data object Terminal : Route
+    /** Batch C: built-in downloader + browser (gap 28). */
+    data object Downloads : Route
+    data object Browser : Route
     data class Compare(val left: String, val right: String) : Route
     /** Batch B1: OTA payload.bin viewer. */
     data class Payload(val path: String) : Route
@@ -399,7 +410,9 @@ fun AppShell(
             route is Route.Obfuscate || route is Route.ApkMods ||
             route == Route.ColorPicker ||
             route is Route.Sqlite || route == Route.Logcat || route == Route.Processes || route == Route.BatchOps ||
-            route is Route.Json || route is Route.Svg || route is Route.Office || route == Route.TextBatch,
+            route is Route.Json || route is Route.Svg || route is Route.Office || route == Route.TextBatch ||
+            route is Route.Disassembler || route == Route.Terminal ||
+            route == Route.Downloads || route == Route.Browser,
     ) { events ->
         try {
             events.collect { backProgress = it.progress }
@@ -460,6 +473,9 @@ fun AppShell(
                         onMeasureTools = { push(Route.MeasureTools) },
                         onSigningKeys = { push(Route.SigningKeys) },
                         onPlugins = { push(Route.Plugins) },
+                        onTerminal = { push(Route.Terminal) },
+                        onDownloads = { push(Route.Downloads) },
+                        onBrowser = { push(Route.Browser) },
                         onLogcat = { push(Route.Logcat) },
                         onProcesses = { push(Route.Processes) },
                         onBatchOps = { push(Route.BatchOps) },
@@ -731,6 +747,22 @@ private fun Screen(
             path = r.path,
             onBack = actions.pop,
             onSignApk = { p -> actions.signApk(FileItem.of(File(p))) },
+            onDisassemble = { lib -> actions.push(Route.Disassembler(r.path, lib)) },
+        )
+        is Route.Disassembler -> DisassemblerScreen(
+            path = r.path,
+            lib = r.lib,
+            onBack = actions.pop,
+            onOpenHex = { actions.replace(Route.Hex(it)) },
+        )
+        Route.Terminal -> TerminalScreen(onBack = actions.pop)
+        Route.Downloads -> DownloadsScreen(
+            onBack = actions.pop,
+            onLocate = actions.locate,
+        )
+        Route.Browser -> BrowserScreen(
+            onBack = actions.pop,
+            onOpenDownloads = { actions.push(Route.Downloads) },
         )
         is Route.Obfuscate -> ObfuscateScreen(path = r.path, onBack = actions.pop)
         is Route.ApkMods -> ApkModsScreen(path = r.path, onBack = actions.pop)
