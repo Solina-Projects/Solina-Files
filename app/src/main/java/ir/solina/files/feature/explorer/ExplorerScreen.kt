@@ -87,7 +87,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -98,6 +97,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -483,21 +483,29 @@ fun ExplorerScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
+            // Header redesign: two rows in the top bar — the app bar on
+            // top, and the compact pane-mode toggle under the action icons.
+            Column {
             if (searchActive) {
                 FilterBar(query = query, onQuery = vm::setQuery, onClose = { vm.setSearchActive(false) })
             } else {
                 TopAppBar(
                     navigationIcon = {
-                        IconButton(onClick = onOpenDrawer) {
-                            Surface(
-                                shape = RoundedCornerShape(13.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            ) {
+                        // Header redesign: the hamburger is a full-height
+                        // square — as tall as the bar itself (64dp), no
+                        // rounded chip background, icon centered.
+                        Surface(
+                            onClick = onOpenDrawer,
+                            shape = RectangleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(64.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     Icons.Rounded.Menu,
                                     contentDescription = stringResource(R.string.explorer_menu),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(8.dp).size(22.dp),
+                                    modifier = Modifier.size(24.dp),
                                 )
                             }
                         }
@@ -542,6 +550,25 @@ fun ExplorerScreen(
                     },
                 )
             }
+            PaneModeMiniBar(
+                dual = dual,
+                onSelectDual = {
+                    if (!dual) {
+                        if (settings.list.viewMode == ir.solina.files.core.model.ViewMode.GRID) vm.toggleViewMode()
+                        vm.setDualPanePreferred(true)
+                        quickCreateExpanded = false
+                        layoutMenuExpanded = false
+                    }
+                },
+                onSelectSingle = {
+                    if (dual) {
+                        vm.setDualPanePreferred(false)
+                        quickCreateExpanded = false
+                        layoutMenuExpanded = false
+                    }
+                },
+            )
+            }
         },
         bottomBar = {
             ExplorerBottomBar(
@@ -572,24 +599,6 @@ fun ExplorerScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-        PaneModeBar(
-            dual = dual,
-            onSelectDual = {
-                if (!dual) {
-                    if (settings.list.viewMode == ir.solina.files.core.model.ViewMode.GRID) vm.toggleViewMode()
-                    vm.setDualPanePreferred(true)
-                    quickCreateExpanded = false
-                    layoutMenuExpanded = false
-                }
-            },
-            onSelectSingle = {
-                if (dual) {
-                    vm.setDualPanePreferred(false)
-                    quickCreateExpanded = false
-                    layoutMenuExpanded = false
-                }
-            },
-        )
         // Batch A2: tabs. An empty list is the implicit single tab: show one
         // tab for the live panes, without a close button. Tabs hold their own
         // pane pairs, so the bar works the same in single and dual mode.
@@ -723,7 +732,7 @@ fun ExplorerScreen(
         // The panel sits below the path header, so the header's layout
         // button stays visible while the menu is open.
         Box(
-            Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 212.dp, end = 16.dp),
+            Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 180.dp, end = 16.dp),
         ) {
             LayoutMenuPanel(
                 dual = dual,
@@ -1253,7 +1262,12 @@ private fun QuickCreateButton(
 // visible in both modes. RTL row order puts dual-pane on the right and
 // single-pane on the left, as requested.
 @Composable
-private fun PaneModeBar(
+// Header redesign: the pane-mode toggle moved from the full-width bar
+// under the app bar into the top bar, under the action icons — a compact
+// icon-only segmented pill with the same gliding-pill motion. Behavior is
+// unchanged (switching to dual also forces list view).
+@Composable
+private fun PaneModeMiniBar(
     dual: Boolean,
     onSelectDual: () -> Unit,
     onSelectSingle: () -> Unit,
@@ -1261,57 +1275,50 @@ private fun PaneModeBar(
     val colors = MaterialTheme.colorScheme
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val density = LocalDensity.current
-    // The pill glides between the two halves: its width is measured from
-    // the row itself, so it tracks any width change.
-    var rowWidthPx by remember { mutableIntStateOf(0) }
+    // Fixed 56dp segments + 4dp gap, so the pill step is constant and no
+    // measurement pass is needed.
+    val segmentWidthPx = with(density) { 56.dp.roundToPx() }
     val spacingPx = with(density) { 4.dp.roundToPx() }
-    val segmentWidthPx = if (rowWidthPx > 0) (rowWidthPx - spacingPx) / 2 else 0
     val pillOffset = rememberPillOffset(pillOffsetX(if (dual) 0 else 1, segmentWidthPx + spacingPx, rtl))
-    Surface(
-        color = colors.surfaceContainerHigh,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 4.dp),
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.End,
     ) {
-        Box(Modifier.fillMaxWidth().padding(4.dp)) {
-            if (segmentWidthPx > 0) {
+        Surface(
+            color = colors.surfaceContainerHigh,
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Box(Modifier.padding(3.dp)) {
                 GlidingPill(
                     offset = pillOffset,
-                    width = with(density) { segmentWidthPx.toDp() },
-                    height = 40.dp,
+                    width = 56.dp,
+                    height = 30.dp,
                     color = colors.primaryContainer,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(13.dp),
                 )
-            }
-            Row(
-                Modifier.fillMaxWidth().onGloballyPositioned { rowWidthPx = it.size.width },
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                PaneModeSegment(
-                    selected = dual,
-                    icon = painterResource(R.drawable.ic_pane_dual),
-                    label = stringResource(R.string.explorer_pane_dual),
-                    contentDescription = stringResource(R.string.explorer_pane_dual_desc),
-                    onClick = onSelectDual,
-                    modifier = Modifier.weight(1f),
-                )
-                PaneModeSegment(
-                    selected = !dual,
-                    icon = painterResource(R.drawable.ic_pane_single),
-                    label = stringResource(R.string.explorer_pane_single),
-                    contentDescription = stringResource(R.string.explorer_pane_single_desc),
-                    onClick = onSelectSingle,
-                    modifier = Modifier.weight(1f),
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PaneModeMiniSegment(
+                        selected = dual,
+                        icon = painterResource(R.drawable.ic_pane_dual),
+                        contentDescription = stringResource(R.string.explorer_pane_dual_desc),
+                        onClick = onSelectDual,
+                    )
+                    PaneModeMiniSegment(
+                        selected = !dual,
+                        icon = painterResource(R.drawable.ic_pane_single),
+                        contentDescription = stringResource(R.string.explorer_pane_single_desc),
+                        onClick = onSelectSingle,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun PaneModeSegment(
+private fun PaneModeMiniSegment(
     selected: Boolean,
     icon: androidx.compose.ui.graphics.painter.Painter,
-    label: String,
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1319,25 +1326,15 @@ private fun PaneModeSegment(
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(13.dp),
         // The gliding pill behind the segments carries the selected
-        // background now; the segment itself stays transparent.
+        // background; the segment itself stays transparent.
         color = androidx.compose.ui.graphics.Color.Transparent,
         contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-        modifier = modifier.height(40.dp),
+        modifier = modifier.size(width = 56.dp, height = 30.dp),
     ) {
-        Row(
-            Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Box(contentAlignment = Alignment.Center) {
             Icon(painter = icon, contentDescription = contentDescription, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                label,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            )
         }
     }
 }
