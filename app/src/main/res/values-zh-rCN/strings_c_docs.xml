@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch C: PDF to Word / long image, Office preview, JSON viewer, SVG convert, text batch tools -->
+    <string name="c_docs_json">JSON</string>
+    <string name="c_docs_svg">SVG</string>
+    <string name="c_docs_office">Office 预览</string>
+    <string name="c_docs_text_tools">文本工具</string>
+
+    <string name="c_docs_pdf_save_docx">另存为 Word（.docx）</string>
+    <string name="c_docs_pdf_save_long_image">保存长图</string>
+    <string name="c_docs_pdf_exporting_docx">正在生成 Word 文件…</string>
+    <string name="c_docs_pdf_rendering_long">正在生成长图…</string>
+    <string name="c_docs_pdf_long_image_failed">无法保存长图</string>
+    <string name="c_docs_pdf_no_text_docx">此 PDF 没有可导出的文本</string>
+
+    <string name="c_docs_office_title">Office 预览</string>
+    <string name="c_docs_office_hint">仅预览：文本和文件信息。本设备没有 Office 渲染器，无法完整渲染 Office 文档。</string>
+    <string name="c_docs_office_kind_word">Word 文档</string>
+    <string name="c_docs_office_kind_excel">Excel 电子表格</string>
+    <string name="c_docs_office_kind_powerpoint">PowerPoint 幻灯片</string>
+    <string name="c_docs_office_kind_odf">OpenDocument 文件</string>
+    <string name="c_docs_office_kind_legacy">旧版 Office 文件</string>
+    <string name="c_docs_office_kind_ofd">OFD 文件</string>
+    <string name="c_docs_office_kind_unknown">未知文档</string>
+    <string name="c_docs_office_note_legacy">旧版 .doc / .xls / .ppt 文件使用二进制 OLE2 格式，本设备无法读取。</string>
+    <string name="c_docs_office_note_ofd">本设备无法预览 OFD 文件。</string>
+    <string name="c_docs_office_note_unknown">此文件类型无法预览。</string>
+    <string name="c_docs_office_note_unreadable">无法读取该文件，可能已损坏。</string>
+    <string name="c_docs_office_units_paragraphs">%1$d 段</string>
+    <string name="c_docs_office_units_sheets">%1$d 个工作表</string>
+    <string name="c_docs_office_units_slides">%1$d 张幻灯片</string>
+    <string name="c_docs_office_text">文本</string>
+    <string name="c_docs_office_no_text">此文件中没有文本。</string>
+    <string name="c_docs_office_truncated">仅显示前 %1$d 个字符。</string>
+    <string name="c_docs_office_creator">作者</string>
+    <string name="c_docs_office_created">创建于</string>
+    <string name="c_docs_office_modified">修改于</string>
+
+    <string name="c_docs_json_title">JSON 查看器</string>
+    <string name="c_docs_json_format">格式化</string>
+    <string name="c_docs_json_minify">压缩</string>
+    <string name="c_docs_json_save_formatted">保存格式化结果</string>
+    <string name="c_docs_json_saved">格式化后的 JSON 已保存为 %1$s</string>
+    <string name="c_docs_json_save_failed">无法保存：%1$s</string>
+    <string name="c_docs_json_invalid">无效的 JSON</string>
+    <string name="c_docs_json_valid">有效的 JSON · %1$d 个节点</string>
+    <string name="c_docs_json_empty">此文件为空。</string>
+    <string name="c_docs_json_expand_all">全部展开</string>
+    <string name="c_docs_json_collapse_all">全部折叠</string>
+    <string name="c_docs_json_root">根</string>
+    <string name="c_docs_json_object">对象 · %1$d</string>
+    <string name="c_docs_json_array">数组 · %1$d</string>
+
+    <string name="c_docs_svg_title">SVG 查看器</string>
+    <string name="c_docs_svg_convert">另存为 VectorDrawable</string>
+    <string name="c_docs_svg_saved">VectorDrawable 已保存为 %1$s</string>
+    <string name="c_docs_svg_save_failed">无法保存：%1$s</string>
+    <string name="c_docs_svg_copy_xml">复制 XML</string>
+    <string name="c_docs_svg_shapes">%1$d 个形状</string>
+    <string name="c_docs_svg_viewbox">ViewBox</string>
+    <string name="c_docs_svg_size">尺寸</string>
+    <string name="c_docs_svg_warnings">此预览的限制</string>
+    <string name="c_docs_svg_xml">VectorDrawable XML</string>
+    <string name="c_docs_svg_no_shapes">此 SVG 中没有可绘制的形状。</string>
+    <string name="c_docs_svg_hint">仅支持子集：可转换 rect、circle、ellipse、line、polyline、polygon 和 path；渐变、文本及其他元素将被跳过。</string>
+
+    <string name="c_docs_text_batch_title">文本工具</string>
+    <string name="c_docs_text_batch_merge">合并文件</string>
+    <string name="c_docs_text_batch_transcode">转换编码</string>
+    <string name="c_docs_text_batch_add_files">添加文件</string>
+    <string name="c_docs_text_batch_no_files">尚未添加文件。请添加文本文件以合并或转换编码。</string>
+    <string name="c_docs_text_batch_source">源编码</string>
+    <string name="c_docs_text_batch_target">目标编码</string>
+    <string name="c_docs_text_batch_auto">自动检测</string>
+    <string name="c_docs_text_batch_separator">文件之间的分隔符</string>
+    <string name="c_docs_text_batch_headers">在每个文件前添加文件名标题</string>
+    <string name="c_docs_text_batch_line_endings">换行符</string>
+    <string name="c_docs_text_batch_output_name">输出文件名</string>
+    <string name="c_docs_text_batch_run">运行</string>
+    <string name="c_docs_text_batch_done">完成：%1$s</string>
+    <string name="c_docs_text_batch_failed">失败：%1$s</string>
+    <string name="c_docs_text_batch_files">%1$d 个文件</string>
+    <string name="c_docs_text_batch_hint">输出保存到 Downloads。二进制文件将被跳过。</string>
+    <string name="c_docs_text_batch_output_dir">Downloads</string>
+</resources>
