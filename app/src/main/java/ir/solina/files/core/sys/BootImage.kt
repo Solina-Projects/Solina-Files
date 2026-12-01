@@ -75,6 +75,9 @@ object BootImage {
             val magic = String(head, 0, 8, Charsets.US_ASCII)
             if (magic != MAGIC) throw BootImageException("bad-magic")
             val versionField = u32(buf, 40).toInt()
+            if (versionField != 3 && versionField != 4 && head.size < V2_HEADER_SIZE) {
+                throw BootImageException("too-small")
+            }
             return when (versionField) {
                 3, 4 -> parseV3V4(buf, versionField)
                 1, 2 -> parseV0V1V2(buf, versionField)
