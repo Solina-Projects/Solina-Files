@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
@@ -120,6 +121,7 @@ import ir.solina.files.R
 import ir.solina.files.core.data.SettingsRepository
 import ir.solina.files.core.i18n.tr
 import ir.solina.files.core.model.ReaderTheme
+import ir.solina.files.core.ocr.Ocr
 import ir.solina.files.core.pdf.view.Box as PdfBox
 import ir.solina.files.core.pdf.view.DocLayout
 import ir.solina.files.core.pdf.view.PageText
@@ -128,6 +130,8 @@ import ir.solina.files.core.pdf.view.PdfSearch
 import ir.solina.files.core.pdf.view.ReadingSpot
 import ir.solina.files.core.pdf.view.SearchOptions
 import ir.solina.files.core.pdf.view.Viewport
+import ir.solina.files.feature.media.OcrResultDialog
+import ir.solina.files.feature.media.OcrUiState
 import ir.solina.files.ui.LocalSettings
 import ir.solina.files.ui.rememberTextClipboard
 import kotlinx.coroutines.FlowPreview
@@ -221,6 +225,8 @@ private fun ReaderContent(
     var menu by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<String?>(null) }
     var dialog by remember { mutableStateOf<String?>(null) }
+    // Batch D, gap 19: OCR of the current page via on-device ML Kit.
+    var ocr by remember { mutableStateOf<OcrUiState?>(null) }
     var link by remember { mutableStateOf<String?>(null) }
     var selection by remember { mutableStateOf<TextSelection?>(null) }
     var flash by remember { mutableStateOf<Pair<Int, PdfBox>?>(null) }
@@ -244,6 +250,27 @@ private fun ReaderContent(
     fun goTo(page: Int, y: Float? = null, remember: Boolean = true) {
         if (remember) back = state.viewport
         move(state.target(page, y))
+    }
+
+    // Batch D, gap 19: OCR of the current page via on-device ML Kit.
+    fun runPageOcr() {
+        ocr = OcrUiState.Loading
+        scope.launch {
+            if (!Ocr.isPlayServicesAvailable(context)) {
+                ocr = OcrUiState.NeedsPlayServices
+                return@launch
+            }
+            val bitmap = vm.pageBitmap(current, 1800)
+            if (bitmap == null) {
+                ocr = OcrUiState.Failed
+                return@launch
+            }
+            val result = Ocr.recognize(bitmap)
+            ocr = result.fold(
+                onSuccess = { if (it.isBlank()) OcrUiState.Empty else OcrUiState.Done(it) },
+                onFailure = { OcrUiState.Failed },
+            )
+        }
     }
 
     LaunchedEffect(state, images) {
@@ -554,6 +581,7 @@ private fun ReaderContent(
                                     onTheme = { t -> scope.launch { repo.editReader { it.copy(theme = t) } } },
                                     onKeepScreen = { v -> scope.launch { repo.editReader { it.copy(keepScreenOn = v) } } },
                                     onInfo = { dialog = "info" },
+                                    onOcr = { runPageOcr() },
                                     onShare = { ReaderActions.share(context, source) },
                                     onPrint = { ReaderActions.print(context, source, title) },
                                     onOpenWith = onOpenWith,
@@ -708,6 +736,18 @@ private fun ReaderContent(
         }, onDismiss = { dialog = null })
         "info" -> InfoDialog(title, source.path, doc.meta, doc.pageCount, doc.sizes.getOrElse(0) { 0f }, doc.sizes.getOrElse(1) { 0f }, onDismiss = { dialog = null })
     }
+    ocr?.let { state ->
+        OcrResultDialog(
+            state = state,
+            title = stringResource(R.string.d_ocr_title),
+            onCopy = { text ->
+                clipboard.setText(text)
+                ocr = null
+                scope.launch { snackbar.showSnackbar(tr(R.string.common_copied)) }
+            },
+            onDismiss = { ocr = null },
+        )
+    }
     link?.let { uri ->
         LinkDialog(
             uri = uri,
@@ -812,6 +852,7 @@ private fun ReaderMenu(
     onSavePage: () -> Unit,
     onSaveDocx: () -> Unit,
     onSaveLongImage: () -> Unit,
+    onOcr: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         DropdownMenuItem(text = { Text(stringResource(R.string.pdf_go_to_page_menu)) }, leadingIcon = { Icon(Icons.Rounded.Pages, contentDescription = null) }, onClick = { onDismiss(); onGoTo() })
@@ -841,6 +882,7 @@ private fun ReaderMenu(
         )
         HorizontalDivider()
         DropdownMenuItem(text = { Text(stringResource(R.string.pdf_save_text)) }, leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) }, onClick = { onDismiss(); onSaveText() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.d_ocr_page_menu)) }, leadingIcon = { Icon(Icons.Rounded.TextFields, contentDescription = null) }, onClick = { onDismiss(); onOcr() })
         DropdownMenuItem(text = { Text(stringResource(R.string.pdf_save_page_image)) }, leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) }, onClick = { onDismiss(); onSavePage() })
         DropdownMenuItem(text = { Text(stringResource(R.string.c_docs_pdf_save_docx)) }, leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) }, onClick = { onDismiss(); onSaveDocx() })
         DropdownMenuItem(text = { Text(stringResource(R.string.c_docs_pdf_save_long_image)) }, leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) }, onClick = { onDismiss(); onSaveLongImage() })
