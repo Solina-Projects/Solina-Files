@@ -29,6 +29,10 @@ enum class Opener(@StringRes val label: Int) {
     PAYLOAD_VIEWER(R.string.b1_payload_viewer),
     /** Batch C: SQLite database editor. */
     SQLITE_EDITOR(R.string.c_sys_sqlite_title),
+    /** Batch C-4: JSON viewer, SVG viewer, Office preview. */
+    JSON_VIEWER(R.string.c_docs_json),
+    SVG_VIEWER(R.string.c_docs_svg),
+    OFFICE_PREVIEW(R.string.c_docs_office),
 }
 
 sealed interface OpenTarget {
@@ -65,6 +69,8 @@ object OpenResolver {
 
     private val fonts = setOf("ttf", "otf", "ttc")
 
+    private val office = setOf("docx", "xlsx", "pptx", "odt", "ods", "odp", "doc", "xls", "ppt", "ofd")
+
     fun builtIn(item: FileItem): Opener? {
         if (item.isDirectory) return null
         val ext = item.extension
@@ -81,6 +87,9 @@ object OpenResolver {
             ext in fonts -> Opener.FONT_VIEWER
             ext in markdown -> Opener.MARKDOWN_VIEWER
             ext == "pdf" -> Opener.PDF_READER
+            ext == "json" -> Opener.JSON_VIEWER
+            ext == "svg" -> Opener.SVG_VIEWER
+            ext in office -> Opener.OFFICE_PREVIEW
             item.name.endsWith(".9.png", ignoreCase = true) -> Opener.NINE_PATCH_EDITOR
             ext in keyFiles || item.name.endsWith(".x509.pem", ignoreCase = true) -> Opener.SIGNING_KEY
             else -> when (FileKinds.of(item)) {
@@ -104,6 +113,7 @@ object OpenResolver {
         Opener.MUSIC_PLAYER, Opener.VIDEO_PLAYER, Opener.FONT_VIEWER, Opener.APK_VIEWER,
         Opener.SPLIT_APK_INSTALLER, Opener.DEX_EDITOR, Opener.ARSC_EDITOR, Opener.SIGNING_KEY,
         Opener.PAYLOAD_VIEWER, Opener.SQLITE_EDITOR,
+        Opener.JSON_VIEWER, Opener.SVG_VIEWER, Opener.OFFICE_PREVIEW,
     )
 
     fun candidates(item: FileItem): List<Opener> = (listOfNotNull(builtIn(item)) + anyFile).distinct()
