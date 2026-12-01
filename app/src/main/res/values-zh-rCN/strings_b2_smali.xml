@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch B2: smali 流程图 / IR 视图 / CodeOffset，DEX 批量删除类 -->
+    <string name="b2_flow_tab">流程图</string>
+    <string name="b2_flow_title">流程图</string>
+    <string name="b2_flow_ir_tab">IR</string>
+    <string name="b2_flow_chart_tab">图表</string>
+    <string name="b2_flow_method">方法</string>
+    <string name="b2_flow_no_methods">此类中没有方法</string>
+    <string name="b2_flow_no_instructions">此方法中没有指令</string>
+    <string name="b2_flow_blocks">%1$d 个块 · %2$d 条指令</string>
+    <string name="b2_flow_block">块</string>
+    <string name="b2_flow_entry">入口</string>
+    <string name="b2_flow_goes_to">跳转到</string>
+    <string name="b2_flow_returns">返回</string>
+    <string name="b2_flow_offset">偏移</string>
+    <string name="b2_flow_goto_offset">跳转到偏移</string>
+    <string name="b2_flow_go">跳转</string>
+    <string name="b2_flow_offset_hint">CodeOffset 是方法内指令的序号，从 0 开始。</string>
+    <string name="b2_flow_show_in_editor">在编辑器中显示</string>
+    <string name="b2_flow_offset_not_found">偏移 %1$s 超出范围</string>
+    <string name="b2_flow_source_line">行 %1$s</string>
+    <string name="b2_batch_select">选择类</string>
+    <string name="b2_batch_delete">删除所选</string>
+    <string name="b2_batch_selected">已选 %1$d 个</string>
+    <string name="b2_batch_delete_title">删除这些类？</string>
+    <string name="b2_batch_delete_text">将从 DEX 文件中删除 %1$d 个类。此操作无法撤销，仍在使用它们的类将会损坏。</string>
+    <string name="b2_batch_empty">未选择类</string>
+    <string name="b2_batch_title">批量删除类</string>
+    <string name="b2_batch_deleted">已删除 %1$s 个类</string>
+    <string name="b2_batch_remaining">剩余 %1$d 个类</string>
+    <string name="b2_batch_none_found">所选类均不在此文件中</string>
+    <string name="b2_batch_report_title">批量删除结果</string>
+    <string name="b2_batch_dangling">仍被以下类引用</string>
+    <string name="b2_batch_dangling_none">没有对已删除类的残留引用</string>
+    <string name="b2_batch_checksum">写入时已重建 DEX 校验和与签名</string>
+    <string name="b2_batch_apk_sign">安装前需要重新签名 APK</string>
+    <string name="b2_batch_step_scan">扫描类</string>
+    <string name="b2_batch_step_delete">删除类</string>
+    <string name="b2_batch_step_fixup">修复引用与校验和</string>
+    <string name="b2_batch_step_write">写入 DEX</string>
+    <string name="b2_batch_kind_superclass">父类</string>
+    <string name="b2_batch_kind_interface">接口</string>
+    <string name="b2_batch_kind_method">方法调用</string>
+    <string name="b2_batch_kind_field">字段</string>
+    <string name="b2_batch_kind_type">类型使用</string>
+    <string name="b2_batch_more">另有 %1$d 项</string>
+</resources>
