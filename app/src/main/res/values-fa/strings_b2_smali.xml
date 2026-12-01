@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch B2: نمودار جریان اسمال / نمای IR / ‏CodeOffset‏، حذف گروهی کلاس‌های DEX -->
+    <string name="b2_flow_tab">نمودار</string>
+    <string name="b2_flow_title">نمودار جریان</string>
+    <string name="b2_flow_ir_tab">IR</string>
+    <string name="b2_flow_chart_tab">نمودار</string>
+    <string name="b2_flow_method">متد</string>
+    <string name="b2_flow_no_methods">در این کلاس متدی نیست</string>
+    <string name="b2_flow_no_instructions">در این متد دستوری نیست</string>
+    <string name="b2_flow_blocks">%1$d بلوک · %2$d دستور</string>
+    <string name="b2_flow_block">بلوک</string>
+    <string name="b2_flow_entry">ورودی</string>
+    <string name="b2_flow_goes_to">می‌رود به</string>
+    <string name="b2_flow_returns">برمی‌گردد</string>
+    <string name="b2_flow_offset">آفست</string>
+    <string name="b2_flow_goto_offset">پرش به آفست</string>
+    <string name="b2_flow_go">پرش</string>
+    <string name="b2_flow_offset_hint">‏CodeOffset‏ شماره دستور در متد است و از ۰ شروع می‌شود.</string>
+    <string name="b2_flow_show_in_editor">نمایش در ویرایشگر</string>
+    <string name="b2_flow_offset_not_found">آفست %1$s خارج از محدوده است</string>
+    <string name="b2_flow_source_line">خط %1$s</string>
+    <string name="b2_batch_select">انتخاب کلاس‌ها</string>
+    <string name="b2_batch_delete">حذف انتخاب‌شده‌ها</string>
+    <string name="b2_batch_selected">%1$d انتخاب شده</string>
+    <string name="b2_batch_delete_title">کلاس‌ها حذف شوند؟</string>
+    <string name="b2_batch_delete_text">%1$d کلاس از فایل DEX حذف می‌شود. این کار برگشت ندارد. کلاس‌هایی که هنوز از آن‌ها استفاده می‌کنند خراب می‌شوند.</string>
+    <string name="b2_batch_empty">کلاسی انتخاب نشده</string>
+    <string name="b2_batch_title">حذف گروهی کلاس‌ها</string>
+    <string name="b2_batch_deleted">%1$s کلاس حذف شد</string>
+    <string name="b2_batch_remaining">%1$d کلاس باقی ماند</string>
+    <string name="b2_batch_none_found">هیچ‌کدام از کلاس‌های انتخاب‌شده در این فایل نیست</string>
+    <string name="b2_batch_report_title">نتیجه حذف گروهی</string>
+    <string name="b2_batch_dangling">هنوز استفاده می‌شود در</string>
+    <string name="b2_batch_dangling_none">ارجاع باقی‌مانده‌ای به کلاس‌های حذف‌شده نیست</string>
+    <string name="b2_batch_checksum">‏Checksum‏ و امضای DEX موقع نوشتن بازسازی شد</string>
+    <string name="b2_batch_apk_sign">‏APK‏ باید دوباره امضا شود تا نصب شود</string>
+    <string name="b2_batch_step_scan">بررسی کلاس‌ها</string>
+    <string name="b2_batch_step_delete">حذف کلاس‌ها</string>
+    <string name="b2_batch_step_fixup">اصلاح ارجاع‌ها و Checksum</string>
+    <string name="b2_batch_step_write">نوشتن DEX</string>
+    <string name="b2_batch_kind_superclass">کلاس پدر</string>
+    <string name="b2_batch_kind_interface">اینترفیس</string>
+    <string name="b2_batch_kind_method">فراخوانی متد</string>
+    <string name="b2_batch_kind_field">فیلد</string>
+    <string name="b2_batch_kind_type">استفاده از تایپ</string>
+    <string name="b2_batch_more">و %1$d مورد دیگر</string>
+</resources>
