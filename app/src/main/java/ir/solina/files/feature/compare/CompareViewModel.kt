@@ -10,7 +10,9 @@ import ir.solina.files.core.compare.ArchiveEntryDiff
 import ir.solina.files.core.compare.DiffLine
 import ir.solina.files.core.compare.DiffStats
 import ir.solina.files.core.compare.EntryDiff
+import ir.solina.files.core.compare.DexDiff
 import ir.solina.files.core.compare.FileCompare
+import ir.solina.files.core.compare.FolderCompare
 import ir.solina.files.core.fs.LocalFileAccess
 import ir.solina.files.core.i18n.tr
 import ir.solina.files.core.root.RootManager
@@ -37,6 +39,10 @@ sealed interface CompareResult {
     ) : CompareResult
     /** Batch A1: two APKs compared by DEX classes and resources. */
     data class Apk(val result: ApkCompareResult) : CompareResult
+    /** Batch B1: two standalone .dex files compared by DEX classes. */
+    data class Dex(val result: DexDiff) : CompareResult
+    /** Batch B1: two folders compared recursively. */
+    data class Folder(val entries: List<ArchiveEntryDiff>, val identical: Boolean) : CompareResult
 }
 
 data class CompareUiState(
@@ -73,6 +79,13 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
             val left = resolve(leftPath, rootEnabled, temps)
             val right = resolve(rightPath, rootEnabled, temps)
             return when {
+                left.isDirectory && right.isDirectory -> {
+                    val entries = FolderCompare.compare(left, right)
+                    CompareResult.Folder(entries, entries.all { it.diff == EntryDiff.SAME })
+                }
+                FileCompare.isDexPair(leftPath, rightPath) -> {
+                    CompareResult.Dex(ApkCompare.dexDiff(left, right))
+                }
                 FileCompare.isApkPair(leftPath, rightPath) -> {
                     CompareResult.Apk(ApkCompare.compare(left, right))
                 }
