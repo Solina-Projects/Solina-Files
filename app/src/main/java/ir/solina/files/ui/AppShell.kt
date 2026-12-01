@@ -146,6 +146,10 @@ import ir.solina.files.feature.settings.ToolbarTab
 import ir.solina.files.feature.share.ShareScreen
 import ir.solina.files.feature.sync.FolderSyncScreen
 import ir.solina.files.feature.sqlite.SqliteScreen
+import ir.solina.files.feature.docs.JsonScreen
+import ir.solina.files.feature.docs.OfficePreviewScreen
+import ir.solina.files.feature.docs.SvgScreen
+import ir.solina.files.feature.docs.TextBatchScreen
 import ir.solina.files.feature.logcat.LogcatScreen
 import ir.solina.files.feature.process.ProcessScreen
 import ir.solina.files.feature.batchops.BatchOpsScreen
@@ -214,6 +218,11 @@ sealed interface Route {
     data class ApkMods(val path: String) : Route
     /** Batch C: SQLite editor, logcat reader, process manager, batch app ops. */
     data class Sqlite(val path: String) : Route
+    /** Batch C-4: JSON viewer, SVG viewer, Office preview, text batch tools. */
+    data class Json(val path: String) : Route
+    data class Svg(val path: String) : Route
+    data class Office(val path: String) : Route
+    data object TextBatch : Route
     data object Logcat : Route
     data object Processes : Route
     data object BatchOps : Route
@@ -337,6 +346,9 @@ fun AppShell(
             Opener.ARSC_EDITOR -> stack.push(Route.Arsc(item.path, null))
             Opener.PAYLOAD_VIEWER -> stack.push(Route.Payload(item.path))
             Opener.SQLITE_EDITOR -> stack.push(Route.Sqlite(item.path))
+            Opener.JSON_VIEWER -> stack.push(Route.Json(item.path))
+            Opener.SVG_VIEWER -> stack.push(Route.Svg(item.path))
+            Opener.OFFICE_PREVIEW -> stack.push(Route.Office(item.path))
         }
     }
 
@@ -386,7 +398,8 @@ fun AppShell(
             route is Route.Translate || route is Route.BundleConvert ||
             route is Route.Obfuscate || route is Route.ApkMods ||
             route == Route.ColorPicker ||
-            route is Route.Sqlite || route == Route.Logcat || route == Route.Processes || route == Route.BatchOps,
+            route is Route.Sqlite || route == Route.Logcat || route == Route.Processes || route == Route.BatchOps ||
+            route is Route.Json || route is Route.Svg || route is Route.Office || route == Route.TextBatch,
     ) { events ->
         try {
             events.collect { backProgress = it.progress }
@@ -450,6 +463,7 @@ fun AppShell(
                         onLogcat = { push(Route.Logcat) },
                         onProcesses = { push(Route.Processes) },
                         onBatchOps = { push(Route.BatchOps) },
+                        onTextTools = { push(Route.TextBatch) },
                         onVault = {
                             vm.openVault()
                             scope.launch { drawerState.close() }
@@ -724,6 +738,10 @@ private fun Screen(
         Route.Logcat -> LogcatScreen(onBack = actions.pop)
         Route.Processes -> ProcessScreen(onBack = actions.pop)
         Route.BatchOps -> BatchOpsScreen(onBack = actions.pop)
+        is Route.Json -> JsonScreen(path = r.path, onBack = actions.pop)
+        is Route.Svg -> SvgScreen(path = r.path, onBack = actions.pop)
+        is Route.Office -> OfficePreviewScreen(path = r.path, onBack = actions.pop)
+        Route.TextBatch -> TextBatchScreen(onBack = actions.pop)
         is Route.Archive -> {
             // Perf item 16: select only the inactive pane path instead of
             // reading the whole explorer state, so explorer changes do not
