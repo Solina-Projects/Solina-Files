@@ -308,6 +308,7 @@ private fun ArscTab(s: TranslationUiState, vm: TranslationViewModel) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AxmlTab(s: TranslationUiState, vm: TranslationViewModel) {
     Column(Modifier.fillMaxSize()) {
