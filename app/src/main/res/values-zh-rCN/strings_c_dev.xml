@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch C: ARM64 disassembler, built-in terminal, downloader + browser -->
+    <string name="c2_dis_title">反汇编器</string>
+    <string name="c2_dis_hint">内置 ARM64 反汇编器（仅子集）：数据处理、内存读写、跳转和常用别名。SIMD、浮点、系统、原子和加密指令显示为 .word。</string>
+    <string name="c2_dis_search">搜索指令或符号</string>
+    <string name="c2_dis_no_text">未找到 .text 段——整个文件将作为原始 ARM64 代码读取。</string>
+    <string name="c2_dis_not_arm64">仅支持 AArch64（ARM64）文件</string>
+    <string name="c2_dis_raw">原始文件（非 ELF）——从文件开头作为 ARM64 读取</string>
+    <string name="c2_dis_instructions">%1$d 条指令</string>
+    <string name="c2_dis_more">显示更多</string>
+    <string name="c2_dis_no_match">没有匹配项</string>
+    <string name="c2_dis_open_hex">在十六进制编辑器中打开</string>
+    <string name="c2_dis_unknown_count">%1$d 条未知指令（.word）</string>
+    <string name="c2_dis_section">段：%1$s</string>
+    <string name="c2_dis_pick_lib">选择要反汇编的库（.so）</string>
+    <string name="c2_dis_no_libs">此 APK 中没有 .so 文件</string>
+
+    <string name="c2_term_title">终端</string>
+    <string name="c2_term_hint">内置 Shell，不是终端模拟器。命令通过 sh 运行，root 可用时可通过 su 以 root 运行。不支持交互程序（如 vim 和 top）、作业控制和 Termux 软件包——如需完整终端，请点“在 Termux 中打开”。</string>
+    <string name="c2_term_input">命令</string>
+    <string name="c2_term_run">运行</string>
+    <string name="c2_term_clear">清空</string>
+    <string name="c2_term_restart">重启 Shell</string>
+    <string name="c2_term_mode_app">应用 Shell</string>
+    <string name="c2_term_mode_root">Root（su）</string>
+    <string name="c2_term_open_termux">在 Termux 中打开</string>
+    <string name="c2_term_no_termux">未安装 Termux</string>
+    <string name="c2_term_no_root">Root 不可用（找不到 su）</string>
+    <string name="c2_term_working_dir">工作目录：%1$s</string>
+    <string name="c2_term_not_running">Shell 未运行——请点“重启”</string>
+
+    <string name="c2_dl_title">下载</string>
+    <string name="c2_dl_url">下载链接</string>
+    <string name="c2_dl_add">下载</string>
+    <string name="c2_dl_hint">文件保存在 Downloads/SolinaFiles。可续传未完成的下载。</string>
+    <string name="c2_dl_empty">暂无下载</string>
+    <string name="c2_dl_open">打开</string>
+    <string name="c2_dl_retry">重试</string>
+    <string name="c2_dl_cancel">取消</string>
+    <string name="c2_dl_done">已完成</string>
+    <string name="c2_dl_failed">失败：%1$s</string>
+    <string name="c2_dl_downloading">下载中…%1$d%%</string>
+    <string name="c2_dl_size">%1$s / %2$s</string>
+    <string name="c2_dl_unknown_size">大小未知</string>
+    <string name="c2_dl_bad_url">请输入有效的 http 或 https 链接</string>
+    <string name="c2_dl_started">下载已开始</string>
+    <string name="c2_dl_queued">排队中</string>
+    <string name="c2_dl_cancelled">已取消</string>
+
+    <string name="c2_web_title">浏览器</string>
+    <string name="c2_web_address">地址或搜索</string>
+    <string name="c2_web_history">历史记录</string>
+    <string name="c2_web_clear_history">清除历史记录</string>
+    <string name="c2_web_empty_history">暂无历史记录</string>
+    <string name="c2_web_open_downloads">下载</string>
+    <string name="c2_web_page_error">页面加载失败：%1$s</string>
+    <string name="c2_web_download_started">下载已开始：%1$s</string>
+    <string name="c2_web_reload">刷新</string>
+    <string name="c2_web_forward">前进</string>
+
+    <string name="c2_drawer_terminal">终端</string>
+    <string name="c2_drawer_downloads">下载</string>
+    <string name="c2_drawer_browser">浏览器</string>
+</resources>
