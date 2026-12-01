@@ -182,7 +182,7 @@ object FolderSyncEngine {
 
     private fun mkdirParents(fs: RemoteFileSystem, dir: String) {
         if (dir == "/") return
-        val parts = RemotePaths.normalize(dir).removePrefix("/").split(/)
+        val parts = RemotePaths.normalize(dir).removePrefix("/").split('/')
         var current = ""
         for (part in parts) {
             current += "/$part"
