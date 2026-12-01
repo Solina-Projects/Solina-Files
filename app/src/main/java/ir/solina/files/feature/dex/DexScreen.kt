@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.automirrored.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.EditOff
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,6 +53,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -184,6 +187,57 @@ fun DexScreen(
         )
     }
 
+    if (s.confirmBatch) {
+        AlertDialog(
+            onDismissRequest = vm::cancelBatchDelete,
+            title = { Text(stringResource(R.string.b2_batch_delete_title)) },
+            text = { Text(stringResource(R.string.b2_batch_delete_text, s.selected.size)) },
+            confirmButton = { TextButton(onClick = vm::deleteSelected) { Text(stringResource(R.string.b2_batch_delete)) } },
+            dismissButton = { TextButton(onClick = vm::cancelBatchDelete) { Text(stringResource(R.string.common_cancel)) } },
+            modifier = Modifier.testTag("dex-batch-confirm"),
+        )
+    }
+
+    s.batchReport?.let { report ->
+        AlertDialog(
+            onDismissRequest = vm::dismissBatchReport,
+            title = { Text(stringResource(R.string.b2_batch_report_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.b2_batch_deleted, report.deletedCount.toString()))
+                    Text(stringResource(R.string.b2_batch_remaining, report.remainingCount))
+                    Text(stringResource(R.string.b2_batch_checksum), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (s.isApk) {
+                        Text(stringResource(R.string.b2_batch_apk_sign), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(
+                        stringResource(R.string.b2_batch_dangling),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    if (report.danglingTotal == 0) {
+                        Text(stringResource(R.string.b2_batch_dangling_none), style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        report.dangling.take(5).forEach { d ->
+                            Text(
+                                "${d.deletedType} — ${d.referencedBy} (${d.kind})",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (report.danglingTotal > 5) {
+                            Text(stringResource(R.string.b2_batch_more, report.danglingTotal - 5), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = vm::dismissBatchReport) { Text(stringResource(R.string.common_ok)) } },
+            modifier = Modifier.testTag("dex-batch-report"),
+        )
+    }
+
     if (s.apkNeedsSigning && s.build == null) {
         AlertDialog(
             onDismissRequest = vm::acknowledgeApkSigning,
@@ -216,6 +270,9 @@ private fun TreePage(s: DexUiState, vm: DexViewModel, snackbar: SnackbarHostStat
                     }
                 },
                 actions = {
+                    IconButton(onClick = vm::toggleSelectMode, enabled = s.editable && !s.loading && s.error == null, modifier = Modifier.testTag("dex-batch-toggle")) {
+                        Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.b2_batch_select), tint = if (s.selectMode) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+                    }
                     IconButton(onClick = vm::openSearch, enabled = !s.loading && s.error == null, modifier = Modifier.testTag("dex-search-open")) {
                         Icon(Icons.AutoMirrored.Rounded.ManageSearch, contentDescription = stringResource(R.string.dex_search_in_dex))
                     }
@@ -266,17 +323,24 @@ private fun ClassTree(s: DexUiState, vm: DexViewModel) {
         )
         if (term.isEmpty()) Crumbs(s, vm)
         val noMatch = stringResource(R.string.dex_no_class_matches, term)
-        LazyColumn(Modifier.fillMaxSize().testTag("dex-class-list"), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("dex-class-list"), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
             if (term.isNotEmpty()) {
-                items(matches, key = { "c:" + it.type }) { cls -> ClassRow(cls, showPackage = true) { vm.openClass(cls) } }
+                items(matches, key = { "c:" + it.type }) { cls -> ClassRow(cls, showPackage = true, selectMode = s.selectMode, selected = cls.type in s.selected) { if (s.selectMode) vm.toggleSelect(cls) else vm.openClass(cls) } }
                 if (matches.isEmpty()) item { EmptyNote(noMatch) }
             } else {
                 items(nodes, key = { n -> if (n is DexNode.Package) "p:" + n.path else "c:" + (n as DexNode.Class).cls.type }) { n ->
                     when (n) {
                         is DexNode.Package -> PackageRow(n) { vm.enterPackage(n.path) }
-                        is DexNode.Class -> ClassRow(n.cls, showPackage = false) { vm.openClass(n.cls) }
+                        is DexNode.Class -> ClassRow(n.cls, showPackage = false, selectMode = s.selectMode, selected = n.cls.type in s.selected) { if (s.selectMode) vm.toggleSelect(n.cls) else vm.openClass(n.cls) }
                     }
                 }
+            }
+        }
+        if (s.selectMode) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.b2_batch_selected, s.selected.size), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).testTag("dex-batch-count"))
+                TextButton(onClick = vm::toggleSelectMode) { Text(stringResource(R.string.common_cancel)) }
+                Button(onClick = vm::requestBatchDelete, enabled = s.selected.isNotEmpty(), modifier = Modifier.testTag("dex-batch-delete")) { Text(stringResource(R.string.b2_batch_delete)) }
             }
         }
     }
@@ -318,11 +382,14 @@ private fun PackageRow(n: DexNode.Package, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ClassRow(cls: DexClass, showPackage: Boolean, onClick: () -> Unit) {
+private fun ClassRow(cls: DexClass, showPackage: Boolean, selectMode: Boolean = false, selected: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selectMode) {
+            Checkbox(checked = selected, onCheckedChange = { onClick() }, modifier = Modifier.testTag("dex-batch-check"))
+        }
         Icon(Icons.Rounded.Code, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(cls.simpleName, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -455,6 +522,7 @@ private fun ClassPage(s: DexUiState, vm: DexViewModel, snackbar: SnackbarHostSta
     val dark = isDarkBackground(colors.surface)
     val cls = s.open ?: return
     val smali = s.view == DexView.SMALI
+    val flow = s.view == DexView.FLOW
     val editing = s.editable && s.editing && smali
     var finding by remember { mutableStateOf(false) }
     var findSeed by remember { mutableStateOf(SearchQuery("")) }
@@ -478,8 +546,10 @@ private fun ClassPage(s: DexUiState, vm: DexViewModel, snackbar: SnackbarHostSta
                     }
                 },
                 actions = {
-                    IconButton(onClick = { finding = !finding; if (!finding) controller.stopSearch() }) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.dex_find_in_class)) }
-                    IconButton(onClick = { members = true }) { Icon(Icons.AutoMirrored.Rounded.List, contentDescription = stringResource(R.string.dex_members)) }
+                    if (!flow) {
+                        IconButton(onClick = { finding = !finding; if (!finding) controller.stopSearch() }) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.dex_find_in_class)) }
+                        IconButton(onClick = { members = true }) { Icon(Icons.AutoMirrored.Rounded.List, contentDescription = stringResource(R.string.dex_members)) }
+                    }
                     if (s.editable && smali) {
                         IconButton(onClick = { vm.setEditing(!s.editing) }) {
                             Icon(if (editing) Icons.Rounded.EditOff else Icons.Rounded.Edit, contentDescription = stringResource(if (editing) R.string.dex_stop_editing else R.string.dex_edit_smali))
@@ -500,8 +570,9 @@ private fun ClassPage(s: DexUiState, vm: DexViewModel, snackbar: SnackbarHostSta
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                SegmentedButton(selected = smali, onClick = { vm.setView(DexView.SMALI) }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Smali") }
-                SegmentedButton(selected = !smali, onClick = { vm.setView(DexView.JAVA) }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Java") }
+                SegmentedButton(selected = smali, onClick = { vm.setView(DexView.SMALI) }, shape = SegmentedButtonDefaults.itemShape(0, 3)) { Text("Smali") }
+                SegmentedButton(selected = s.view == DexView.JAVA, onClick = { vm.setView(DexView.JAVA) }, shape = SegmentedButtonDefaults.itemShape(1, 3)) { Text("Java") }
+                SegmentedButton(selected = flow, onClick = { vm.setView(DexView.FLOW) }, shape = SegmentedButtonDefaults.itemShape(2, 3)) { Text(stringResource(R.string.b2_flow_tab)) }
             }
             if (smali && !editing) {
                 Text(
@@ -512,10 +583,16 @@ private fun ClassPage(s: DexUiState, vm: DexViewModel, snackbar: SnackbarHostSta
                 )
             }
             if (finding) key(findKey) { FindBar(controller, readOnly = !editing, onClose = { finding = false; controller.stopSearch() }, initial = findSeed) }
-            Box(Modifier.weight(1f).fillMaxWidth().testTag("dex-code")) {
-                CodeEditorView(controller, Modifier.fillMaxSize())
-                if (s.codeLoading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
-                s.codeError?.let { Text(it, color = colors.error, modifier = Modifier.align(Alignment.Center).padding(24.dp)) }
+            if (flow) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    SmaliFlowView(s.code, onShowInEditor = vm::jumpToLine)
+                }
+            } else {
+                Box(Modifier.weight(1f).fillMaxWidth().testTag("dex-code")) {
+                    CodeEditorView(controller, Modifier.fillMaxSize())
+                    if (s.codeLoading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                    s.codeError?.let { Text(it, color = colors.error, modifier = Modifier.align(Alignment.Center).padding(24.dp)) }
+                }
             }
         }
     }
