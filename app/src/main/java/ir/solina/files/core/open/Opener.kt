@@ -3,6 +3,8 @@ package ir.solina.files.core.open
 import androidx.annotation.StringRes
 import ir.solina.files.R
 
+import ir.solina.files.core.archive.ArchiveVolumes
+import ir.solina.files.core.archive.PayloadBin
 import ir.solina.files.core.model.FileItem
 import ir.solina.files.core.util.FileKind
 import ir.solina.files.core.util.FileKinds
@@ -23,6 +25,8 @@ enum class Opener(@StringRes val label: Int) {
     FONT_VIEWER(R.string.model_opener_font),
     DEX_EDITOR(R.string.model_opener_dex),
     ARSC_EDITOR(R.string.model_opener_arsc),
+    /** Batch B1: OTA payload.bin viewer. */
+    PAYLOAD_VIEWER(R.string.b1_payload_viewer),
 }
 
 sealed interface OpenTarget {
@@ -63,6 +67,9 @@ object OpenResolver {
         if (item.isDirectory) return null
         val ext = item.extension
         return when {
+            // Batch B1: payload.bin and split archive volumes.
+            PayloadBin.isPayload(java.io.File(item.path)) -> Opener.PAYLOAD_VIEWER
+            ArchiveVolumes.isVolumePart(item.name) -> Opener.ARCHIVE_VIEWER
             ext == "apk" -> Opener.APK_VIEWER
             ext in splitBundles -> Opener.SPLIT_APK_INSTALLER
             ext == "dex" || ext == "odex" -> Opener.DEX_EDITOR
@@ -93,6 +100,7 @@ object OpenResolver {
         Opener.TEXT_EDITOR, Opener.MARKDOWN_VIEWER, Opener.PDF_READER, Opener.HEX_EDITOR, Opener.ARCHIVE_VIEWER, Opener.IMAGE_VIEWER, Opener.NINE_PATCH_EDITOR,
         Opener.MUSIC_PLAYER, Opener.VIDEO_PLAYER, Opener.FONT_VIEWER, Opener.APK_VIEWER,
         Opener.SPLIT_APK_INSTALLER, Opener.DEX_EDITOR, Opener.ARSC_EDITOR, Opener.SIGNING_KEY,
+        Opener.PAYLOAD_VIEWER,
     )
 
     fun candidates(item: FileItem): List<Opener> = (listOfNotNull(builtIn(item)) + anyFile).distinct()
