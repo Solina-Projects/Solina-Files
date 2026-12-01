@@ -125,6 +125,10 @@ object FileCompare {
 
     fun isArchivePair(a: String, b: String): Boolean = ArchiveReader.isZip(a) && ArchiveReader.isZip(b)
 
+    /** Batch B1: two standalone .dex files are compared by DEX classes. */
+    fun isDexPair(a: String, b: String): Boolean =
+        a.endsWith(".dex", ignoreCase = true) && b.endsWith(".dex", ignoreCase = true)
+
     /** Batch A1: two APKs are compared by DEX classes and resources, not as plain archives. */
     fun isApkPair(a: String, b: String): Boolean =
         a.endsWith(".apk", ignoreCase = true) && b.endsWith(".apk", ignoreCase = true)
