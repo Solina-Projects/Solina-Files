@@ -63,6 +63,7 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ButtonShapes
@@ -124,6 +125,7 @@ class DrawerActions(
     val onSettings: () -> Unit,
     val onShare: () -> Unit,
     val onColorPicker: () -> Unit,
+    val onMeasureTools: () -> Unit = {},
     val onSigningKeys: () -> Unit,
     val onPlugins: () -> Unit,
     val onVault: () -> Unit = {},
@@ -255,6 +257,7 @@ fun SolinaDrawerContent(
                     DrawerLink(stringResource(R.string.drawer_languages), Icons.Rounded.Terminal, actions.onLanguages),
                     DrawerLink(stringResource(R.string.apps_title), Icons.Rounded.Apps, actions.onApps),
                     DrawerLink(stringResource(R.string.color_picker_title), Icons.Rounded.Palette, actions.onColorPicker),
+                    DrawerLink(stringResource(R.string.cmedia_measure_title), Icons.Rounded.Straighten, actions.onMeasureTools),
                     DrawerLink(stringResource(R.string.keys_title), Icons.Rounded.Key, actions.onSigningKeys),
                     DrawerLink(stringResource(R.string.plugin_title), Icons.Rounded.Extension, actions.onPlugins),
                     DrawerLink(stringResource(R.string.c_sys_logcat_title), Icons.Rounded.BugReport, actions.onLogcat),
