@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Batch A2: server discovery, Dhizuku, folder sync, tabs -->
+    <string name="discovery_title">یافتن سرور در شبکه</string>
+    <string name="discovery_scanning">در حال جستجو در شبکه…</string>
+    <string name="discovery_scan">جستجوی دوباره</string>
+    <string name="discovery_empty">هنوز سروری پیدا نشد</string>
+    <string name="discovery_empty_body">مطمئن شوید سرور روی همان وای‌فای است و اشتراک‌گذاری فایل آن روشن است.</string>
+    <string name="discovery_found">در شبکه شما پیدا شد</string>
+    <string name="discovery_add">افزودن</string>
+    <string name="discovery_added">سرور اضافه شد: %1$s</string>
+    <string name="discovery_add_failed">افزودن سرور ممکن نشد</string>
+    <string name="discovery_nsd">سرویس‌های اعلام‌شده</string>
+    <string name="discovery_sweep">اسکن شبکه</string>
+    <string name="discovery_hint">برای افزودن روی یک سرور بزنید. نام، ورود و پوشه را بعداً می‌توانید عوض کنید.</string>
+    <string name="discovery_no_network">شبکه محلی پیدا نشد</string>
+
+    <string name="settings_dhizuku">دیزوکو</string>
+    <string name="settings_dhizuku_footer">دیزوکو دسترسی مالک دستگاه را با این برنامه به اشتراک می‌گذارد؛ مثل شیزوکو اما از راه مالک دستگاه. به برنامه دیزوکو نیاز دارد که روی دستگاه فعال شده باشد.</string>
+    <string name="settings_dhizuku_access">استفاده از دیزوکو</string>
+    <string name="settings_dhizuku_off">خاموش</string>
+    <string name="settings_dhizuku_install">اول برنامه دیزوکو را نصب و فعال کنید</string>
+    <string name="settings_dhizuku_start">دیزوکو را روشن کنید</string>
+    <string name="settings_dhizuku_allow">در دیزوکو دسترسی را بدهید</string>
+    <string name="settings_dhizuku_on">دیزوکو آماده است</string>
+    <string name="settings_kw_dhizuku">دیزوکو مالک دستگاه دسترسی ویژه</string>
+    <string name="settings_summary_dhizuku_on">دیزوکو روشن</string>
+    <string name="settings_summary_dhizuku_off">دیزوکو خاموش</string>
+
+    <string name="sync_title">همگام‌سازی پوشه</string>
+    <string name="sync_pairs_empty">هنوز جفتی برای همگام‌سازی نیست</string>
+    <string name="sync_pairs_empty_body">یک پوشه روی این دستگاه را با پوشه‌ای روی یکی از سرورهایتان همگام کنید.</string>
+    <string name="sync_new_pair">جفت همگام‌سازی جدید</string>
+    <string name="sync_edit_pair">ویرایش جفت همگام‌سازی</string>
+    <string name="sync_local_folder">پوشه روی این دستگاه</string>
+    <string name="sync_remote_server">سرور</string>
+    <string name="sync_remote_folder">پوشه روی سرور</string>
+    <string name="sync_direction">جهت</string>
+    <string name="sync_direction_upload">فقط بارگذاری (این دستگاه ← سرور)</string>
+    <string name="sync_direction_download">فقط دانلود (سرور ← این دستگاه)</string>
+    <string name="sync_direction_two_way">دوطرفه (جدیدتر برنده است)</string>
+    <string name="sync_name">نام</string>
+    <string name="sync_run">الان همگام کن</string>
+    <string name="sync_preview">پیش‌نمایش تغییرات</string>
+    <string name="sync_preview_empty">همه‌چیز همین حالا همگام است.</string>
+    <string name="sync_upload">بارگذاری</string>
+    <string name="sync_download">دانلود</string>
+    <string name="sync_delete_local">حذف در اینجا</string>
+    <string name="sync_delete_remote">حذف روی سرور</string>
+    <string name="sync_skip">رد کردن</string>
+    <string name="sync_running">در حال همگام‌سازی…</string>
+    <string name="sync_done">همگام‌سازی تمام شد: %1$d کپی، %2$d حذف</string>
+    <string name="sync_failed">همگام‌سازی نشد: %1$s</string>
+    <string name="sync_no_server">اول یک سرور اضافه کنید (شبکه ← افزودن حافظه)</string>
+    <string name="sync_pair_saved">جفت همگام‌سازی ذخیره شد</string>
+    <string name="sync_delete_pair">حذف جفت همگام‌سازی</string>
+    <string name="sync_delete_pair_body">این جفت همگام‌سازی حذف شود؟ فایل‌های همگام‌شده حذف نمی‌شوند.</string>
+    <string name="sync_progress_files">%1$d از %2$d فایل</string>
+
+    <string name="tabs_new">زبانه جدید</string>
+    <string name="tabs_close">بستن زبانه</string>
+</resources>
