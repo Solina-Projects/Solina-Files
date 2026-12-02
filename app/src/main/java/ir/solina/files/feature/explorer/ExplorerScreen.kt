@@ -1348,15 +1348,16 @@ private fun PaneModeMiniBar(
     val colors = MaterialTheme.colorScheme
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val density = LocalDensity.current
-    // Fixed 56dp segments + 4dp gap, so the pill step is constant and no
+    // Fixed 57dp segments + 4dp gap, so the pill step is constant and no
     // measurement pass is needed.
-    val segmentWidthPx = with(density) { 56.dp.roundToPx() }
+    val segmentWidthPx = with(density) { 57.dp.roundToPx() }
     val spacingPx = with(density) { 4.dp.roundToPx() }
     val pillOffset = rememberPillOffset(pillOffsetX(if (dual) 0 else 1, segmentWidthPx + spacingPx, rtl))
     Row(
-        // End inset 6dp = the 36dp icon button's inner gap, so the pill's
-        // right edge lines up with the last icon above it.
-        Modifier.fillMaxWidth().padding(end = 6.dp),
+        // The pill is 120dp wide (2 x 57dp segments + 4dp gap + 2dp frame) and
+        // inset 16dp from the end: its left edge sits under the search icon
+        // and its right edge under the overflow dots of the 4 x 36dp icon row.
+        Modifier.fillMaxWidth().padding(end = 16.dp),
         horizontalArrangement = Arrangement.End,
     ) {
         Surface(
@@ -1366,7 +1367,7 @@ private fun PaneModeMiniBar(
             Box(Modifier.padding(1.dp)) {
                 GlidingPill(
                     offset = pillOffset,
-                    width = 56.dp,
+                    width = 57.dp,
                     height = 30.dp,
                     color = colors.primaryContainer,
                     shape = RoundedCornerShape(13.dp),
@@ -1406,7 +1407,7 @@ private fun PaneModeMiniSegment(
         // background; the segment itself stays transparent.
         color = androidx.compose.ui.graphics.Color.Transparent,
         contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-        modifier = modifier.size(width = 56.dp, height = 30.dp),
+        modifier = modifier.size(width = 57.dp, height = 30.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(painter = icon, contentDescription = contentDescription, modifier = Modifier.size(20.dp))
