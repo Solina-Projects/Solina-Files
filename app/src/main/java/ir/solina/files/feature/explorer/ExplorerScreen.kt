@@ -115,6 +115,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -445,6 +446,11 @@ fun ExplorerScreen(
         }
     }
     val onSwapPane = remember(vm) { vm::swapPanes }
+    // File lists end this far above the bottom bar, so their last rows can be
+    // scrolled clear of the floating buttons (none drawn while searching).
+    val listBottomInset = if (searchActive) 8.dp else floatingStackHeight(
+        visibleFloatingActions(settings.actions.floating.zones.getOrNull(0).orEmpty(), dual),
+    )
 
     val drag = remember { FileDragState() }
     // Perf item 23: assigning the drag state's callbacks during composition
@@ -694,6 +700,7 @@ fun ExplorerScreen(
                 pane = pane,
                 horizontalItems = dual && horizontalSplit,
                 singlePane = !dual,
+                bottomInset = listBottomInset,
                 // Redesign v2: no grid/layout button in dual-pane.
                 onLayoutClick = if (!dual) onLayoutClickLambda else null,
                 isGrid = settings.list.viewMode == ir.solina.files.core.model.ViewMode.GRID,
@@ -723,7 +730,7 @@ fun ExplorerScreen(
         ) { isVertical ->
             if (isVertical) {
                 Column(
-                    Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                    Modifier.fillMaxSize().padding(horizontal = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     listOf(Pane.LEFT to leftWeight, Pane.RIGHT to rightWeight).forEach { (pane, w) ->
@@ -737,7 +744,7 @@ fun ExplorerScreen(
                 }
             } else {
                 Row(
-                    Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                    Modifier.fillMaxSize().padding(horizontal = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     listOf(Pane.LEFT to leftWeight, Pane.RIGHT to rightWeight).forEach { (pane, w) ->
@@ -791,14 +798,7 @@ fun ExplorerScreen(
             val floatingZones = settings.actions.floating.zones
             // Only actions assigned to Quick are rendered as floating buttons; the other
             // stored zones are intentionally not surfaced in an overflow/menu.
-            val floatingVisibleActions = floatingZones.getOrNull(0).orEmpty()
-                .filterNot { !dual && (it == FloatingAction.ORIENTATION || it == FloatingAction.SWAP_PANES) }
-                // Redesign v2: the layout toggle lives in the path header now,
-                // not floating over the file list.
-                .filterNot { it == FloatingAction.VIEW_LAYOUT }
-                // Redesign v2: the pane switch lives in the new mode bar now,
-                // not floating over the file list.
-                .filterNot { it == FloatingAction.PANE_MODE }
+            val floatingVisibleActions = visibleFloatingActions(floatingZones.getOrNull(0).orEmpty(), dual)
             floatingVisibleActions.forEach { action ->
                 when (action) {
                 FloatingAction.HOME -> {
@@ -1210,6 +1210,26 @@ fun ExplorerScreen(
             onDispose { view.keepScreenOn = false }
         }
     }
+}
+
+/**
+ * The floating buttons that are really drawn. Shared by the button stack and
+ * by [floatingStackHeight], so the list's bottom inset always matches it.
+ * Which actions float is the user's own choice (the "Quick" zone of the action
+ * layout), so this never adds or removes one — it only mirrors the filters.
+ */
+private fun visibleFloatingActions(configured: List<FloatingAction>, dual: Boolean): List<FloatingAction> =
+    configured
+        .filterNot { !dual && (it == FloatingAction.ORIENTATION || it == FloatingAction.SWAP_PANES) }
+        // Redesign v2: the layout toggle lives in the path header and the pane
+        // switch in the mode bar, not floating over the file list.
+        .filterNot { it == FloatingAction.VIEW_LAYOUT || it == FloatingAction.PANE_MODE }
+
+/** Height of the floating stack: 56dp create button, 40dp small ones, 10dp gaps. */
+private fun floatingStackHeight(actions: List<FloatingAction>): Dp {
+    if (actions.isEmpty()) return 8.dp
+    val buttons = actions.sumOf { if (it == FloatingAction.CREATE) 56 else 40 }
+    return (buttons + 10 * (actions.size - 1) + 12).dp
 }
 
 @Composable
