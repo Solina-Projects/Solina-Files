@@ -68,6 +68,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -114,6 +115,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -127,6 +130,7 @@ import ir.solina.files.core.archive.ArchiveFormat
 import ir.solina.files.core.fs.Conflict
 import ir.solina.files.core.model.FileItem
 import ir.solina.files.core.model.FloatingAction
+import ir.solina.files.core.model.retired
 import ir.solina.files.core.open.Opener
 import ir.solina.files.core.remote.RemoteProtocol
 import ir.solina.files.core.remote.RemoteUri
@@ -444,6 +448,11 @@ fun ExplorerScreen(
         }
     }
     val onSwapPane = remember(vm) { vm::swapPanes }
+    // File lists end this far above the bottom bar, so their last rows can be
+    // scrolled clear of the floating buttons (none drawn while searching).
+    val listBottomInset = if (searchActive) 8.dp else floatingStackHeight(
+        visibleFloatingActions(settings.actions.floating.zones.getOrNull(0).orEmpty(), dual),
+    )
 
     val drag = remember { FileDragState() }
     // Perf item 23: assigning the drag state's callbacks during composition
@@ -505,24 +514,22 @@ fun ExplorerScreen(
                 Row(
                     Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 4.dp),
                 ) {
-                    // Premium hamburger: primaryContainer background,
-                    // onPrimaryContainer icon, larger 28dp icon, full
-                    // 68dp header height, but 30% narrower than the
-                    // old 76dp square (53dp wide) with corners scaled
-                    // proportionally (18dp -> 13dp).
+                    // Hamburger: a 48dp square (the standard touch target)
+                    // centred in the 68dp header. It used to stretch to the
+                    // full header height as a 53x68dp slab that dwarfed the
+                    // title and touched the screen edge.
                     Surface(
                         onClick = onOpenDrawer,
-                        shape = RoundedCornerShape(13.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        tonalElevation = 2.dp,
-                        modifier = Modifier.width(53.dp).height(68.dp),
+                        modifier = Modifier.align(Alignment.CenterVertically).padding(start = 4.dp).size(48.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 Icons.Rounded.Menu,
                                 contentDescription = stringResource(R.string.explorer_menu),
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(24.dp),
                             )
                         }
                     }
@@ -530,7 +537,13 @@ fun ExplorerScreen(
                     ExplorerTitle(activePane, activeVisible, Modifier.weight(1f).height(68.dp).padding(top = 4.dp))
                     Spacer(Modifier.width(4.dp))
                     Column(Modifier.width(160.dp).height(68.dp)) {
-                        Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // End-aligned so the last icon and the pane-mode pill
+                        // below share the same right edge.
+                        Row(
+                            Modifier.fillMaxWidth().height(36.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             IconButton(onClick = { vm.setSearchActive(true) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.explorer_filter)) }
                             IconButton(onClick = {
                                 if (RemoteUri.isRemote(activePane.path)) {
@@ -695,6 +708,7 @@ fun ExplorerScreen(
                 pane = pane,
                 horizontalItems = dual && horizontalSplit,
                 singlePane = !dual,
+                bottomInset = listBottomInset,
                 // Redesign v2: no grid/layout button in dual-pane.
                 onLayoutClick = if (!dual) onLayoutClickLambda else null,
                 isGrid = settings.list.viewMode == ir.solina.files.core.model.ViewMode.GRID,
@@ -724,7 +738,7 @@ fun ExplorerScreen(
         ) { isVertical ->
             if (isVertical) {
                 Column(
-                    Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                    Modifier.fillMaxSize().padding(horizontal = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     listOf(Pane.LEFT to leftWeight, Pane.RIGHT to rightWeight).forEach { (pane, w) ->
@@ -738,7 +752,7 @@ fun ExplorerScreen(
                 }
             } else {
                 Row(
-                    Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                    Modifier.fillMaxSize().padding(horizontal = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     listOf(Pane.LEFT to leftWeight, Pane.RIGHT to rightWeight).forEach { (pane, w) ->
@@ -792,18 +806,11 @@ fun ExplorerScreen(
             val floatingZones = settings.actions.floating.zones
             // Only actions assigned to Quick are rendered as floating buttons; the other
             // stored zones are intentionally not surfaced in an overflow/menu.
-            val floatingVisibleActions = floatingZones.getOrNull(0).orEmpty()
-                .filterNot { !dual && (it == FloatingAction.ORIENTATION || it == FloatingAction.SWAP_PANES) }
-                // Redesign v2: the layout toggle lives in the path header now,
-                // not floating over the file list.
-                .filterNot { it == FloatingAction.VIEW_LAYOUT }
-                // Redesign v2: the pane switch lives in the new mode bar now,
-                // not floating over the file list.
-                .filterNot { it == FloatingAction.PANE_MODE }
+            val floatingVisibleActions = visibleFloatingActions(floatingZones.getOrNull(0).orEmpty(), dual)
             floatingVisibleActions.forEach { action ->
                 when (action) {
                 FloatingAction.HOME -> {
-                FloatingActionButton(
+                SmallFloatingActionButton(
                     onClick = { vm.goHome(active); quickCreateExpanded = false; layoutMenuExpanded = false },
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -813,7 +820,7 @@ fun ExplorerScreen(
             
                 }
                 FloatingAction.REFRESH -> {
-                FloatingActionButton(
+                SmallFloatingActionButton(
                     onClick = { vm.refresh(active); quickCreateExpanded = false; layoutMenuExpanded = false },
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -823,7 +830,7 @@ fun ExplorerScreen(
             
                 }
                 FloatingAction.BOOKMARKS -> {
-                    FloatingActionButton(
+                    SmallFloatingActionButton(
                         onClick = { dialog = Dialog.Bookmarks; quickCreateExpanded = false; layoutMenuExpanded = false },
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -833,7 +840,7 @@ fun ExplorerScreen(
                 }
                 FloatingAction.SWAP_PANES -> {
                 if (dual) {
-                FloatingActionButton(
+                SmallFloatingActionButton(
                     onClick = { vm.swapPanes() },
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -912,16 +919,10 @@ fun ExplorerScreen(
                                     quickCreateExpanded = !quickCreateExpanded
                                     layoutMenuExpanded = false
                                 },
-                                containerColor = if (quickCreateExpanded) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest
-                                },
-                                contentColor = if (quickCreateExpanded) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
+                                // The one primary action: always the brand colour,
+                                // so it stands apart from the small neutral buttons.
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             ) {
                                 Icon(
                                     Icons.Rounded.Add,
@@ -933,10 +934,10 @@ fun ExplorerScreen(
                     }
                 }
                 FloatingAction.ORIENTATION -> {
-                FloatingActionButton(
+                SmallFloatingActionButton(
                     onClick = { horizontalSplit = !horizontalSplit },
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
                     Icon(
                         imageVector = if (horizontalSplit) Icons.Rounded.ViewAgenda else Icons.Rounded.ViewColumn,
@@ -950,15 +951,15 @@ fun ExplorerScreen(
                 // stays exhaustive over FloatingAction.
                 FloatingAction.VIEW_LAYOUT -> Unit
                 FloatingAction.PANE_MODE -> {
-                FloatingActionButton(
+                SmallFloatingActionButton(
                     onClick = {
                         if (!dual && settings.list.viewMode == ir.solina.files.core.model.ViewMode.GRID) vm.toggleViewMode()
                         vm.setDualPanePreferred(!dual)
                         quickCreateExpanded = false
                         layoutMenuExpanded = false
                     },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
                     Icon(
                         imageVector = if (dual) Icons.Rounded.ViewColumn else Icons.Rounded.ViewAgenda,
@@ -1219,6 +1220,27 @@ fun ExplorerScreen(
     }
 }
 
+/**
+ * The floating buttons that are really drawn. Shared by the button stack and
+ * by [floatingStackHeight], so the list's bottom inset always matches it.
+ * Which actions float is the user's own choice (the "Quick" zone of the action
+ * layout), so this never adds or removes one — it only mirrors the filters.
+ */
+private fun visibleFloatingActions(configured: List<FloatingAction>, dual: Boolean): List<FloatingAction> =
+    configured
+        .filterNot { !dual && (it == FloatingAction.ORIENTATION || it == FloatingAction.SWAP_PANES) }
+        // Redesign v2: the layout toggle lives in the path header and the pane
+        // switch in the mode bar, not floating over the file list.
+        .filterNot { it.retired }
+
+/** Height of the floating stack: 56dp create button, 40dp small ones, 10dp gaps. */
+private fun floatingStackHeight(actions: List<FloatingAction>): Dp {
+    if (actions.isEmpty()) return 8.dp
+    val buttons = actions.sumOf { if (it == FloatingAction.CREATE) 56 else 40 }
+    // Capped so a long Quick zone cannot eat half of a pane.
+    return (buttons + 10 * (actions.size - 1) + 12).dp.coerceAtMost(200.dp)
+}
+
 @Composable
 private fun ExplorerTitle(pane: PaneState, visible: List<FileItem>, modifier: Modifier = Modifier) {
     Column(modifier) {
@@ -1227,8 +1249,8 @@ private fun ExplorerTitle(pane: PaneState, visible: List<FileItem>, modifier: Mo
         // gets it from TopAppBar. The subtitle is labelLarge (14sp,
         // 20dp line) so it reads bigger. Approximate alignment
         // (±2-3dp): title center 18dp = icons center 18dp; subtitle
-        // center 54dp vs pill center 52dp (2dp off, in tolerance).
-        // Title 4..32, gap 32..44, subtitle 44..64.
+        // The subtitle sits right under the title (2dp gap), not level
+        // with the pill. Title 4..32, gap 32..34, subtitle 34..54.
         Text(
             "Solina Files",
             style = MaterialTheme.typography.titleLarge,
@@ -1236,7 +1258,7 @@ private fun ExplorerTitle(pane: PaneState, visible: List<FileItem>, modifier: Mo
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             countsLine(visible),
             style = MaterialTheme.typography.labelLarge,
@@ -1326,13 +1348,16 @@ private fun PaneModeMiniBar(
     val colors = MaterialTheme.colorScheme
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val density = LocalDensity.current
-    // Fixed 56dp segments + 4dp gap, so the pill step is constant and no
+    // Fixed 57dp segments + 4dp gap, so the pill step is constant and no
     // measurement pass is needed.
-    val segmentWidthPx = with(density) { 56.dp.roundToPx() }
+    val segmentWidthPx = with(density) { 57.dp.roundToPx() }
     val spacingPx = with(density) { 4.dp.roundToPx() }
     val pillOffset = rememberPillOffset(pillOffsetX(if (dual) 0 else 1, segmentWidthPx + spacingPx, rtl))
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        // The pill is 120dp wide (2 x 57dp segments + 4dp gap + 2dp frame) and
+        // inset 16dp from the end: its left edge sits under the search icon
+        // and its right edge under the overflow dots of the 4 x 36dp icon row.
+        Modifier.fillMaxWidth().padding(end = 16.dp),
         horizontalArrangement = Arrangement.End,
     ) {
         Surface(
@@ -1342,7 +1367,7 @@ private fun PaneModeMiniBar(
             Box(Modifier.padding(1.dp)) {
                 GlidingPill(
                     offset = pillOffset,
-                    width = 56.dp,
+                    width = 57.dp,
                     height = 30.dp,
                     color = colors.primaryContainer,
                     shape = RoundedCornerShape(13.dp),
@@ -1382,7 +1407,7 @@ private fun PaneModeMiniSegment(
         // background; the segment itself stays transparent.
         color = androidx.compose.ui.graphics.Color.Transparent,
         contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-        modifier = modifier.size(width = 56.dp, height = 30.dp),
+        modifier = modifier.size(width = 57.dp, height = 30.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(painter = icon, contentDescription = contentDescription, modifier = Modifier.size(20.dp))

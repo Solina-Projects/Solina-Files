@@ -28,6 +28,23 @@ object KindPalette {
         FileKind.ENCRYPTED -> 320.0
     }
 
+    private val glyphCache = HashMap<Pair<FileKind, Boolean>, Color>()
+
+    /**
+     * Tint for a bare file/folder glyph drawn straight on the surface. The
+     * container/content pair above is meant for tiles; its tone-30 content
+     * turned every folder into a heavy navy shape, so glyphs use a mid tone.
+     */
+    fun glyph(kind: FileKind, colorful: Boolean, scheme: ColorScheme, dark: Boolean): Color {
+        val hue = hue(kind)
+        if (!colorful || hue == null) return scheme.onSurfaceVariant
+        return synchronized(glyphCache) {
+            glyphCache.getOrPut(kind to dark) {
+                Color(TonalPalette.fromHueAndChroma(hue, 48.0).tone(if (dark) 80 else 50))
+            }
+        }
+    }
+
     private val cache = HashMap<Pair<FileKind, Boolean>, KindColors>()
 
     fun colors(kind: FileKind, colorful: Boolean, scheme: ColorScheme, dark: Boolean): KindColors {

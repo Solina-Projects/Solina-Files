@@ -26,14 +26,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -107,6 +108,24 @@ private val IdleDropAnimation = DropAnimation(
     spin = mutableFloatStateOf(0f),
 )
 
+/** Leading icon box and icon-to-text gap of a list row. */
+internal class RowGeometry(val iconSize: Dp, val gap: Dp)
+
+/**
+ * Shared by [FileRow] and the ".." parent row, so the arrow tile sits in the
+ * same icon column as the file icons (their centres were ~9dp apart).
+ */
+internal fun rowGeometry(singlePane: Boolean, density: UiDensity): RowGeometry {
+    val layoutScale = if (!singlePane) 1f else when (density) { UiDensity.COMPACT -> 1.5f; UiDensity.COMFORTABLE -> 2.5f; UiDensity.LARGE -> 3.5f }
+    val listIconScale = if (!singlePane) 1f else when (density) { UiDensity.COMPACT -> 1.1f; UiDensity.COMFORTABLE, UiDensity.LARGE -> 1f }
+    val listSpacingScale = if (!singlePane) 1f else when (density) { UiDensity.COMPACT -> 1f; UiDensity.COMFORTABLE, UiDensity.LARGE -> 0.5f }
+    // Redesign v2: in dual-pane the icons are a fixed 1.5x the normal size
+    // (COMFORTABLE 36dp -> 54dp), independent of density and of single-pane settings.
+    val icon = if (!singlePane) 54.dp else density.iconDp.dp * layoutScale * listIconScale
+    val gap = (if (density.iconDp <= 30) 8.dp else 10.dp) * listSpacingScale
+    return RowGeometry(icon, gap)
+}
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FileRow(
@@ -138,17 +157,13 @@ fun FileRow(
     // back into view, is what made single-pane scrolling stutter. The
     // ViewModel computes it once per directory visit and passes it in.
     val layoutScale = if (!singlePane) 1f else when (density) { UiDensity.COMPACT -> 1.5f; UiDensity.COMFORTABLE -> 2.5f; UiDensity.LARGE -> 3.5f }
-    val listIconScale = if (!singlePane) 1f else when (density) { UiDensity.COMPACT -> 1.1f; UiDensity.COMFORTABLE, UiDensity.LARGE -> 1f }
-    val listSpacingScale = if (!singlePane) 1f else when (density) { UiDensity.COMPACT -> 1f; UiDensity.COMFORTABLE, UiDensity.LARGE -> 0.5f }
+    val geo = rowGeometry(singlePane, density)
     val fontScale = if (singlePane) when (density) { UiDensity.COMPACT -> 1f; UiDensity.COMFORTABLE -> 1.05f; UiDensity.LARGE -> 1.1f } else 1f
     // Redesign v2: in dual-pane the font is fixed at the normal size too
     // (COMFORTABLE 14/11), independent of the single-pane density setting.
     val nameSp = if (!singlePane) 14 else density.nameSp
     val metaSp = if (!singlePane) 11 else density.metaSp
-    // Redesign v2: in dual-pane the icons are a fixed 1.5x the normal size
-    // (COMFORTABLE 36dp -> 54dp), independent of density and of single-pane
-    // settings.
-    val iconSize = if (!singlePane) 54.dp else density.iconDp.dp * layoutScale * listIconScale
+    val iconSize = geo.iconSize
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.96f else 1f, motion.fastSpatialSpec(), label = "press")
@@ -213,7 +228,7 @@ fun FileRow(
                 Leading(item, kind, selected, showThumbnail, iconSize, if (iconTapSelects) onIconClick else null)
             }
         }
-        Spacer(Modifier.width((if (density.iconDp <= 30) 8.dp else 10.dp) * listSpacingScale))
+        Spacer(Modifier.width(geo.gap))
         Column(Modifier.weight(1f)) {
             Text(
                 isolated(Formatters.displayName(item.name, item.isDirectory, list.showExtensions)),
@@ -225,7 +240,52 @@ fun FileRow(
             val date = if (list.showDate) Formatters.listDate(item.lastModified, list.dateStyle, list.use24Hour) else null
             val info = trailingInfo(item, list, singlePane, folderStats)
             if (date != null || info != null) {
+                // The size/count icons are decorative (the text next to
+                // them carries the meaning). DataUsage was a ring that
+                // read as a loading spinner, so folders use Storage.
+                val infoRow: @Composable (Dp) -> Unit = { startPad ->
+                    if (info != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = startPad)) {
+                            Icon(Icons.Rounded.Storage, contentDescription = null, modifier = Modifier.size(13.dp), tint = colors.onSurfaceVariant)
+                            Spacer(Modifier.width(3.dp))
+                            // Single pane: size and count sit in fixed-width columns, so
+                            // the icons and numbers line up from row to row (folders
+                            // and files share the size column; files leave the count
+                            // column empty).
+                            Text(
+                                info.first,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = (metaSp * fontScale).sp,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                textAlign = if (singlePane) TextAlign.End else TextAlign.Start,
+                                modifier = if (singlePane) Modifier.widthIn(min = 52.dp) else Modifier,
+                            )
+                            if (info.second != null) {
+                                Spacer(Modifier.width(10.dp))
+                                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(13.dp), tint = colors.onSurfaceVariant)
+                                Spacer(Modifier.width(3.dp))
+                                Text(
+                                    info.second.orEmpty(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = (metaSp * fontScale).sp,
+                                    color = colors.onSurfaceVariant,
+                                    maxLines = 1,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.widthIn(min = 32.dp),
+                                )
+                            } else if (singlePane) {
+                                Spacer(Modifier.width(10.dp + 13.dp + 3.dp + 32.dp))
+                            }
+                        }
+                    }
+                }
+                // Narrow dual-pane rows: the size comes first and the date
+                // gives way (it used to be cut to "Nov 23, 2…" next to the
+                // size). Single pane keeps date left, size right.
+                val sizeFirst = !singlePane && info != null
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (sizeFirst) infoRow(0.dp)
                     Text(
                         date.orEmpty(),
                         style = MaterialTheme.typography.labelSmall,
@@ -233,19 +293,9 @@ fun FileRow(
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).padding(start = if (sizeFirst && date != null) 8.dp else 0.dp),
                     )
-                    if (info != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 6.dp)) {
-                            Icon(Icons.Rounded.DataUsage, contentDescription = "حجم", modifier = Modifier.size(12.dp), tint = colors.onSurfaceVariant)
-                            Text(info.first, style = MaterialTheme.typography.labelSmall, fontSize = (metaSp * fontScale).sp, color = colors.onSurfaceVariant, maxLines = 1)
-                            info.second?.let { count ->
-                                Spacer(Modifier.width(6.dp))
-                                Icon(Icons.Rounded.FolderOpen, contentDescription = "تعداد فایل‌های پوشه", modifier = Modifier.size(12.dp), tint = colors.onSurfaceVariant)
-                                Text(count, style = MaterialTheme.typography.labelSmall, fontSize = (metaSp * fontScale).sp, color = colors.onSurfaceVariant, maxLines = 1)
-                            }
-                        }
-                    }
+                    if (!sizeFirst) infoRow(8.dp)
                 }
             }
         }
@@ -549,10 +599,10 @@ private fun ApkIconOrKind(item: FileItem, kind: FileKind, size: Dp, shape: Shape
 }
 
 @Composable
-private fun KindIcon(item: FileItem, kind: FileKind, iconSize: Dp, shape: Shape, contentPaddingFraction: Float = 0.22f) {
+private fun KindIcon(item: FileItem, kind: FileKind, iconSize: Dp, shape: Shape, contentPaddingFraction: Float = 0.12f) {
     val colors = MaterialTheme.colorScheme
     // PERF_AUDIT_2 item 15: narrow appearance slice only (see FileRow).
-    val tile = KindPalette.colors(kind, LocalAppearancePrefs.current.colorfulIcons, colors, colors.background.luminance() < 0.5f)
+    val glyph = KindPalette.glyph(kind, LocalAppearancePrefs.current.colorfulIcons, colors, colors.background.luminance() < 0.5f)
     // Show the file-type symbol by itself: no colored tile/background or inset.
     Box(
         Modifier.size(iconSize),
@@ -565,14 +615,14 @@ private fun KindIcon(item: FileItem, kind: FileKind, iconSize: Dp, shape: Shape,
             Icon(
                 Icons.Rounded.Folder,
                 contentDescription = stringResource(kind.label),
-                tint = tile.content,
+                tint = glyph,
                 modifier = Modifier.fillMaxSize().padding(iconSize * 0.08f),
             )
         } else {
             Icon(
                 kind.icon,
                 contentDescription = stringResource(kind.label),
-                tint = tile.content,
+                tint = glyph,
                 modifier = Modifier.padding(iconSize * contentPaddingFraction),
             )
         }

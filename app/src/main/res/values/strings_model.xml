@@ -7,6 +7,10 @@
     <string name="model_browse_swap">Swap panes</string>
     <string name="model_browse_orientation">Change pane orientation</string>
     <string name="model_browse_swap_panes">Swap pane positions</string>
+    <string name="explorer_orient_side_by_side">Arrange panes side by side</string>
+    <string name="explorer_orient_stacked">Stack panes vertically</string>
+    <string name="explorer_activate_right_pane">Activate right pane</string>
+    <string name="explorer_activate_left_pane">Activate left pane</string>
     <string name="model_browse_up">Parent folder</string>
     <string name="model_browse_home">Home</string>
     <string name="model_browse_refresh">Refresh</string>

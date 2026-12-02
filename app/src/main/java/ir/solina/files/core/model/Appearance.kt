@@ -82,7 +82,10 @@ data class AppearancePrefs(
     // UI came out washed-out pale pink on most phones. The Solina seed owns the palette now.
     val wallpaperColors: Boolean = false,
     val seed: Int = ThemeSeeds.SOLINA_EXPRESSIVE,
-    val style: ThemeStyle = ThemeStyle.EXPRESSIVE,
+    // TONAL_SPOT keeps the primary colour on the seed's own hue. EXPRESSIVE
+    // rotates the primary hue by 240 degrees, so the purple seed produced a
+    // teal primary on purple-tinted surfaces.
+    val style: ThemeStyle = ThemeStyle.TONAL_SPOT,
     val contrast: ContrastLevel = ContrastLevel.MEDIUM,
     val pureBlack: Boolean = false,
     val textScale: Float = 1f,

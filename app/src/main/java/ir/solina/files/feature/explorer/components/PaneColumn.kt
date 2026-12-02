@@ -8,6 +8,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.animation.slideInHorizontally
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -168,6 +170,9 @@ fun PaneColumn(
     // buttons, into the path header's end corner.
     onLayoutClick: (() -> Unit)? = null,
     isGrid: Boolean = false,
+    // Slack under the last row: lets the list scroll clear of the floating
+    // buttons, whose stack height depends on how many the user enabled.
+    bottomInset: Dp = 88.dp,
 ) {
     val motion = MaterialTheme.motionScheme
     val activate by rememberUpdatedState(onActivate)
@@ -272,6 +277,7 @@ fun PaneColumn(
                     drag = drag,
                     horizontalItems = horizontalItems,
                     singlePane = singlePane,
+                    bottomInset = bottomInset,
                 )
             }
         }
@@ -319,13 +325,14 @@ private fun FolderList(
     horizontalItems: Boolean = false,
     singlePane: Boolean = false,
     folderStats: Map<String, Pair<Long, Int>> = emptyMap(),
+    bottomInset: Dp = 88.dp,
 ) {
     if (horizontalItems) {
         FolderHorizontalList(folder, selected, scrollMemory, refreshing, onRefresh, onUp, onOpen, onToggleSelect, onItemMenu, pane, drag)
         return
     }
     if (LocalSettings.current.list.viewMode == ViewMode.GRID) {
-        FolderGrid(folder, selected, scrollMemory, refreshing, onRefresh, onUp, onOpen, onToggleSelect, onItemMenu, pane, drag, singlePane)
+        FolderGrid(folder, selected, scrollMemory, refreshing, onRefresh, onUp, onOpen, onToggleSelect, onItemMenu, pane, drag, singlePane, bottomInset)
         return
     }
     val motion = MaterialTheme.motionScheme
@@ -393,12 +400,15 @@ private fun FolderList(
         modifier = Modifier
             .fillMaxSize()
             .then(if (drag != null) Modifier.onGloballyPositioned { drag.scrollers[pane.ordinal] = PaneScroller(it.boundsInRoot(), listState) { d -> listState.scrollBy(d) } } else Modifier),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        // Bottom inset: the last rows scroll up clear of the floating buttons.
+        // Side gutter: pane container 6dp + row padding 6dp = 12dp, the same
+        // margin as the header, tabs and path bar.
+        contentPadding = PaddingValues(start = 0.dp, top = 4.dp, end = 0.dp, bottom = bottomInset),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (hasParent) {
             item(key = PARENT_KEY, contentType = PARENT_KEY) {
-                ParentRow(onClick = onUp, look = links.parent())
+                ParentRow(onClick = onUp, look = links.parent(), singlePane = singlePane)
             }
         }
         if (folder.items.isEmpty()) {
@@ -516,7 +526,7 @@ private fun FolderHorizontalList(
             Box(
                 Modifier.align(Alignment.TopStart).fillMaxWidth(0.45f).padding(horizontal = 4.dp, vertical = 2.dp),
             ) {
-                ParentRow(onClick = onUp, look = links.parent())
+                ParentRow(onClick = onUp, look = links.parent(), compactSlot = true)
             }
         }
     }
@@ -537,6 +547,7 @@ private fun FolderGrid(
     pane: Pane,
     drag: FileDragState?,
     singlePane: Boolean = false,
+    bottomInset: Dp = 88.dp,
 ) {
     val motion = MaterialTheme.motionScheme
     val hasParent = folder.path != "/"
@@ -594,7 +605,7 @@ private fun FolderGrid(
                 .fillMaxSize()
                 .testTag("file-grid")
                 .then(if (drag != null) Modifier.onGloballyPositioned { drag.scrollers[pane.ordinal] = PaneScroller(it.boundsInRoot(), gridState) { d -> gridState.scrollBy(d) } } else Modifier),
-            contentPadding = PaddingValues(4.dp),
+            contentPadding = PaddingValues(start = 0.dp, top = 4.dp, end = 0.dp, bottom = bottomInset),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -653,8 +664,17 @@ private fun ParentTile(onClick: () -> Unit, look: DropLook = DropLook.NONE) {
 }
 
 @Composable
-private fun ParentRow(onClick: () -> Unit, look: DropLook = DropLook.NONE) {
+private fun ParentRow(
+    onClick: () -> Unit,
+    look: DropLook = DropLook.NONE,
+    singlePane: Boolean = false,
+    // The strip over the horizontal tile pane has no file-icon column to
+    // line up with, so it keeps a compact slot.
+    compactSlot: Boolean = false,
+) {
     val colors = MaterialTheme.colorScheme
+    val rowGeo = rowGeometry(singlePane, LocalUiDensity.current)
+    val geo = if (compactSlot) RowGeometry(iconSize = 40.dp, gap = 12.dp) else rowGeo
     val anim = rememberDropAnimation(look)
     Row(
         Modifier
@@ -663,22 +683,28 @@ private fun ParentRow(onClick: () -> Unit, look: DropLook = DropLook.NONE) {
             .clip(RoundedCornerShape(14.dp))
             .background(if (look.hovered) colors.primaryContainer.copy(alpha = 0.6f) else Color.Transparent)
             .clickable(onClickLabel = stringResource(R.string.explorer_parent_folder), onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Slim parent row (~36dp instead of ~52dp): it sits above every
+        // file, so each dp here is a dp less list on screen.
+        // The slot is as wide as a file row's icon box (same centre line as the
+        // file icons) but only 32dp tall, so the row stays slim.
         DropHalo(anim, look.anchor) {
-            Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.ArrowUpward, contentDescription = null, tint = colors.onSurfaceVariant)
+            Box(Modifier.width(geo.iconSize).height(32.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(colors.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.ArrowUpward, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                }
             }
         }
         Text(
             "..",
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 12.dp),
+            modifier = Modifier.padding(start = geo.gap),
         )
     }
 }
@@ -760,22 +786,24 @@ private fun PathHeader(
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 2.dp, vertical = 2.dp)
+            // 6dp here + 6dp pane container = the shared 12dp side gutter.
+            .padding(horizontal = 6.dp, vertical = 2.dp)
             .combinedClickable(onClick = {}, onLongClick = onLongPress, onLongClickLabel = stringResource(R.string.explorer_jump_to_path)),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
             // Redesign v2: a storage mark up front so the bar reads as a
-            // designed header, shrunk for the slim bar.
+            // designed header. Still slim (~36dp), but the mark, text and
+            // badges are large enough to read without shrinking hacks.
             Box(
-                Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(colors.primaryContainer),
+                Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(colors.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Folder, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(12.dp))
+                Icon(Icons.Rounded.Folder, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(16.dp))
             }
-            Spacer(Modifier.width(5.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 isolated(shownPath),
-                style = MaterialTheme.typography.titleSmall.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize * 0.85f).asPath(),
+                style = MaterialTheme.typography.titleSmall.asPath(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -783,43 +811,42 @@ private fun PathHeader(
             AnimatedVisibility(visible = viaRoot, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
                 Text(
                     stringResource(R.string.explorer_badge_root),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize * 0.85f),
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = colors.onTertiary,
                     maxLines = 1,
                     modifier = Modifier
-                        .padding(start = 5.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .padding(start = 8.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(colors.tertiary)
-                        .padding(horizontal = 4.dp, vertical = 0.dp),
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
             AnimatedVisibility(visible = readOnly, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
                 Text(
                     stringResource(R.string.explorer_badge_read_only),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize * 0.85f),
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = colors.onSecondaryContainer,
                     maxLines = 1,
                     modifier = Modifier
-                        .padding(start = 5.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .padding(start = 8.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(colors.secondaryContainer)
-                        .padding(horizontal = 4.dp, vertical = 0.dp)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                         .testTag("read-only-badge"),
                 )
             }
             AnimatedVisibility(visible = loading, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
-                CircularProgressIndicator(Modifier.padding(start = 5.dp).size(10.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.padding(start = 8.dp).size(14.dp), strokeWidth = 2.dp)
             }
             // Redesign v2: the grid/list layout toggle lives here now, in the
             // header's end corner — it used to float over the file list.
             if (onLayoutClick != null) {
-                // Bigger touch target (48x24dp) around the small 24dp
-                // visual, so the slim bar stays slim: the button looks
-                // the same, but is much easier to tap.
+                // 48x32dp touch target around the 28dp visual, so the
+                // bar stays slim while the button is easy to tap.
                 Box(
-                    Modifier.padding(start = 5.dp).size(48.dp, 24.dp).clip(CircleShape).clickable { onLayoutClick() },
+                    Modifier.padding(start = 8.dp).size(48.dp, 32.dp).clip(CircleShape).clickable { onLayoutClick() },
                     contentAlignment = Alignment.Center,
                 ) {
                     // Redesign v2: the button has its own ground (surface + outline),
@@ -829,7 +856,7 @@ private fun PathHeader(
                         color = colors.surfaceContainerHighest,
                         contentColor = colors.onSurfaceVariant,
                         border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant),
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(28.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             androidx.compose.animation.AnimatedContent(
@@ -840,7 +867,7 @@ private fun PathHeader(
                                 Icon(
                                     if (grid) Icons.Rounded.GridView else Icons.Rounded.ViewList,
                                     contentDescription = stringResource(R.string.settings_entry_view_mode),
-                                    modifier = Modifier.size(12.dp),
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         }
