@@ -537,7 +537,13 @@ fun ExplorerScreen(
                     ExplorerTitle(activePane, activeVisible, Modifier.weight(1f).height(68.dp).padding(top = 4.dp))
                     Spacer(Modifier.width(4.dp))
                     Column(Modifier.width(160.dp).height(68.dp)) {
-                        Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // End-aligned so the last icon and the pane-mode pill
+                        // below share the same right edge.
+                        Row(
+                            Modifier.fillMaxWidth().height(36.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             IconButton(onClick = { vm.setSearchActive(true) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.explorer_filter)) }
                             IconButton(onClick = {
                                 if (RemoteUri.isRemote(activePane.path)) {
@@ -1243,8 +1249,8 @@ private fun ExplorerTitle(pane: PaneState, visible: List<FileItem>, modifier: Mo
         // gets it from TopAppBar. The subtitle is labelLarge (14sp,
         // 20dp line) so it reads bigger. Approximate alignment
         // (±2-3dp): title center 18dp = icons center 18dp; subtitle
-        // center 54dp vs pill center 52dp (2dp off, in tolerance).
-        // Title 4..32, gap 32..44, subtitle 44..64.
+        // The subtitle sits right under the title (2dp gap), not level
+        // with the pill. Title 4..32, gap 32..34, subtitle 34..54.
         Text(
             "Solina Files",
             style = MaterialTheme.typography.titleLarge,
@@ -1252,7 +1258,7 @@ private fun ExplorerTitle(pane: PaneState, visible: List<FileItem>, modifier: Mo
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             countsLine(visible),
             style = MaterialTheme.typography.labelLarge,
@@ -1348,7 +1354,9 @@ private fun PaneModeMiniBar(
     val spacingPx = with(density) { 4.dp.roundToPx() }
     val pillOffset = rememberPillOffset(pillOffsetX(if (dual) 0 else 1, segmentWidthPx + spacingPx, rtl))
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        // End inset 6dp = the 36dp icon button's inner gap, so the pill's
+        // right edge lines up with the last icon above it.
+        Modifier.fillMaxWidth().padding(end = 6.dp),
         horizontalArrangement = Arrangement.End,
     ) {
         Surface(
