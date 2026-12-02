@@ -277,6 +277,7 @@ fun PaneColumn(
                     drag = drag,
                     horizontalItems = horizontalItems,
                     singlePane = singlePane,
+                    bottomInset = bottomInset,
                 )
             }
         }
@@ -324,13 +325,14 @@ private fun FolderList(
     horizontalItems: Boolean = false,
     singlePane: Boolean = false,
     folderStats: Map<String, Pair<Long, Int>> = emptyMap(),
+    bottomInset: Dp = 88.dp,
 ) {
     if (horizontalItems) {
         FolderHorizontalList(folder, selected, scrollMemory, refreshing, onRefresh, onUp, onOpen, onToggleSelect, onItemMenu, pane, drag)
         return
     }
     if (LocalSettings.current.list.viewMode == ViewMode.GRID) {
-        FolderGrid(folder, selected, scrollMemory, refreshing, onRefresh, onUp, onOpen, onToggleSelect, onItemMenu, pane, drag, singlePane)
+        FolderGrid(folder, selected, scrollMemory, refreshing, onRefresh, onUp, onOpen, onToggleSelect, onItemMenu, pane, drag, singlePane, bottomInset)
         return
     }
     val motion = MaterialTheme.motionScheme
@@ -545,6 +547,7 @@ private fun FolderGrid(
     pane: Pane,
     drag: FileDragState?,
     singlePane: Boolean = false,
+    bottomInset: Dp = 88.dp,
 ) {
     val motion = MaterialTheme.motionScheme
     val hasParent = folder.path != "/"
