@@ -83,6 +83,7 @@ import ir.solina.files.core.data.SolinaSettings
 import ir.solina.files.core.model.ActionLayout
 import ir.solina.files.core.model.BrowseAction
 import ir.solina.files.core.model.FloatingAction
+import ir.solina.files.core.model.retired
 import ir.solina.files.core.model.SelectionAction
 import ir.solina.files.core.model.SheetAction
 import ir.solina.files.core.model.SheetGroup
@@ -179,8 +180,8 @@ fun ToolbarPage(settings: SolinaSettings, act: SettingsActions, onBack: () -> Un
                     ToolbarTab.FLOATING -> {
                         val editableFloating = Zoned(
                             listOf(
-                                layout.floating.zones.getOrNull(0).orEmpty(),
-                                layout.floating.zones.getOrNull(1).orEmpty() + layout.floating.zones.getOrNull(2).orEmpty(),
+                                layout.floating.zones.getOrNull(0).orEmpty().filterNot { it.retired },
+                                (layout.floating.zones.getOrNull(1).orEmpty() + layout.floating.zones.getOrNull(2).orEmpty()).filterNot { it.retired },
                             ),
                         )
                         var preview by remember(layout.floating) { mutableStateOf(editableFloating) }

@@ -275,6 +275,13 @@ enum class FloatingAction(@StringRes val label: Int) {
     BOOKMARKS(R.string.model_browse_bookmarks),
 }
 
+/**
+ * Actions that moved elsewhere (path header / mode bar) and are no longer
+ * drawn as floating buttons. Settings and the explorer both skip them.
+ */
+val FloatingAction.retired: Boolean
+    get() = this == FloatingAction.VIEW_LAYOUT || this == FloatingAction.PANE_MODE
+
 data class ActionLayout(
     val browse: Zoned<BrowseAction> = DEFAULT_BROWSE,
     val selection: Zoned<SelectionAction> = DEFAULT_SELECTION,

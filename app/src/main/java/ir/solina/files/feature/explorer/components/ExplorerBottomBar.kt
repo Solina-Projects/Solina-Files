@@ -326,24 +326,22 @@ private fun BrowseActions(
                 BrowseAction.PANE_MODE -> Unit
                 BrowseAction.ORIENTATION -> if (dual) BarButton(
                     icon = if (horizontalSplit) Icons.Rounded.ViewColumn else Icons.Rounded.ViewAgenda,
-                    description = if (horizontalSplit) "چیدن پنل‌ها کنار هم" else "چیدن پنل‌ها روی هم",
+                    description = stringResource(if (horizontalSplit) R.string.explorer_orient_side_by_side else R.string.explorer_orient_stacked),
                 ) { onToggleOrientation() }
                 BrowseAction.SWAP_PANES -> if (dual) BarButton(
                     icon = Icons.Rounded.SwapHoriz,
-                    description = if (activeIsLeft) "فعال‌کردن پنل راست" else "فعال‌کردن پنل چپ",
+                    description = stringResource(if (activeIsLeft) R.string.explorer_activate_right_pane else R.string.explorer_activate_left_pane),
                 ) { onSwapPane() }
                 BrowseAction.SWAP -> BarButton(
                     icon = actionIcon(action),
                     description = actionText(action),
                     enabled = enabled(action),
                 ) { runAction(action) }
-                else -> if (action.available(context)) {
-                    BarButton(
-                        icon = actionIcon(action),
-                        description = actionText(action),
-                        enabled = enabled(action),
-                    ) { runAction(action) }
-                }
+                else -> BarButton(
+                    icon = actionIcon(action),
+                    description = actionText(action),
+                    enabled = enabled(action),
+                ) { runAction(action) }
             }
         }
         Box {

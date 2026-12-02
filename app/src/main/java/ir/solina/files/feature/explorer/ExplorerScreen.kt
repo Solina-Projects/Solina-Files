@@ -116,6 +116,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -129,6 +130,7 @@ import ir.solina.files.core.archive.ArchiveFormat
 import ir.solina.files.core.fs.Conflict
 import ir.solina.files.core.model.FileItem
 import ir.solina.files.core.model.FloatingAction
+import ir.solina.files.core.model.retired
 import ir.solina.files.core.open.Opener
 import ir.solina.files.core.remote.RemoteProtocol
 import ir.solina.files.core.remote.RemoteUri
@@ -1223,13 +1225,14 @@ private fun visibleFloatingActions(configured: List<FloatingAction>, dual: Boole
         .filterNot { !dual && (it == FloatingAction.ORIENTATION || it == FloatingAction.SWAP_PANES) }
         // Redesign v2: the layout toggle lives in the path header and the pane
         // switch in the mode bar, not floating over the file list.
-        .filterNot { it == FloatingAction.VIEW_LAYOUT || it == FloatingAction.PANE_MODE }
+        .filterNot { it.retired }
 
 /** Height of the floating stack: 56dp create button, 40dp small ones, 10dp gaps. */
 private fun floatingStackHeight(actions: List<FloatingAction>): Dp {
     if (actions.isEmpty()) return 8.dp
     val buttons = actions.sumOf { if (it == FloatingAction.CREATE) 56 else 40 }
-    return (buttons + 10 * (actions.size - 1) + 12).dp
+    // Capped so a long Quick zone cannot eat half of a pane.
+    return (buttons + 10 * (actions.size - 1) + 12).dp.coerceAtMost(200.dp)
 }
 
 @Composable
