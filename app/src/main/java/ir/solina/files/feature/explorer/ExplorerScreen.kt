@@ -450,7 +450,7 @@ fun ExplorerScreen(
     val onSwapPane = remember(vm) { vm::swapPanes }
     // File lists end this far above the bottom bar, so their last rows can be
     // scrolled clear of the floating buttons (none drawn while searching).
-    val listBottomInset = if (searchActive) 8.dp else floatingStackHeight(
+    val listBottomInset = if (searchActive || activePane.hasSelection) 8.dp else floatingStackHeight(
         visibleFloatingActions(settings.actions.floating.zones.getOrNull(0).orEmpty(), dual),
     )
 
@@ -797,7 +797,7 @@ fun ExplorerScreen(
             )
         }
     }
-    if (!searchActive) {
+    if (!searchActive && !activePane.hasSelection) {
         Column(
             modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(end = 16.dp, bottom = 84.dp),
             horizontalAlignment = androidx.compose.ui.Alignment.End,
@@ -1065,6 +1065,7 @@ fun ExplorerScreen(
         Dialog.Delete -> DeleteDialog(
             count = activePane.selected.size,
             recycleByDefault = settings.trashByDefault,
+            server = if (isRemotePane(active) && !isVaultPane(active)) displayPath(activePane.path) else null,
             allowRecycle = remember(active, activePane.path, activePane.viaRoot) { vm.canRecycle(active) },
             onConfirm = { toBin -> vm.deleteSelection(active, toBin); dialog = Dialog.None },
             onDismiss = { dialog = Dialog.None },
@@ -1192,7 +1193,8 @@ fun ExplorerScreen(
         TransferDialog(
             move = prompt.move,
             count = prompt.count,
-            destination = prompt.destination,
+            destination = displayPath(prompt.destination),
+            items = prompt.drop?.items ?: prompt.items,
             conflicts = prompt.conflicts,
             onConfirm = { conflict -> vm.confirmTransfer(conflict) },
             onDismiss = { vm.cancelTransfer() },
@@ -1252,7 +1254,7 @@ private fun ExplorerTitle(pane: PaneState, visible: List<FileItem>, modifier: Mo
         // The subtitle sits right under the title (2dp gap), not level
         // with the pill. Title 4..32, gap 32..34, subtitle 34..54.
         Text(
-            "Solina Files",
+            if (pane.hasSelection) stringResource(R.string.selection_label) + " · " + ir.solina.files.core.util.Formatters.number(pane.selected.size.toLong()) else "Solina Files",
             style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1260,7 +1262,11 @@ private fun ExplorerTitle(pane: PaneState, visible: List<FileItem>, modifier: Mo
         )
         Spacer(Modifier.height(2.dp))
         Text(
-            countsLine(visible),
+            if (pane.hasSelection) {
+                val selected = remember(pane.items, pane.selected) { pane.items.filter { it.path in pane.selected } }
+                val bytes = remember(selected, pane.folderStats) { knownSelectionSize(selected, pane.folderStats) }
+                if (bytes != null) ir.solina.files.core.util.Formatters.size(bytes) else countsLine(selected)
+            } else countsLine(visible),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

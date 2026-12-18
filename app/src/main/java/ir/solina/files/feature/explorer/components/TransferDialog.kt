@@ -1,5 +1,10 @@
 package ir.solina.files.feature.explorer.components
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import ir.solina.files.core.model.FileItem
+import ir.solina.files.core.util.Formatters
+import ir.solina.files.feature.explorer.knownSelectionSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,16 +36,28 @@ fun TransferDialog(
     count: Int,
     destination: String,
     conflicts: List<String> = emptyList(),
+    items: List<FileItem> = emptyList(),
     onConfirm: (Conflict) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var conflict by remember { mutableStateOf(Conflict.KEEP_BOTH) }
+    var conflict by remember(destination, items, conflicts) { mutableStateOf(Conflict.KEEP_BOTH) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.explorer_name_conflict)) },
+        title = { Text(stringResource(if (move) R.string.common_move else R.string.common_copy)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 val n = conflicts.size
+                val size = remember(items) { knownSelectionSize(items, emptyMap()) }
+                Text(Formatters.number(count.toLong()) + (size?.let { " · " + Formatters.size(it) } ?: ""),
+                    style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.transfer_destination_label), style = MaterialTheme.typography.labelLarge)
+                Text("\u2066$destination\u2069", fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(vertical = 8.dp))
+                if (n == 0) {
+                    items.take(5).forEach { Text("• ${it.name}") }
+                    if (count > 5) Text("…")
+                    return@Column
+                }
                 val header = if (n == 1) {
                     stringResource(R.string.explorer_conflict_one, conflicts.first())
                 } else {
@@ -57,13 +74,6 @@ fun TransferDialog(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                Text(
-                    destination,
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
-                )
                 Text(stringResource(R.string.explorer_conflict_question), style = MaterialTheme.typography.labelLarge)
                 Column(Modifier.selectableGroup()) {
                     listOf(

@@ -1,0 +1,8 @@
+<resources>
+    <string name="identity_verify">Verify server</string>
+    <string name="identity_verify_body">Confirm the fingerprint with the administrator of %1$s before connecting.</string>
+    <string name="connection_unencrypted">Unencrypted connection. Choose SFTP or WebDAVS for sensitive files.</string>
+    <string name="transfer_destination_label">Destination</string>
+    <string name="selection_label">Selected</string>
+    <string name="remote_permanent_delete">Permanent deletion on server</string>
+</resources>

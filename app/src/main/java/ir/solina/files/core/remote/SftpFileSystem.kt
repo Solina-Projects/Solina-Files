@@ -20,7 +20,6 @@ class SftpFileSystem(private val connection: RemoteConnection) : RemoteFileSyste
 
     private var sshClient: SSHClient? = null
     private var sftp: SFTPClient? = null
-    private var captured: String? = null
     private var keyRejected = false
     private var presented: String? = null
 
@@ -32,10 +31,6 @@ class SftpFileSystem(private val connection: RemoteConnection) : RemoteFileSyste
         ssh.addHostKeyVerifier(object : HostKeyVerifier {
             override fun verify(hostname: String, port: Int, key: PublicKey): Boolean {
                 val fingerprint = sha256(key.encoded)
-                if (connection.hostKey.isBlank()) {
-                    captured = fingerprint
-                    return true
-                }
                 return (connection.hostKey == fingerprint).also { ok -> if (!ok) { keyRejected = true; presented = fingerprint } }
             }
 
@@ -71,7 +66,6 @@ class SftpFileSystem(private val connection: RemoteConnection) : RemoteFileSyste
         return t.message ?: t.javaClass.simpleName
     }
 
-    override fun newlyTrustedHostKey(): String? = captured
 
     override val isConnected: Boolean get() = sftp != null && sshClient?.isConnected == true
 

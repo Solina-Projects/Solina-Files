@@ -7,6 +7,13 @@
 package ir.solina.files.core.download
 
 import android.content.ContentValues
+import android.util.AtomicFile
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -51,6 +58,7 @@ data class DownloadItem(
     val destUri: String?,
     val destPath: String?,
     val createdAt: Long,
+    val etag: String? = null,
 )
 
 object DownloadEngine {
@@ -59,11 +67,30 @@ object DownloadEngine {
 
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val jobs = HashMap<String, Job>()
+    private class Transfer {
+        val lock = Mutex()
+        var job: Job? = null
+        var call: okhttp3.Call? = null
+        fun stop() {
+            job?.cancel()
+            call?.cancel()
+            job = null
+            call = null
+        }
+    }
+
+    private val jobs = HashMap<String, Transfer>()
+    private val writes = Channel<Context>(Channel.CONFLATED)
+    private val writer = scope.launch {
+        for (context in writes) {
+            persist(context)
+            delay(750)
+        }
+    }
 
     private val _items = MutableStateFlow<List<DownloadItem>>(emptyList())
     val items: StateFlow<List<DownloadItem>> = _items.asStateFlow()
@@ -71,7 +98,7 @@ object DownloadEngine {
     private var appContext: Context? = null
     private var loaded = false
 
-    fun init(context: Context) {
+    @Synchronized fun init(context: Context) {
         if (loaded) return
         loaded = true
         appContext = context.applicationContext
@@ -106,89 +133,115 @@ object DownloadEngine {
         return item
     }
 
-    fun start(item: DownloadItem) {
+    @Synchronized fun start(item: DownloadItem) {
         val context = appContext ?: return
-        jobs[item.id]?.cancel()
-        jobs[item.id] = scope.launch {
-            runDownload(context, item)
+        val latest = _items.value.find { it.id == item.id } ?: return
+        if (latest.status == DownloadStatus.DONE) return
+        val transfer = jobs.getOrPut(item.id) { Transfer() }
+        transfer.stop()
+        val queued = latest.copy(status = DownloadStatus.QUEUED, error = null)
+        updateItem(queued)
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val owner = currentCoroutineContext()[Job]!!
+            try {
+                transfer.lock.withLock { runDownload(context, queued, transfer, owner) }
+            } finally {
+                synchronized(this@DownloadEngine) {
+                    if (transfer.job === owner) jobs.remove(item.id)
+                }
+            }
+        }
+        transfer.job = job
+        job.start()
+    }
+
+    fun retry(item: DownloadItem) = start(item)
+
+    @Synchronized fun cancel(item: DownloadItem) {
+        val transfer = jobs[item.id] ?: return
+        transfer.stop()
+        _items.value.find { it.id == item.id && it.status != DownloadStatus.DONE }?.let {
+            updateItem(it.copy(status = DownloadStatus.CANCELLED))
         }
     }
 
-    fun retry(item: DownloadItem) {
-        updateItem(item.copy(status = DownloadStatus.QUEUED, error = null))
-        start(item)
-    }
-
-    fun cancel(item: DownloadItem) {
-        jobs.remove(item.id)?.cancel()
-        updateItem(item.copy(status = DownloadStatus.CANCELLED))
-    }
-
-    fun remove(context: Context, item: DownloadItem, deleteFile: Boolean = true) {
-        jobs.remove(item.id)?.cancel()
-        if (deleteFile) deleteDestination(context, item)
+    @Synchronized fun remove(context: Context, item: DownloadItem, deleteFile: Boolean = true) {
+        val transfer = jobs.remove(item.id)
+        transfer?.stop()
         _items.update { list -> list.filter { it.id != item.id } }
-        persist(context)
+        writes.trySend(context.applicationContext)
+        if (deleteFile) scope.launch {
+            if (transfer == null) deleteDestination(context, item)
+            else transfer.lock.withLock { deleteDestination(context, item) }
+        }
     }
 
-    private suspend fun runDownload(context: Context, item: DownloadItem) {
+    private suspend fun runDownload(context: Context, item: DownloadItem, transfer: Transfer, owner: Job) {
         var current = item.copy(status = DownloadStatus.DOWNLOADING, error = null)
-        updateItem(current)
+        fun publish(next: DownloadItem) = synchronized(this@DownloadEngine) {
+            if (transfer.job === owner && owner.isActive) updateItem(next)
+        }
+        publish(current)
         try {
             val existing = destinationSize(context, current)
-            val requestBuilder = Request.Builder().url(current.url)
-            if (existing > 0) requestBuilder.header("Range", "bytes=$existing-")
-            val call = client.newCall(requestBuilder.build())
-            currentCoroutineContext()[Job]?.invokeOnCompletion { call.cancel() }
+            val validator = ResumePolicy.validator(item.etag)
+            val resume = existing > 0 && validator != null && existing == item.downloadedBytes
+            val request = Request.Builder().url(current.url).header("Accept-Encoding", "identity")
+            if (resume) request.header("Range", "bytes=$existing-").header("If-Range", validator!!)
+            val call = client.newCall(request.build())
+            synchronized(this@DownloadEngine) {
+                owner.ensureActive()
+                transfer.call = call
+            }
             call.execute().use { response ->
-                if (response.code == 416 && existing > 0) {
-                    updateItem(current.copy(status = DownloadStatus.DONE, downloadedBytes = existing, totalBytes = existing))
+                owner.ensureActive()
+                if (response.code == 416) {
+                    publish(current.copy(status = DownloadStatus.FAILED, etag = null, error = "HTTP 416"))
                     return
                 }
-                if (!response.isSuccessful) {
-                    updateItem(current.copy(status = DownloadStatus.FAILED, error = "HTTP " + response.code))
-                    return
-                }
+                if (response.code != 200 && response.code != 206) throw IOException("HTTP ${response.code}")
                 val body = response.body
-                val resumed = response.code == 206 && existing > 0
-                val startAt = if (resumed) existing else 0L
-                val total = if (body.contentLength() >= 0) startAt + body.contentLength() else -1L
-                current = current.copy(downloadedBytes = startAt, totalBytes = total)
-                updateItem(current)
-                openDestination(context, current, append = resumed)?.use { out ->
-                    val buffer = ByteArray(8192)
-                    var written = startAt
-                    var lastEmit = 0L
+                val append = response.code == 206
+                val tag = ResumePolicy.validator(response.header("ETag"))
+                val total = if (append) ResumePolicy.total(
+                    if (resume) existing else 0L, body.contentLength(), response.header("Content-Range"), validator, tag,
+                ) else body.contentLength()
+                var written = if (append) existing else 0L
+                owner.ensureActive()
+                val output = openDestination(context, current, append) ?: throw IOException("Cannot open output")
+                output.use { out ->
+                    current = current.copy(downloadedBytes = written, totalBytes = total, etag = tag)
+                    publish(current)
+                    val buffer = ByteArray(64 * 1024)
+                    val input = body.byteStream()
+                    var last = 0L
                     while (true) {
-                        val read = body.byteStream().read(buffer)
+                        owner.ensureActive()
+                        val read = input.read(buffer)
                         if (read < 0) break
+                        owner.ensureActive()
                         out.write(buffer, 0, read)
                         written += read
-                        val now = System.currentTimeMillis()
-                        if (now - lastEmit > 200) {
-                            lastEmit = now
-                            updateItem(current.copy(downloadedBytes = written, totalBytes = total))
+                        val now = System.nanoTime()
+                        if (now - last >= 200_000_000L) {
+                            last = now
+                            current = current.copy(downloadedBytes = written)
+                            publish(current)
                         }
                     }
                     out.flush()
-                    current = current.copy(downloadedBytes = written, totalBytes = if (total >= 0) total else written)
-                    updateItem(current.copy(status = DownloadStatus.DONE))
-                } ?: updateItem(current.copy(status = DownloadStatus.FAILED, error = "Cannot open output"))
-            }
-        } catch (e: IOException) {
-            if (!currentCoroutineContext().isActive) {
-                updateItem(current.copy(status = DownloadStatus.CANCELLED))
-            } else {
-                updateItem(current.copy(status = DownloadStatus.FAILED, error = e.message ?: "IO error"))
+                }
+                owner.ensureActive()
+                if ((total >= 0 && written != total) || destinationSize(context, current) != written) {
+                    throw IOException("Incomplete download")
+                }
+                publish(current.copy(status = DownloadStatus.DONE, downloadedBytes = written, totalBytes = written))
             }
         } catch (e: Exception) {
-            if (!currentCoroutineContext().isActive) {
-                updateItem(current.copy(status = DownloadStatus.CANCELLED))
-            } else {
-                updateItem(current.copy(status = DownloadStatus.FAILED, error = e.message ?: "Error"))
-            }
-        } finally {
-            jobs.remove(item.id)
+            owner.ensureActive()
+            publish(current.copy(status = DownloadStatus.FAILED,
+                etag = if (e is java.net.SocketException || e is java.net.SocketTimeoutException) current.etag else null,
+                error = e.message ?: "IO error"))
         }
     }
 
@@ -234,7 +287,7 @@ object DownloadEngine {
 
     private fun openDestination(context: Context, item: DownloadItem, append: Boolean): OutputStream? {
         item.destUri?.let { uriString ->
-            return context.contentResolver.openOutputStream(Uri.parse(uriString), if (append) "wa" else "w")
+            return context.contentResolver.openOutputStream(Uri.parse(uriString), if (append) "wa" else "wt")
         }
         item.destPath?.let { path ->
             val file = File(path)
@@ -268,13 +321,13 @@ object DownloadEngine {
         return clean.ifBlank { "download" }
     }
 
-    private fun updateItem(item: DownloadItem) {
+    @Synchronized private fun updateItem(item: DownloadItem) {
         _items.update { list ->
             val exists = list.any { it.id == item.id }
             val next = if (exists) list.map { if (it.id == item.id) item else it } else list + item
             next.sortedByDescending { it.createdAt }
         }
-        appContext?.let { persist(it) }
+        appContext?.let { writes.trySend(it) }
     }
 
     private fun persist(context: Context) {
@@ -283,7 +336,8 @@ object DownloadEngine {
             for (item in _items.value) {
                 val obj = JSONObject()
                 obj.put("id", item.id)
-                obj.put("url", item.url)
+                obj.put("url", if (item.status == DownloadStatus.DONE) item.url.substringBefore('?').substringBefore('#') else item.url)
+                obj.put("etag", item.etag)
                 obj.put("fileName", item.fileName)
                 obj.put("status", item.status.name)
                 obj.put("downloadedBytes", item.downloadedBytes)
@@ -294,15 +348,22 @@ object DownloadEngine {
                 obj.put("createdAt", item.createdAt)
                 array.put(obj)
             }
-            File(context.filesDir, "downloads.json").writeText(array.toString())
+            val file = AtomicFile(File(context.filesDir, "downloads.json"))
+            val output = file.startWrite()
+            try {
+                output.write(array.toString().toByteArray())
+                file.finishWrite(output)
+            } catch (e: Exception) {
+                file.failWrite(output)
+                throw e
+            }
         }
     }
 
     private fun readPersisted(context: Context): List<DownloadItem> {
         val file = File(context.filesDir, "downloads.json")
-        if (!file.exists()) return emptyList()
         return runCatching {
-            val array = JSONArray(file.readText())
+            val array = JSONArray(AtomicFile(file).readFully().decodeToString())
             val out = ArrayList<DownloadItem>(array.length())
             for (i in 0 until array.length()) {
                 val obj = array.getJSONObject(i)
@@ -320,6 +381,7 @@ object DownloadEngine {
                     destUri = obj.optString("destUri").takeIf { it.isNotEmpty() },
                     destPath = obj.optString("destPath").takeIf { it.isNotEmpty() },
                     createdAt = obj.optLong("createdAt"),
+                    etag = ResumePolicy.validator(obj.optString("etag")),
                 )
             }
             out.sortedByDescending { it.createdAt }

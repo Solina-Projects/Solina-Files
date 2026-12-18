@@ -779,11 +779,10 @@ class ExplorerViewModel(
         if (policy != null || dst.path == clip.sourceDir) return pasteWith(pane, policy ?: Conflict.KEEP_BOTH)
         viewModelScope.launch {
             val conflicts = conflictsIn(dst, clip.items.map { it.name })
-            if (conflicts.isEmpty()) {
-                pasteWith(pane, Conflict.KEEP_BOTH)
-            } else {
-                UiSounds.play(UiSound.ATTENTION)
-                _state.update { it.copy(transferPrompt = TransferPrompt(clip.move, clip.items.size, dst.path, conflicts, pastePane = pane)) }
+            if (conflicts.isNotEmpty()) UiSounds.play(UiSound.ATTENTION)
+            _state.update { state ->
+                if (state.clipboard != clip || state.pane(pane).path != dst.path) state else
+                    state.copy(transferPrompt = TransferPrompt(clip.move, clip.items.size, dst.path, conflicts, pastePane = pane, items = clip.items))
             }
         }
     }
@@ -823,11 +822,11 @@ class ExplorerViewModel(
         conflictPolicy()?.let { return transferToOther(move, it) }
         viewModelScope.launch {
             val conflicts = conflictsIn(dst, items.map { it.name })
-            if (conflicts.isEmpty()) {
-                transferToOther(move, Conflict.KEEP_BOTH)
-            } else {
-                UiSounds.play(UiSound.ATTENTION)
-                _state.update { it.copy(transferPrompt = TransferPrompt(move, items.size, dst.path, conflicts)) }
+            if (conflicts.isNotEmpty()) UiSounds.play(UiSound.ATTENTION)
+            _state.update { state ->
+                if (state.active != s.active || state.pane(s.active.other).path != dst.path ||
+                    state.pane(s.active).selected != s.pane(s.active).selected
+                ) state else state.copy(transferPrompt = TransferPrompt(move, items.size, dst.path, conflicts, items = items, sourcePane = s.active))
             }
         }
     }
@@ -839,7 +838,12 @@ class ExplorerViewModel(
         _state.update { it.copy(transferPrompt = null) }
         prompt.drop?.let { return moveDropped(it.pane, it.items, it.destination, conflict) }
         val pane = prompt.pastePane
-        if (pane != null) pasteWith(pane, conflict) else transferToOther(prompt.move, conflict)
+        val state = _state.value
+        if (pane != null) {
+            if (state.pane(pane).path == prompt.destination && state.clipboard?.items == prompt.items) pasteWith(pane, conflict)
+        } else if (state.active == prompt.sourcePane && state.pane(state.active.other).path == prompt.destination &&
+            selectedItems(state.active) == prompt.items
+        ) transferToOther(prompt.move, conflict)
     }
 
     fun dropInto(fromPane: Pane, items: List<FileItem>, destination: String) {

@@ -25,6 +25,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -788,7 +789,8 @@ private fun PathHeader(
             .fillMaxWidth()
             // 6dp here + 6dp pane container = the shared 12dp side gutter.
             .padding(horizontal = 6.dp, vertical = 2.dp)
-            .combinedClickable(onClick = {}, onLongClick = onLongPress, onLongClickLabel = stringResource(R.string.explorer_jump_to_path)),
+            .then(if (highlighted) Modifier.border(2.dp, colors.primary, RoundedCornerShape(12.dp)) else Modifier)
+            .combinedClickable(onClick = onLongPress, onLongClick = onLongPress, onLongClickLabel = stringResource(R.string.explorer_jump_to_path)),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
             // Redesign v2: a storage mark up front so the bar reads as a

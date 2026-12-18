@@ -1,0 +1,8 @@
+<resources>
+    <string name="identity_verify">验证服务器</string>
+    <string name="identity_verify_body">连接前请与 %1$s 管理员核对指纹。</string>
+    <string name="connection_unencrypted">连接未加密。敏感文件请使用 SFTP 或 WebDAVS。</string>
+    <string name="transfer_destination_label">目标</string>
+    <string name="selection_label">已选择</string>
+    <string name="remote_permanent_delete">从服务器永久删除</string>
+</resources>

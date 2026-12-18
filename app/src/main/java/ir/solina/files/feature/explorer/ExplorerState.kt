@@ -83,6 +83,8 @@ data class TransferPrompt(
     val conflicts: List<String>,
     val pastePane: Pane? = null,
     val drop: DropRequest? = null,
+    val items: List<FileItem> = emptyList(),
+    val sourcePane: Pane? = null,
 )
 
 data class DropRequest(val pane: Pane, val items: List<FileItem>, val destination: String)

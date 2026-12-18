@@ -15,6 +15,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -304,12 +305,13 @@ fun FileRow(
         Box(
             Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 2.dp, bottom = 28.dp)
-                .size(22.dp)
+                .padding(bottom = 15.dp)
+                .size(48.dp)
+                .toggleable(value = selected, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { onIconClick() })
+                .padding(13.dp)
                 .clip(RoundedCornerShape(4.dp))
                 .background(if (selected) colors.primary else colors.surface.copy(alpha = 0.92f))
-                .border(1.5.dp, if (selected) colors.primary else colors.outline, RoundedCornerShape(4.dp))
-                .clickable(onClickLabel = stringResource(R.string.common_select)) { onIconClick() },
+                .border(1.5.dp, if (selected) colors.primary else colors.outline, RoundedCornerShape(4.dp)),
             contentAlignment = Alignment.Center,
         ) {
             // Boolean flip only: the check pops in/out on the shared
@@ -421,10 +423,10 @@ fun FileTile(
             Box(
                 Modifier
                     .align(Alignment.TopStart)
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .clickable(onClickLabel = stringResource(R.string.common_select)) { onIconClick() }
-                    .padding(4.dp),
+                    .size(48.dp)
+                    .toggleable(value = selected, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { onIconClick() })
+                    .padding(14.dp)
+                    .clip(CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 TileCheckOverlay(selected = selected, selecting = selecting)

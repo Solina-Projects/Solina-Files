@@ -1,0 +1,8 @@
+<resources>
+    <string name="identity_verify">Проверка сервера</string>
+    <string name="identity_verify_body">Перед подключением сверьте отпечаток с администратором %1$s.</string>
+    <string name="connection_unencrypted">Соединение без шифрования. Для личных файлов используйте SFTP или WebDAVS.</string>
+    <string name="transfer_destination_label">Назначение</string>
+    <string name="selection_label">Выбрано</string>
+    <string name="remote_permanent_delete">Безвозвратное удаление с сервера</string>
+</resources>

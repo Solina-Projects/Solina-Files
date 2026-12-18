@@ -17,7 +17,6 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import okhttp3.internal.tls.OkHostnameVerifier
 import okio.BufferedSink
 import org.w3c.dom.Element
 import java.io.FilterInputStream
@@ -48,6 +47,7 @@ class WebDavFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
 
     override fun connect() {
         val builder = OkHttpClient.Builder()
+            .followSslRedirects(false)
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
@@ -65,7 +65,7 @@ class WebDavFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
             trust = t
             val ssl = SSLContext.getInstance("TLS").apply { init(null, arrayOf(t), null) }
             builder.sslSocketFactory(ssl.socketFactory, t)
-            builder.hostnameVerifier { host, session -> !t.systemTrusted || OkHostnameVerifier.verify(host, session) }
+            // Keep the platform hostname verifier, including for explicitly trusted certificates.
         }
         http = builder.build()
         val probe = try {
@@ -219,10 +219,10 @@ class WebDavFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
         override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String) {
             presented = fingerprint(chain[0])
             systemTrusted = runCatching { system.checkServerTrusted(chain, authType) }.isSuccess
-            if (systemTrusted) return
+            if (systemTrusted && pin == null) return
+            chain[0].checkValidity()
             when {
-                pin == null -> return
-                pin.equals(presented, ignoreCase = true) -> return
+                pin != null && pin == presented -> return
                 else -> {
                     changed = true
                     throw CertificateException("Certificate changed: $presented")

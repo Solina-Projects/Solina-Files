@@ -1,6 +1,8 @@
 package ir.solina.files.core.apk
 
 import ir.solina.files.R
+import ir.solina.files.core.fs.stagedWrite
+import ir.solina.files.core.fs.LocalFileAccess
 import ir.solina.files.core.i18n.tr
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.io.File
@@ -41,8 +43,9 @@ class SavedKeys(private val dir: File) {
         if (id == DEFAULT) return SigningKeys.default(dir.parentFile!!)
         val file = File(dir, "$id.p12").takeIf { it.isFile && safeId(id) } ?: throw IOException(tr(R.string.keys_error_no_saved, id))
         return SigningKeys.cached(file) {
-            val store = KeyStore.getInstance("PKCS12", bc).apply { file.inputStream().use { load(it, PASSWORD) } }
-            val key = store.getKey(ALIAS, PASSWORD) as PrivateKey
+            val password = SigningPassword.forStore(file)
+            val store = KeyStore.getInstance("PKCS12", bc).apply { file.inputStream().use { load(it, password) } }
+            val key = store.getKey(ALIAS, password) as PrivateKey
             SigningKey(key, store.getCertificateChain(ALIAS).filterIsInstance<X509Certificate>())
         }
     }
@@ -51,12 +54,13 @@ class SavedKeys(private val dir: File) {
         require(name.isNotBlank()) { tr(R.string.keys_error_name_required) }
         dir.mkdirs()
         val id = generateSequence { ByteArray(6).also(random::nextBytes).joinToString("") { "%02x".format(it) } }.first { !File(dir, "$it.p12").exists() }
+        val file = File(dir, "$id.p12")
+        val password = SigningPassword.forStore(file)
         val store = KeyStore.getInstance("PKCS12", bc).apply {
             load(null, null)
-            setKeyEntry(ALIAS, key.privateKey, PASSWORD, key.certificates.toTypedArray())
+            setKeyEntry(ALIAS, key.privateKey, password, key.certificates.toTypedArray())
         }
-        val file = File(dir, "$id.p12")
-        file.outputStream().use { store.store(it, PASSWORD) }
+        LocalFileAccess.stagedWrite(file, replace = false) { store.store(it, password) }
         File(dir, "$id.crt").writeBytes(key.certificates.first().encoded)
         File(dir, "$id.name").writeText(name.trim())
         SigningKeys.remember(file, key)
@@ -71,7 +75,7 @@ class SavedKeys(private val dir: File) {
     fun delete(id: String) {
         require(id != DEFAULT && safeId(id)) { tr(R.string.keys_error_default_stays) }
         SigningKeys.forget(File(dir, "$id.p12"))
-        File(dir, "$id.p12").delete()
+        if (File(dir, "$id.p12").delete()) File(dir, "$id.p12.wrapped").delete()
         File(dir, "$id.crt").delete()
         File(dir, "$id.name").delete()
     }
@@ -84,6 +88,5 @@ class SavedKeys(private val dir: File) {
         const val DEFAULT = "default"
         val DEFAULT_NAME: String get() = tr(R.string.keys_default_name)
         private const val ALIAS = "key"
-        private val PASSWORD = "android".toCharArray()
     }
 }

@@ -136,18 +136,20 @@ fun DeleteDialog(
     onConfirm: (toRecycleBin: Boolean) -> Unit,
     onDismiss: () -> Unit,
     allowRecycle: Boolean = true,
+    server: String? = null,
 ) {
     var checked by remember { mutableStateOf(recycleByDefault) }
     val toBin = allowRecycle && checked
     ExpressiveDialog(
         onDismissRequest = onDismiss,
-        title = stringResource(R.string.common_delete),
+        title = stringResource(if (server == null) R.string.common_delete else R.string.remote_permanent_delete),
         art = if (toBin) Art.EMPTY_BIN else null,
         icon = if (toBin) null else Icons.Rounded.DeleteForever,
         tone = if (toBin) ArtTone.PRIMARY else ArtTone.ERROR,
         shapes = if (toBin) HeroShapes.calm else HeroShapes.danger,
         text = {
             Column {
+                if (server != null) Text("\u2066$server\u2069", color = MaterialTheme.colorScheme.error)
                 Text(pluralStringResource(R.plurals.explorer_delete_confirm, count, count))
                 if (allowRecycle) {
                     Row(

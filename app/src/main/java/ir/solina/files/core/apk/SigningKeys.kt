@@ -4,10 +4,10 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 object SigningKeys {
-    fun default(filesDir: File): SigningKey {
+    @Synchronized fun default(filesDir: File): SigningKey {
         val ksDir = File(filesDir, "keystores").apply { mkdirs() }
         val ksFile = File(ksDir, "default.p12")
-        val pw = "android".toCharArray()
+        val pw = SigningPassword.forStore(ksFile)
         val spec = KeystoreSpec(ksFile, pw, "default", pw)
         return if (ksFile.isFile) cached(ksFile) { KeyStoreFactory.load(spec) }
         else KeyStoreFactory.generate(spec, KeyIdentity(commonName = "Android")).also { remember(ksFile, it) }

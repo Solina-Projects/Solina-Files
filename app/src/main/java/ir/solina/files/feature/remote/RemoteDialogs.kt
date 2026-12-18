@@ -55,16 +55,16 @@ fun HostKeyChangedDialog(connection: RemoteConnection, old: String, presented: S
     ExpressiveDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(dismissOnClickOutside = false),
-        title = stringResource(R.string.remote_identity_changed),
+        title = stringResource(if (old.isEmpty()) R.string.identity_verify else R.string.remote_identity_changed),
         icon = Icons.Rounded.GppMaybe,
         tone = ArtTone.ERROR,
         shapes = HeroShapes.alert,
         sound = UiSound.ATTENTION,
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.remote_identity_changed_body, connection.displayAddress))
-                Text(stringResource(R.string.remote_trusted_key), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(old, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr))
+                Text(stringResource(if (old.isEmpty()) R.string.identity_verify_body else R.string.remote_identity_changed_body, connection.displayAddress))
+                if (old.isNotEmpty()) Text(stringResource(R.string.remote_trusted_key), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (old.isNotEmpty()) Text(old, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr))
                 Text(stringResource(R.string.remote_presented_key), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                 Text(presented, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr), color = MaterialTheme.colorScheme.error)
             }

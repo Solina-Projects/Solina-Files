@@ -486,7 +486,7 @@ private fun ConnectionEditorDialog(
     onDismiss: () -> Unit,
 ) {
     val protocols = RemoteProtocol.entries.filter { it != RemoteProtocol.SAF && it != RemoteProtocol.VAULT }
-    var protocol by remember { mutableStateOf(existing?.protocol?.takeIf { it in protocols } ?: RemoteProtocol.FTP) }
+    var protocol by remember { mutableStateOf(existing?.protocol?.takeIf { it in protocols } ?: RemoteProtocol.SFTP) }
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var host by remember { mutableStateOf(existing?.host ?: "") }
     var port by remember { mutableStateOf((existing?.port ?: protocol.defaultPort).toString()) }
@@ -514,6 +514,9 @@ private fun ConnectionEditorDialog(
                             label = { Text(if (p == RemoteProtocol.WEBDAVS) "WebDAVS" else if (p == RemoteProtocol.WEBDAV) "WebDAV" else p.name) },
                         )
                     }
+                }
+                if (protocol == RemoteProtocol.FTP || protocol == RemoteProtocol.WEBDAV) {
+                    Text(stringResource(R.string.connection_unencrypted), color = MaterialTheme.colorScheme.error)
                 }
                 val ltr = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr)
                 OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.common_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("storage-name"))

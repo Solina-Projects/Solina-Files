@@ -124,7 +124,7 @@ object FileOperations {
         requests: List<LinkRequest>,
         access: FileAccess = LocalFileAccess,
         keepBoth: Boolean = true,
-    ): Flow<OpProgress> = kotlinx.coroutines.flow.channelFlow {
+    ): Flow<OpProgress> = flow {
         val dest = access.file(destDir)
         val total = requests.size
         val failed = mutableListOf<String>()
