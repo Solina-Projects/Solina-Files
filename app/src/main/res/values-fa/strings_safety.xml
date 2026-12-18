@@ -5,4 +5,14 @@
     <string name="transfer_destination_label">مقصد</string>
     <string name="selection_label">انتخاب‌شده</string>
     <string name="remote_permanent_delete">حذف دائمی از سرور</string>
+    <string name="session_operations">عملیات این نشست</string>
+    <string name="operation_summary">%1$d موفق · %2$d ناموفق · %3$d رد شده</string>
+    <string name="transfer_pause">مکث</string>
+    <string name="transfer_resume">ادامه</string>
+    <string name="operation_busy">عملیات دیگری در حال اجراست</string>
+    <string name="tools_advanced_group">ابزارهای پیشرفته</string>
+    <string name="analysis_title">تحلیل پوشه</string>
+    <string name="analysis_scope">فقط فایل‌های نمایان همین پوشه. سهم ده فایل بزرگ‌تر از حجم کل نمایش داده می‌شود.</string>
+    <string name="analysis_duplicates">یافتن فایل‌های تکراری</string>
+    <string name="analysis_result">%1$d گروه · %2$d ناخوانا. با لمس گروه همه به‌جز فایل اول انتخاب می‌شوند.</string>
 </resources>

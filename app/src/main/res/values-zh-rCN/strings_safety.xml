@@ -5,4 +5,14 @@
     <string name="transfer_destination_label">目标</string>
     <string name="selection_label">已选择</string>
     <string name="remote_permanent_delete">从服务器永久删除</string>
+    <string name="session_operations">本次操作记录</string>
+    <string name="operation_summary">完成 %1$d · 失败 %2$d · 跳过 %3$d</string>
+    <string name="transfer_pause">暂停</string>
+    <string name="transfer_resume">继续</string>
+    <string name="operation_busy">另一操作正在进行</string>
+    <string name="tools_advanced_group">高级工具</string>
+    <string name="analysis_title">文件夹分析</string>
+    <string name="analysis_scope">仅当前文件夹中的可见文件。显示最大的十个文件所占比例。</string>
+    <string name="analysis_duplicates">查找重复文件</string>
+    <string name="analysis_result">共 %1$d 组，%2$d 个不可读。点按一组将选中第一个以外的文件。</string>
 </resources>

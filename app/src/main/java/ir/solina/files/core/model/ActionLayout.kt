@@ -328,8 +328,8 @@ data class ActionLayout(
 
         val DEFAULT_FLOATING = Zoned<FloatingAction>(
             listOf(
-                listOf(FloatingAction.VIEW_LAYOUT, FloatingAction.ORIENTATION, FloatingAction.SWAP_PANES, FloatingAction.CREATE),
-                listOf(FloatingAction.HOME, FloatingAction.REFRESH, FloatingAction.BOOKMARKS),
+                listOf(FloatingAction.CREATE),
+                listOf(FloatingAction.HOME, FloatingAction.REFRESH, FloatingAction.BOOKMARKS, FloatingAction.ORIENTATION, FloatingAction.SWAP_PANES, FloatingAction.VIEW_LAYOUT),
                 emptyList(),
             ),
         )

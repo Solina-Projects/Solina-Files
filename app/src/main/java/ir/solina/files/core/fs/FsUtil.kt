@@ -148,6 +148,7 @@ object FsUtil {
         from: FileAccess = LocalFileAccess,
         to: FileAccess = from,
         overwrite: Boolean = false,
+        measuredSize: Long? = null,
         onBytesCopied: ((Long) -> Unit)? = null,
     ): Boolean {
         if (exists(dst, to) && (!overwrite || dst.isDirectory || src.isDirectory || to.isSymlink(dst))) return false
@@ -156,17 +157,22 @@ object FsUtil {
             // moved byte count for progress. The target tree is the moved
             // tree, so one walk over it reports the same count the old
             // post-move sizeOf(target) did.
-            onBytesCopied?.invoke(sizeOf(dst, to))
+            onBytesCopied?.invoke(measuredSize ?: sizeOf(dst, to))
             return true
         }
-        val copied = try { copyTree(src, dst, from, overwrite = overwrite, to = to, onBytesCopied = onBytesCopied) } catch (_: IOException) { false }
-        if (!copied) return false
-        return deleteRecursively(src, from)
+        return try {
+            val inventory = MoveInventory(from).apply { capture(src) }
+            copyTree(src, dst, from, overwrite = overwrite, to = to, onBytesCopied = onBytesCopied) &&
+                inventory.removeUnchanged()
+        } catch (_: IOException) {
+            false
+        }
     }
 
-    fun sizeOf(file: File, access: FileAccess = LocalFileAccess): Long {
+    fun sizeOf(file: File, access: FileAccess = LocalFileAccess, checkpoint: (() -> Unit)? = null): Long {
+        checkpoint?.invoke()
         if (access.isSymlink(file) || !file.isDirectory) return if (file.isFile) file.length() else 0L
-        return file.listFiles()?.sumOf { sizeOf(it, access) } ?: 0L
+        return file.listFiles()?.sumOf { sizeOf(it, access, checkpoint) } ?: 0L
     }
 
     fun exists(file: File, access: FileAccess = LocalFileAccess): Boolean = file.exists() || access.isSymlink(file)

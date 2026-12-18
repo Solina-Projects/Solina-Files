@@ -5,4 +5,14 @@
     <string name="transfer_destination_label">Назначение</string>
     <string name="selection_label">Выбрано</string>
     <string name="remote_permanent_delete">Безвозвратное удаление с сервера</string>
+    <string name="session_operations">Операции сеанса</string>
+    <string name="operation_summary">Готово %1$d · Ошибок %2$d · Пропущено %3$d</string>
+    <string name="transfer_pause">Пауза</string>
+    <string name="transfer_resume">Продолжить</string>
+    <string name="operation_busy">Выполняется другая операция</string>
+    <string name="tools_advanced_group">Дополнительные инструменты</string>
+    <string name="analysis_title">Анализ папки</string>
+    <string name="analysis_scope">Только видимые файлы этой папки. Доля десяти крупнейших файлов.</string>
+    <string name="analysis_duplicates">Найти дубликаты</string>
+    <string name="analysis_result">Групп %1$d · Недоступно %2$d. Нажмите, чтобы выбрать все файлы группы, кроме первого.</string>
 </resources>

@@ -1,5 +1,8 @@
 package ir.solina.files.core.sync
 
+import ir.solina.files.core.fs.LocalFileAccess
+import ir.solina.files.core.fs.stagedWrite
+
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -160,7 +163,7 @@ object FolderSyncEngine {
                         val local = File(localRoot, item.relativePath)
                         val remote = RemotePaths.join(base, item.relativePath)
                         local.parentFile?.mkdirs()
-                        local.outputStream().use { out -> fs.download(remote, out) }
+                        LocalFileAccess.stagedWrite(local) { out -> fs.download(remote, out) }
                         item.remoteModified?.let { local.setLastModified(it) }
                         copied++
                     }

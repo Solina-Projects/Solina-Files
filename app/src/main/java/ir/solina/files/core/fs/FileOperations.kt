@@ -28,6 +28,7 @@ sealed interface OpProgress {
         val failed: List<String>,
         val skipped: List<String> = emptyList(),
         val created: List<String> = emptyList(),
+        val completedSources: Set<String> = emptySet(),
     ) : OpProgress
 }
 
@@ -181,7 +182,15 @@ object FileOperations {
         keepTime: Boolean,
     ): Flow<OpProgress> = kotlinx.coroutines.flow.channelFlow {
         val dest = to.file(destDir)
-        val totalBytes = items.sumOf { FsUtil.sizeOf(from.file(it.path), from) }
+        val context = currentCoroutineContext()
+        val control = context[TransferControl]
+        val measured = items.associate { item ->
+            item.path to FsUtil.sizeOf(from.file(item.path), from) {
+                control?.checkpoint(context) ?: context.ensureActive()
+            }
+        }
+        val totalBytes = measured.values.sum()
+        val completed = mutableSetOf<String>()
         val totalFiles = items.size
         var doneBytes = 0L
         var done = 0
@@ -226,11 +235,11 @@ object FileOperations {
                 }
             }
 
-            val context = currentCoroutineContext()
+            control?.checkpoint(context)
             var last = 0L
             val bytesCopied = try {
-                transferOne(src, target, move, merge, from, to, keepTime, conflict == Conflict.OVERWRITE && !sameDir) { bytes ->
-                    context.ensureActive()
+                transferOne(src, target, move, merge, from, to, keepTime, conflict == Conflict.OVERWRITE && !sameDir, measured[item.path]) { bytes ->
+                    control?.checkpoint(context) ?: context.ensureActive()
                     val now = System.nanoTime()
                     if (now - last >= 200_000_000L) {
                         trySend(OpProgress.Running(item.name, doneBytes + bytes, totalBytes, done, totalFiles))
@@ -244,13 +253,14 @@ object FileOperations {
             }
             if (bytesCopied >= 0) {
                 done++
+                completed += item.path
                 doneBytes += bytesCopied
                 created += target.absolutePath
             } else {
                 failed += item.name
             }
         }
-        send(OpProgress.Finished(done, failed, skipped, created))
+        send(OpProgress.Finished(done, failed, skipped, created, completed))
     }.flowOn(Dispatchers.IO)
 
     /**
@@ -259,14 +269,15 @@ object FileOperations {
      * [FsUtil.copyTree]/[FsUtil.move] while the transfer runs, so callers no
      * longer need a second [FsUtil.sizeOf] walk over the just-written tree.
      */
-    private fun transferOne(src: File, target: File, move: Boolean, merge: Boolean, from: FileAccess, to: FileAccess, keepTime: Boolean, overwrite: Boolean, report: (Long) -> Unit): Long {
+    private fun transferOne(src: File, target: File, move: Boolean, merge: Boolean, from: FileAccess, to: FileAccess, keepTime: Boolean, overwrite: Boolean, measuredSize: Long?, report: (Long) -> Unit): Long {
         var bytes = 0L
         val onBytesCopied: (Long) -> Unit = { bytes += it; report(bytes) }
         val ok = if (merge) {
+            val inventory = if (move) MoveInventory(from).apply { capture(src) } else null
             val copied = FsUtil.copyTree(src, target, from, overwrite = true, to = to, keepTime = move || keepTime, onBytesCopied = onBytesCopied)
-            if (move) copied && FsUtil.deleteRecursively(src, from) else copied
+            copied && (inventory == null || inventory.removeUnchanged())
         } else if (move) {
-            FsUtil.move(src, target, from, to, overwrite, onBytesCopied = onBytesCopied)
+            FsUtil.move(src, target, from, to, overwrite, measuredSize, onBytesCopied = onBytesCopied)
         } else {
             FsUtil.copyTree(src, target, from, overwrite = overwrite, to = to, keepTime = keepTime, onBytesCopied = onBytesCopied)
         }

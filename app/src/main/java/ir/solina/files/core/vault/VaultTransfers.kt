@@ -56,11 +56,12 @@ object VaultTransfers {
                     skipped += src.name
                     continue
                 }
+                val inventory = ir.solina.files.core.fs.MoveInventory().apply { capture(src) }
                 val clean = copyIn(store, src, target, progress)
                 created += RemoteUri.of(Vault.ID, target)
                 if (!clean) {
                     failed += tr(R.string.vault_err_kept_links, src.name)
-                } else if (!FsUtil.deleteRecursively(src)) {
+                } else if (!inventory.removeUnchanged()) {
                     failed += tr(R.string.vault_err_kept_original, src.name)
                 } else {
                     ok++

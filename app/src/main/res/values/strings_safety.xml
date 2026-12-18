@@ -5,4 +5,14 @@
     <string name="transfer_destination_label">Destination</string>
     <string name="selection_label">Selected</string>
     <string name="remote_permanent_delete">Permanent deletion on server</string>
+    <string name="session_operations">Session activity</string>
+    <string name="operation_summary">%1$d completed · %2$d failed · %3$d skipped</string>
+    <string name="transfer_pause">Pause</string>
+    <string name="transfer_resume">Resume</string>
+    <string name="operation_busy">Another operation is running</string>
+    <string name="tools_advanced_group">Advanced tools</string>
+    <string name="analysis_title">Folder analysis</string>
+    <string name="analysis_scope">Visible files only, excluding subfolders. Largest ten by share of total size.</string>
+    <string name="analysis_duplicates">Find duplicate files</string>
+    <string name="analysis_result">%1$d groups · %2$d unreadable. Tap a group to select all except the first file.</string>
 </resources>

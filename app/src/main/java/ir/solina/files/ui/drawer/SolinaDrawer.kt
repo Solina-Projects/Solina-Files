@@ -235,21 +235,6 @@ fun SolinaDrawerContent(
                 }
             }
 
-            SectionTitle(stringResource(R.string.drawer_system), Modifier.stagger())
-            val rootLabel = stringResource(R.string.drawer_root)
-            val dataLabel = stringResource(R.string.drawer_data)
-            val systemLabel = stringResource(R.string.drawer_system_folder)
-            DrawerGroup(
-                buildList {
-                    add(DrawerLink(rootLabel, Icons.Rounded.Folder) { actions.onShortcut("/") })
-                    if (rootMode) {
-                        add(DrawerLink(dataLabel, Icons.Rounded.Storage) { actions.onShortcut("/data") })
-                        add(DrawerLink(systemLabel, Icons.Rounded.Memory) { actions.onShortcut("/system") })
-                    }
-                },
-                Modifier.stagger(),
-            )
-
             SectionTitle(stringResource(R.string.remote_title), Modifier.stagger())
             val manageLabel = stringResource(R.string.drawer_manage_storages)
             val sharingLabel = stringResource(R.string.drawer_wifi_sharing)
@@ -262,30 +247,80 @@ fun SolinaDrawerContent(
                 Modifier.stagger(),
             )
 
+            VaultCard(actions.onVault, Modifier.stagger().padding(top = 16.dp))
             SectionTitle(stringResource(R.string.common_tools), Modifier.stagger())
             DrawerGroup(
                 listOf(
-                    DrawerLink(stringResource(R.string.drawer_languages), Icons.Rounded.Terminal, actions.onLanguages),
                     DrawerLink(stringResource(R.string.apps_title), Icons.Rounded.Apps, actions.onApps),
                     DrawerLink(stringResource(R.string.color_picker_title), Icons.Rounded.Palette, actions.onColorPicker),
                     DrawerLink(stringResource(R.string.cmedia_measure_title), Icons.Rounded.Straighten, actions.onMeasureTools),
-                    DrawerLink(stringResource(R.string.keys_title), Icons.Rounded.Key, actions.onSigningKeys),
-                    DrawerLink(stringResource(R.string.plugin_title), Icons.Rounded.Extension, actions.onPlugins),
-                    DrawerLink(stringResource(R.string.c2_drawer_terminal), Icons.Rounded.Terminal, actions.onTerminal),
                     DrawerLink(stringResource(R.string.c2_drawer_downloads), Icons.Rounded.Download, actions.onDownloads),
                     DrawerLink(stringResource(R.string.c2_drawer_browser), Icons.Rounded.Public, actions.onBrowser),
-                    DrawerLink(stringResource(R.string.c_sys_logcat_title), Icons.Rounded.BugReport, actions.onLogcat),
-                    DrawerLink(stringResource(R.string.c_sys_proc_title), Icons.Rounded.Memory, actions.onProcesses),
-                    DrawerLink(stringResource(R.string.c_sys_batch_title), Icons.Rounded.ManageAccounts, actions.onBatchOps),
-                    DrawerLink(stringResource(R.string.d_sys_part_title), Icons.Rounded.Storage, actions.onPartition),
-                    DrawerLink(stringResource(R.string.d_sys_setedit_title), Icons.Rounded.SettingsSuggest, actions.onSetEdit),
-                    DrawerLink(stringResource(R.string.d_sys_appops_title), Icons.Rounded.AdminPanelSettings, actions.onAppOps),
                     DrawerLink(stringResource(R.string.c_docs_text_tools), Icons.Rounded.TextFields, actions.onTextTools),
                 ),
                 Modifier.stagger(),
             )
+            val tools = listOf(
+                "drawer_languages" to DrawerLink(stringResource(R.string.drawer_languages), Icons.Rounded.Terminal, actions.onLanguages),
+                "keys_title" to DrawerLink(stringResource(R.string.keys_title), Icons.Rounded.Key, actions.onSigningKeys),
+                "plugin_title" to DrawerLink(stringResource(R.string.plugin_title), Icons.Rounded.Extension, actions.onPlugins),
+                "c2_drawer_terminal" to DrawerLink(stringResource(R.string.c2_drawer_terminal), Icons.Rounded.Terminal, actions.onTerminal),
+                "c_sys_logcat_title" to DrawerLink(stringResource(R.string.c_sys_logcat_title), Icons.Rounded.BugReport, actions.onLogcat),
+                "c_sys_proc_title" to DrawerLink(stringResource(R.string.c_sys_proc_title), Icons.Rounded.Memory, actions.onProcesses),
+                "c_sys_batch_title" to DrawerLink(stringResource(R.string.c_sys_batch_title), Icons.Rounded.ManageAccounts, actions.onBatchOps),
+                "d_sys_part_title" to DrawerLink(stringResource(R.string.d_sys_part_title), Icons.Rounded.Storage, actions.onPartition),
+                "d_sys_setedit_title" to DrawerLink(stringResource(R.string.d_sys_setedit_title), Icons.Rounded.SettingsSuggest, actions.onSetEdit),
+                "d_sys_appops_title" to DrawerLink(stringResource(R.string.d_sys_appops_title), Icons.Rounded.AdminPanelSettings, actions.onAppOps),
+            )
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val prefs = remember(context) { context.getSharedPreferences("drawer_tools", 0) }
+            val pins = remember(prefs) {
+                androidx.compose.runtime.mutableStateOf(prefs.getStringSet("pins", emptySet()).orEmpty().toSet())
+            }
+            val pinned = tools.filter { it.first in pins.value }.map { it.second }
+            if (pinned.isNotEmpty()) DrawerGroup(pinned, Modifier.stagger().padding(top = 8.dp))
+            val expanded = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(prefs.getBoolean("expanded", rootMode)) }
+            androidx.compose.material3.TextButton(
+                onClick = {
+                    expanded.value = !expanded.value
+                    prefs.edit().putBoolean("expanded", expanded.value).apply()
+                },
+                modifier = Modifier.fillMaxWidth().stagger(),
+            ) {
+                Text(stringResource(R.string.tools_advanced_group) + if (expanded.value) "  −" else "  +")
+            }
+            if (expanded.value) {
+                tools.forEach { (id, tool) ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        DrawerGroup(listOf(tool), Modifier.weight(1f))
+                        androidx.compose.material3.IconToggleButton(
+                            checked = id in pins.value,
+                            onCheckedChange = { checked ->
+                                val next = if (checked) pins.value + id else pins.value - id
+                                prefs.edit().putStringSet("pins", next).apply()
+                                pins.value = next
+                            },
+                        ) {
+                            Text(if (id in pins.value) "★" else "☆", style = MaterialTheme.typography.headlineSmall)
+                        }
+                    }
+                }
+                SectionTitle(stringResource(R.string.drawer_system), Modifier.stagger())
+                val rootLabel = stringResource(R.string.drawer_root)
+                val dataLabel = stringResource(R.string.drawer_data)
+                val systemLabel = stringResource(R.string.drawer_system_folder)
+                DrawerGroup(
+                    buildList {
+                        add(DrawerLink(rootLabel, Icons.Rounded.Folder) { actions.onShortcut("/") })
+                        if (rootMode) {
+                            add(DrawerLink(dataLabel, Icons.Rounded.Storage) { actions.onShortcut("/data") })
+                            add(DrawerLink(systemLabel, Icons.Rounded.Memory) { actions.onShortcut("/system") })
+                        }
+                    },
+                    Modifier.stagger(),
+                )
 
-            VaultCard(actions.onVault, Modifier.stagger().padding(top = 22.dp))
+            }
 
             Row(
                 Modifier.fillMaxWidth().stagger().padding(top = 10.dp),

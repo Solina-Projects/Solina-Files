@@ -193,6 +193,13 @@ class ExplorerViewModel(
     // Clears a finished task's "done" overlay after a short beat. A new
     // task cancels it, so a stale clear can never wipe a live task.
     private var doneClearJob: Job? = null
+    val operationLog = OperationLog()
+    private val transferControl = ir.solina.files.core.fs.TransferControl()
+    val paused = transferControl.paused.asStateFlow()
+    private var taskJob: Job? = null
+
+    fun pauseOrResume() { transferControl.paused.update { !it } }
+    fun cancelTransferTask() { taskJob?.cancel() }
 
     private fun folderStatsApplicable(settings: SolinaSettings): Boolean =
         !settings.dualPanePreferred && settings.list.viewMode == ViewMode.LIST
@@ -787,6 +794,19 @@ class ExplorerViewModel(
         }
     }
 
+    private fun finishPaste(clip: ClipboardState, done: OpProgress.Finished) {
+        val remaining = clip.items.filterNot { it.path in done.completedSources }
+        _state.update { state ->
+            if (state.clipboard != clip) state else state.copy(
+                clipboard = if (remaining.isEmpty()) null else clip.copy(items = remaining),
+            )
+        }
+    }
+
+    private fun finishTransfer(pane: Pane, done: OpProgress.Finished) {
+        updatePane(pane) { state -> state.copy(selected = state.selected - done.completedSources) }
+    }
+
     private fun pasteWith(pane: Pane, conflict: Conflict) {
         val clip = _state.value.clipboard ?: return
         val dst = _state.value.pane(pane)
@@ -795,7 +815,7 @@ class ExplorerViewModel(
             runTask(title, {
                 RemoteTransfers.transfer(clip.items, Place.of(dst.path), clip.move, conflict, sessions, transferTemp())
             }, sound = UiSound.LAND) { done ->
-                _state.update { it.copy(clipboard = null) }
+                finishPaste(clip, done)
                 refreshAllRevealing(dst.path, done.created)
             }
             return
@@ -808,8 +828,8 @@ class ExplorerViewModel(
             } else {
                 FileOperations.copy(clip.items, dst.path, conflict, from = from, to = to, keepTime = keepTime)
             }
-        }, sound = UiSound.LAND) { done ->
-            _state.update { it.copy(clipboard = null) }
+        }, sound = UiSound.LAND, localTransfer = true) { done ->
+            finishPaste(clip, done)
             refreshAllRevealing(dst.path, done.created)
         }
     }
@@ -871,7 +891,7 @@ class ExplorerViewModel(
             runTask(tr(R.string.explorer_task_moving), {
                 RemoteTransfers.transfer(items, Place.of(destination), true, conflict, sessions, transferTemp())
             }, sound = UiSound.LAND) { done ->
-                clearSelection(fromPane)
+                finishTransfer(fromPane, done)
                 refreshAllRevealing(destination, done.created)
             }
             return
@@ -880,8 +900,8 @@ class ExplorerViewModel(
             val from = access(sourceDir, write = true, viaRoot = src.viaRoot)
             val to = access(destination, write = true, viaRoot = viaRootFor(destination) || src.viaRoot)
             FileOperations.move(items, destination, conflict, from, to)
-        }, sound = UiSound.LAND) { done ->
-            clearSelection(fromPane)
+        }, sound = UiSound.LAND, localTransfer = true) { done ->
+            finishTransfer(fromPane, done)
             refreshAllRevealing(destination, done.created)
             if (done.created.isNotEmpty()) {
                 val name = File(destination).name.ifEmpty { destination }
@@ -922,7 +942,7 @@ class ExplorerViewModel(
             runTask(title, {
                 RemoteTransfers.transfer(items, Place.of(dst.path), move, conflict, sessions, transferTemp())
             }, sound = UiSound.LAND) { done ->
-                clearSelection(fromPane)
+                finishTransfer(fromPane, done)
                 refreshAllRevealing(dst.path, done.created)
             }
             return
@@ -935,8 +955,8 @@ class ExplorerViewModel(
             } else {
                 FileOperations.copy(items, dst.path, conflict, from, to, keepTime)
             }
-        }, sound = UiSound.LAND) { done ->
-            clearSelection(fromPane)
+        }, sound = UiSound.LAND, localTransfer = true) { done ->
+            finishTransfer(fromPane, done)
             refreshAllRevealing(dst.path, done.created)
         }
     }
@@ -1475,21 +1495,30 @@ class ExplorerViewModel(
         onError: (Exception) -> Boolean = { false },
         onFinally: () -> Unit = {},
         sound: UiSound? = null,
+        localTransfer: Boolean = false,
         onDone: (OpProgress.Finished) -> Unit,
     ) {
-        viewModelScope.launch {
+        if (taskJob?.isCompleted == false) {
+            postMessage(tr(R.string.operation_busy))
+            onFinally()
+            return
+        }
+        transferControl.paused.value = false
+        taskJob = viewModelScope.launch(transferControl) {
             // A new task cancels a stale "done" clear, so the previous
             // task's overlay never lingers over the new one.
             doneClearJob?.cancel()
-            _state.update { it.copy(task = TaskState(title = title, indeterminate = true)) }
+            _state.update { it.copy(task = TaskState(title = title, indeterminate = true, controllable = localTransfer)) }
             try {
                 withContext(Dispatchers.IO) { work() }.collect { p ->
                     when (p) {
-                        is OpProgress.Running -> _state.update { it.copy(task = taskState(title, p)) }
+                        is OpProgress.Running -> _state.update { it.copy(task = taskState(title, p).copy(controllable = localTransfer)) }
                         is OpProgress.Finished -> {
                             // The overlay morphs into a checkmark instead of
                             // vanishing at once; it clears itself below.
-                            _state.update { it.copy(task = TaskState(title = title, fraction = 1f, done = true)) }
+                            operationLog.record(title, p)
+                            _state.update { it.copy(task = if (p.failed.isEmpty() && p.skipped.isEmpty())
+                                TaskState(title = title, fraction = 1f, done = true) else null) }
                             if (sound == null) {
                                 UiSounds.forTask(title, failed = p.failed.isNotEmpty(), okCount = p.okCount)
                             } else if (p.failed.isNotEmpty()) {
@@ -1513,8 +1542,10 @@ class ExplorerViewModel(
                     }
                 }
             } catch (e: CancellationException) {
+                if (localTransfer) refreshAll()
                 throw e
             } catch (e: Exception) {
+                operationLog.record(title, OpProgress.Finished(0, listOf(title)))
                 if (!onError(e)) {
                     UiSounds.play(UiSound.ERROR)
                     postMessage(tr(R.string.explorer_task_error, title, e.message ?: e.javaClass.simpleName))

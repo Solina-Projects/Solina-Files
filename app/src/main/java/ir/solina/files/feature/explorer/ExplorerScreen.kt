@@ -282,6 +282,15 @@ fun ExplorerScreen(
     val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf<Dialog>(Dialog.None) }
     var overflow by remember { mutableStateOf(false) }
+    var analysisOpen by remember(active, activePane.path) { mutableStateOf(false) }
+    if (analysisOpen) {
+        ir.solina.files.feature.explorer.components.FolderAnalysis(activeVisible, { analysisOpen = false }) { paths ->
+            analysisOpen = false
+            vm.selectAll(active, paths.drop(1))
+        }
+    }
+    var historyOpen by rememberSaveable { mutableStateOf(false) }
+    if (historyOpen) ir.solina.files.feature.explorer.components.OperationHistoryDialog(vm.operationLog) { historyOpen = false }
     var lastBackPress by remember { mutableLongStateOf(0L) }
     val rootPath = vm.rootPath
     val dual = settings.dualPanePreferred
@@ -558,6 +567,11 @@ fun ExplorerScreen(
                             Box {
                                 IconButton(onClick = { overflow = true }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.explorer_options)) }
                                 DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
+                                    if (!isRemotePane(active) && !isVaultPane(active) && !activePane.viaRoot && !activePane.loading) {
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.analysis_title)) },
+                                            onClick = { overflow = false; analysisOpen = true })
+                                    }
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.session_operations)) }, onClick = { overflow = false; historyOpen = true })
                                     DropdownMenuItem(text = { Text(stringResource(R.string.explorer_refresh_both)) }, onClick = { overflow = false; vm.refreshAll() })
                                     DropdownMenuItem(text = { Text(stringResource(R.string.explorer_jump_to_path_more)) }, onClick = { overflow = false; dialog = Dialog.JumpTo(active) })
                                     DropdownMenuItem(
@@ -1211,7 +1225,10 @@ fun ExplorerScreen(
         )
     }
 
-    task?.let { TaskOverlay(it) }
+    task?.let {
+        val paused by vm.paused.collectAsStateWithLifecycle()
+        TaskOverlay(it, paused, vm::pauseOrResume, vm::cancelTransferTask)
+    }
     build?.let { ir.solina.files.feature.build.BuildDialog(it, onClose = vm::closeBuild) }
     if ((task != null || build?.finished == false) && settings.behavior.keepScreenOnTasks) {
         val view = LocalView.current

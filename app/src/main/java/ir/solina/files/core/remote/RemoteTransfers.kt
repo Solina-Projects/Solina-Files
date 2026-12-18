@@ -1,6 +1,7 @@
 package ir.solina.files.core.remote
 
 import ir.solina.files.core.fs.stagedWrite
+import ir.solina.files.core.fs.MoveInventory
 
 import ir.solina.files.R
 import ir.solina.files.core.fs.Conflict
@@ -52,11 +53,13 @@ object RemoteTransfers {
         val failed = ArrayList<String>()
         val skipped = ArrayList<String>()
         var ok = 0
-        for (s in sources) {
+        val completed = mutableSetOf<String>()
+        for ((index, s) in sources.withIndex()) {
             ensureActive()
             try {
                 val result = transferOne(s, to, move, conflict, sessions, tempDir, progress)
                 if (result == null) skipped += s.name else {
+                    completed += items[index].path
                     created += result
                     ok++
                 }
@@ -66,7 +69,7 @@ object RemoteTransfers {
                 failed += "${s.name}: ${e.message ?: e.javaClass.simpleName}"
             }
         }
-        send(OpProgress.Finished(ok, failed, skipped, created))
+        send(OpProgress.Finished(ok, failed, skipped, created, completed))
     }.flowOn(Dispatchers.IO)
 
     fun delete(items: List<FileItem>, sessions: RemoteSessions): Flow<OpProgress> = channelFlow {
@@ -105,9 +108,11 @@ object RemoteTransfers {
             is Place.Local -> throw IllegalArgumentException("Local copies go through FileOperations")
             is Place.Remote -> sessions.use(to.connectionId) { fs ->
                 val target = remoteTarget(fs, to.dir, s.name, s.isDirectory, conflict) ?: return@use null
+                val inventory = if (move) MoveInventory().apply { capture(s.file) } else null
                 upload(fs, s.file, target, progress)
+                if (inventory != null && !inventory.removeUnchanged()) throw IOException(tr(R.string.remote_copied_not_removed))
                 RemoteUri.of(to.connectionId, target)
-            }?.also { if (move) deleteLocal(s.file) }
+            }
         }
         is Source.Remote -> when (to) {
             is Place.Local -> {
@@ -177,6 +182,7 @@ object RemoteTransfers {
     }
 
     private fun upload(fs: RemoteFileSystem, src: File, target: String, progress: Progress) {
+        if (FsUtil.isSymlink(src)) throw IOException(src.path)
         if (src.isDirectory) {
             val children = requireUploadListing(src.listFiles()) {
                 "${src.name}: ${tr(R.string.files_list_unreadable)}"
@@ -207,13 +213,9 @@ object RemoteTransfers {
         }
     }
 
-    private fun deleteLocal(file: File) {
-        if (!FsUtil.deleteRecursively(file)) throw IOException(tr(R.string.remote_copied_not_removed))
-    }
-
     private suspend fun measure(s: Source, sessions: RemoteSessions): Pair<Long, Int> = when (s) {
         is Source.Local -> if (s.file.isDirectory) {
-            s.file.walkTopDown().filter { it.isFile }.fold(0L to 0) { (b, f), file -> (b + file.length()) to (f + 1) }
+            s.file.walkTopDown().onEnter { !FsUtil.isSymlink(it) }.filter { it.isFile }.fold(0L to 0) { (b, f), file -> (b + file.length()) to (f + 1) }
         } else {
             s.file.length() to 1
         }
