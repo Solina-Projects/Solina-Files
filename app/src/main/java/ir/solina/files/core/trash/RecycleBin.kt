@@ -59,10 +59,10 @@ class RecycleBin(
                 ?: continue
             val stored = File(filesDir, info.id)
             if (!FsUtil.exists(stored)) {
-                f.delete()
+                if (info.size >= 0L) f.delete()
                 continue
             }
-            entries += TrashEntry(info, stored)
+            entries += TrashEntry(if (info.size < 0L) info.copy(size = FsUtil.sizeOf(stored)) else info, stored)
         }
         val result = entries.sortedByDescending { it.info.deletedAt }
         synchronized(cacheLock) { cachedList = result }
@@ -91,28 +91,22 @@ class RecycleBin(
             val id = newId()
             val wasDirectory = src.isDirectory
             val stored = File(filesDir, id)
-            // Audit item 19: the size used to be computed with a full
-            // recursive sizeOf(src) walk before the move. Count it during
-            // the move instead: FsUtil.move reports the moved bytes via
-            // onBytesCopied (free on the copy path, one walk over the
-            // already-moved tree on the rename path).
-            var movedBytes = 0L
-            if (!FsUtil.move(src, stored, onBytesCopied = { movedBytes += it })) {
-                failed += item.name
-                continue
-            }
-            val info = TrashInfo(
-                id = id,
-                originalPath = src.absolutePath,
-                deletedAt = clock(),
-                isDirectory = wasDirectory,
-                size = movedBytes,
-            )
-            if (!writeInfo(info)) {
-                FsUtil.move(stored, src)
+            // Commit the recovery path before the source can disappear.
+            val pending = TrashInfo(id, src.absolutePath, clock(), wasDirectory, -1L)
+            if (!writeInfo(pending)) {
                 failed += tr(R.string.trash_no_metadata, item.name)
                 continue
             }
+            var movedBytes = 0L
+            if (!FsUtil.move(src, stored, onBytesCopied = { movedBytes += it })) {
+                if (!FsUtil.exists(stored)) infoFile(id).delete()
+                invalidateCache()
+                failed += item.name
+                continue
+            }
+            // The pending record is usable even if updating the size fails.
+            writeInfo(pending.copy(size = movedBytes))
+            invalidateCache()
             done++
         }
         if (done > 0) invalidateCache()
@@ -137,13 +131,13 @@ class RecycleBin(
                         continue
                     }
                     Conflict.KEEP_BOTH -> target = FsUtil.uniqueSibling(target, entry.info.isDirectory)
-                    Conflict.OVERWRITE -> if (!FsUtil.deleteRecursively(target)) {
+                    Conflict.OVERWRITE -> if (target.isDirectory || entry.info.isDirectory || FsUtil.isSymlink(target)) {
                         failed += tr(R.string.files_cannot_replace, entry.name)
                         continue
                     }
                 }
             }
-            if (!FsUtil.move(entry.stored, target)) {
+            if (!FsUtil.move(entry.stored, target, overwrite = conflict == Conflict.OVERWRITE)) {
                 failed += entry.name
                 continue
             }
@@ -206,7 +200,10 @@ class RecycleBin(
 
     private fun writeInfo(info: TrashInfo): Boolean = runCatching {
         val tmp = File(infoDir, "${info.id}.json.tmp")
-        tmp.writeText(json.encodeToString(TrashInfo.serializer(), info))
+        tmp.outputStream().use {
+            it.write(json.encodeToString(TrashInfo.serializer(), info).toByteArray())
+            it.fd.sync()
+        }
         tmp.renameTo(infoFile(info.id))
     }.getOrDefault(false)
 

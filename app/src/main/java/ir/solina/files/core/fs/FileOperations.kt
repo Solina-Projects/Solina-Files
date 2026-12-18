@@ -65,6 +65,12 @@ object FileOperations {
         }
     }
 
+    private fun sameEntry(src: File, dst: File): Boolean = runCatching {
+        val a = android.system.Os.lstat(src.path)
+        val b = android.system.Os.lstat(dst.path)
+        a.st_dev == b.st_dev && a.st_ino == b.st_ino && src.name.equals(dst.name, ignoreCase = true)
+    }.getOrDefault(false)
+
     suspend fun rename(item: FileItem, newName: String, access: FileAccess = LocalFileAccess): Result<FileItem> = io {
         validateName(newName)?.let { return@io Result.failure(IllegalArgumentException(it)) }
         val src = access.file(item.path)
@@ -72,7 +78,7 @@ object FileOperations {
         val dst = access.child(parent, newName)
         when {
             newName == src.name -> Result.success(item)
-            FsUtil.exists(dst, access) && !dst.name.equals(src.name, ignoreCase = true) ->
+            FsUtil.exists(dst, access) && (access.isRoot || !sameEntry(src, dst)) ->
                 Result.failure(IllegalStateException(tr(R.string.files_name_exists)))
             src.renameTo(dst) -> Result.success(itemOf(dst, access))
             else -> Result.failure(IllegalStateException(tr(R.string.files_rename_failed)))
@@ -118,7 +124,7 @@ object FileOperations {
         requests: List<LinkRequest>,
         access: FileAccess = LocalFileAccess,
         keepBoth: Boolean = true,
-    ): Flow<OpProgress> = flow {
+    ): Flow<OpProgress> = kotlinx.coroutines.flow.channelFlow {
         val dest = access.file(destDir)
         val total = requests.size
         val failed = mutableListOf<String>()
@@ -173,7 +179,7 @@ object FileOperations {
         from: FileAccess,
         to: FileAccess,
         keepTime: Boolean,
-    ): Flow<OpProgress> = flow {
+    ): Flow<OpProgress> = kotlinx.coroutines.flow.channelFlow {
         val dest = to.file(destDir)
         val totalBytes = items.sumOf { FsUtil.sizeOf(from.file(it.path), from) }
         val totalFiles = items.size
@@ -185,7 +191,7 @@ object FileOperations {
 
         for (item in items) {
             currentCoroutineContext().ensureActive()
-            emit(OpProgress.Running(item.name, doneBytes, totalBytes, done, totalFiles))
+            send(OpProgress.Running(item.name, doneBytes, totalBytes, done, totalFiles))
             val src = from.file(item.path)
 
             if (src.isDirectory && !from.isSymlink(src) && FsUtil.isSameOrDescendant(src, dest)) {
@@ -212,7 +218,7 @@ object FileOperations {
                     Conflict.OVERWRITE -> {
                         if (src.isDirectory && target.isDirectory && !to.isSymlink(target)) {
                             merge = true
-                        } else if (!FsUtil.deleteRecursively(target, to)) {
+                        } else if (src.isDirectory || target.isDirectory || to.isSymlink(target)) {
                             failed += tr(R.string.files_cannot_replace, item.name)
                             continue
                         }
@@ -220,7 +226,22 @@ object FileOperations {
                 }
             }
 
-            val bytesCopied = runCatching { transferOne(src, target, move, merge, from, to, keepTime) }.getOrDefault(-1)
+            val context = currentCoroutineContext()
+            var last = 0L
+            val bytesCopied = try {
+                transferOne(src, target, move, merge, from, to, keepTime, conflict == Conflict.OVERWRITE && !sameDir) { bytes ->
+                    context.ensureActive()
+                    val now = System.nanoTime()
+                    if (now - last >= 200_000_000L) {
+                        trySend(OpProgress.Running(item.name, doneBytes + bytes, totalBytes, done, totalFiles))
+                        last = now
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                -1L
+            }
             if (bytesCopied >= 0) {
                 done++
                 doneBytes += bytesCopied
@@ -229,7 +250,7 @@ object FileOperations {
                 failed += item.name
             }
         }
-        emit(OpProgress.Finished(done, failed, skipped, created))
+        send(OpProgress.Finished(done, failed, skipped, created))
     }.flowOn(Dispatchers.IO)
 
     /**
@@ -238,16 +259,16 @@ object FileOperations {
      * [FsUtil.copyTree]/[FsUtil.move] while the transfer runs, so callers no
      * longer need a second [FsUtil.sizeOf] walk over the just-written tree.
      */
-    private fun transferOne(src: File, target: File, move: Boolean, merge: Boolean, from: FileAccess, to: FileAccess, keepTime: Boolean): Long {
+    private fun transferOne(src: File, target: File, move: Boolean, merge: Boolean, from: FileAccess, to: FileAccess, keepTime: Boolean, overwrite: Boolean, report: (Long) -> Unit): Long {
         var bytes = 0L
-        val onBytesCopied: (Long) -> Unit = { bytes += it }
+        val onBytesCopied: (Long) -> Unit = { bytes += it; report(bytes) }
         val ok = if (merge) {
             val copied = FsUtil.copyTree(src, target, from, overwrite = true, to = to, keepTime = move || keepTime, onBytesCopied = onBytesCopied)
             if (move) copied && FsUtil.deleteRecursively(src, from) else copied
         } else if (move) {
-            FsUtil.move(src, target, from, to, onBytesCopied = onBytesCopied)
+            FsUtil.move(src, target, from, to, overwrite, onBytesCopied = onBytesCopied)
         } else {
-            FsUtil.copyTree(src, target, from, overwrite = false, to = to, keepTime = keepTime, onBytesCopied = onBytesCopied)
+            FsUtil.copyTree(src, target, from, overwrite = overwrite, to = to, keepTime = keepTime, onBytesCopied = onBytesCopied)
         }
         return if (ok) bytes else -1
     }

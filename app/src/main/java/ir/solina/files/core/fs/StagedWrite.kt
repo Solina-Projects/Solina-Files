@@ -1,0 +1,32 @@
+package ir.solina.files.core.fs
+
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.util.UUID
+
+/** Publish only after closing the complete sibling. Never unlink the old destination. */
+internal fun FileAccess.stagedWrite(
+    target: File,
+    replace: Boolean = true,
+    expected: Pair<Long, Long>? = null,
+    write: (OutputStream) -> Unit,
+) {
+    val parent = target.parentFile ?: throw IOException(target.path)
+    val part = child(parent, ".solina-${UUID.randomUUID()}.part")
+    if (!part.createNewFile()) throw IOException(part.path)
+    try {
+        openOutput(part).use { output ->
+            write(output)
+            output.flush()
+            if (output is FileOutputStream) output.fd.sync()
+        }
+        if (isSymlink(target) || target.isDirectory || (!replace && target.exists()) ||
+            (expected != null && expected != (target.lastModified() to target.length())) ||
+            !part.renameTo(target)
+        ) throw IOException(target.path)
+    } finally {
+        part.delete()
+    }
+}

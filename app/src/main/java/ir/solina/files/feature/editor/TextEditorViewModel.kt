@@ -1,5 +1,7 @@
 package ir.solina.files.feature.editor
 
+import ir.solina.files.core.fs.stagedWrite
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -301,7 +303,7 @@ class TextEditorViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) {
                     val bytes = if (s.binaryXml) AxmlCodec.encodeStandalone(body) else TextEncoding.encode(body, s.charset, s.bom)
                     val file = a.file(s.path)
-                    a.openOutput(file).use { it.write(bytes) }
+                    a.stagedWrite(file, expected = stamp) { it.write(bytes) }
                     file.lastModified() to file.length()
                 }
             }
@@ -352,7 +354,7 @@ class TextEditorViewModel(app: Application) : AndroidViewModel(app) {
                                 }
                             }
                         }
-                        tmp.inputStream().buffered(256 * 1024).use { input -> a.openOutput(file).use { input.copyTo(it, 256 * 1024) } }
+                        tmp.inputStream().buffered(256 * 1024).use { input -> a.stagedWrite(file, expected = stamp) { input.copyTo(it, 256 * 1024) } }
                     } finally {
                         tmp.delete()
                     }

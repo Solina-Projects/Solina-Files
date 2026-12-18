@@ -1,5 +1,7 @@
 package ir.solina.files.core.remote
 
+import ir.solina.files.core.fs.stagedWrite
+
 import ir.solina.files.R
 import ir.solina.files.core.fs.Conflict
 import ir.solina.files.core.fs.FsUtil
@@ -23,6 +25,9 @@ sealed interface Place {
         fun of(path: String): Place = RemoteUri.parse(path)?.let { (id, p) -> Remote(id, p) } ?: Local(path)
     }
 }
+
+internal fun requireUploadListing(children: Array<File>?, failure: () -> String): List<File> =
+    children?.sortedBy { it.name } ?: throw IOException(failure())
 
 object RemoteTransfers {
 
@@ -166,15 +171,18 @@ object RemoteTransfers {
         if (!target.exists()) return target
         return when (conflict) {
             Conflict.SKIP -> null
-            Conflict.OVERWRITE -> target.also { if (!isDirectory && it.isFile) it.delete() }
+            Conflict.OVERWRITE -> target
             Conflict.KEEP_BOTH -> FsUtil.uniqueSibling(target, isDirectory)
         }
     }
 
     private fun upload(fs: RemoteFileSystem, src: File, target: String, progress: Progress) {
         if (src.isDirectory) {
+            val children = requireUploadListing(src.listFiles()) {
+                "${src.name}: ${tr(R.string.files_list_unreadable)}"
+            }
             if (fs.stat(target)?.isDirectory != true) fs.mkdir(target)
-            src.listFiles()?.sortedBy { it.name }?.forEach { upload(fs, it, RemotePaths.join(target, it.name), progress) }
+            children.forEach { upload(fs, it, RemotePaths.join(target, it.name), progress) }
         } else {
             src.inputStream().use { input -> fs.upload(input, target) { n -> progress.bytes(src.name, n) } }
             progress.fileDone(src.name, src.length())
@@ -183,15 +191,17 @@ object RemoteTransfers {
 
     private fun download(fs: RemoteFileSystem, path: String, isDirectory: Boolean, size: Long, target: File, progress: Progress) {
         if (isDirectory) {
-            target.mkdirs()
+            if (!target.isDirectory && !target.mkdirs()) throw IOException(target.path)
             fs.list(path).forEach { e -> download(fs, e.path, e.isDirectory, e.size, File(target, e.name), progress) }
         } else {
             target.parentFile?.mkdirs()
-            try {
-                target.outputStream().use { out -> fs.download(path, out) { n -> progress.bytes(target.name, n) } }
-            } catch (e: Exception) {
-                target.delete()
-                throw e
+            ir.solina.files.core.fs.LocalFileAccess.stagedWrite(target) { out ->
+                var received = 0L
+                fs.download(path, out) { n ->
+                    received = n
+                    progress.bytes(target.name, n)
+                }
+                if (size > 0 && received != size) throw IOException(target.path)
             }
             progress.fileDone(target.name, size)
         }

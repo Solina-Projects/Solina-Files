@@ -322,14 +322,14 @@ class VaultStore(
     }
 
     @Synchronized
-    fun mkdir(path: String) {
+    fun mkdir(path: String, origin: String? = null) {
         current()
         val p = RemotePaths.normalize(path)
         if (p == "/") throw IOException(tr(R.string.common_already_exists, "/"))
         checkParent(p)
         if (entries.containsKey(p)) throw IOException(tr(R.string.common_already_exists, RemotePaths.name(p)))
         val now = clock()
-        entries[p] = VaultEntry(p, dir = true, modified = now, added = now)
+        entries[p] = VaultEntry(p, dir = true, modified = now, added = now, origin = origin)
         try {
             saveIndex()
         } catch (e: Throwable) {

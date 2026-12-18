@@ -6,6 +6,7 @@ on:
       - main
       - master
       - develop
+      - solina-work
   pull_request:
     branches:
       - main
@@ -72,7 +73,7 @@ jobs:
         run: native/build.sh
 
       - name: Build debug APK
-        run: ./gradlew --stacktrace :app:assembleDebug
+        run: ./gradlew --stacktrace :app:testDebugUnitTest :app:assembleDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
@@ -101,7 +102,7 @@ jobs:
           cache-provider: basic
 
       - name: Run Lint
-        run: ./gradlew --stacktrace :app:lintDebug
+        run: ./gradlew --stacktrace :app:lintDebug :app:lintRelease
 
       - name: Upload Lint report
         if: always()

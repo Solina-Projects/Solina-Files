@@ -1,5 +1,7 @@
 package ir.solina.files.core.vault
 
+import ir.solina.files.core.fs.stagedWrite
+
 import ir.solina.files.R
 import ir.solina.files.core.fs.Conflict
 import ir.solina.files.core.fs.FsUtil
@@ -76,13 +78,13 @@ object VaultTransfers {
         val plans = paths.map { p ->
             val top = RemotePaths.normalize(p)
             val base = RemotePaths.parent(top)
-            top to store.tree(top).filter { !it.dir }.map { e ->
+            top to store.tree(top).sortedBy { it.path.length }.map { e ->
                 val relative = if (base == "/") e.path.removePrefix("/") else e.path.removePrefix("$base/")
                 e to (e.origin?.let(::File) ?: File(fallback, relative))
             }
         }
         val totalBytes = plans.sumOf { (_, files) -> files.sumOf { it.first.size } }
-        val totalFiles = plans.sumOf { (_, files) -> files.size }
+        val totalFiles = plans.sumOf { (_, files) -> files.count { !it.first.dir } }
         val progress = Progress(totalBytes, totalFiles) { trySend(it) }
         var ok = 0
         val failed = ArrayList<String>()
@@ -95,6 +97,12 @@ object VaultTransfers {
                 ensureActive()
                 val name = RemotePaths.name(entry.path)
                 try {
+                    if (entry.dir) {
+                        if (files.none { (child, _) -> child.path.startsWith(entry.path.trimEnd('/') + "/") } &&
+                            !wanted.isDirectory && !wanted.mkdirs()
+                        ) throw IOException(wanted.path)
+                        continue
+                    }
                     val target = localTarget(wanted, conflict)
                     if (target == null) {
                         skipped += name
@@ -102,16 +110,10 @@ object VaultTransfers {
                         continue
                     }
                     target.parentFile?.mkdirs()
-                    val part = target.resolveSibling(".${target.name}.part")
-                    try {
-                        FileOutputStream(part).use { out ->
-                            store.read(entry.path, out) { n -> progress.bytes(name, n) }
-                            out.fd.sync()
+                    LocalFileAccess.stagedWrite(target, replace = conflict == Conflict.OVERWRITE) { out ->
+                        if (store.read(entry.path, out) { n -> progress.bytes(name, n) } != entry.size) {
+                            throw IOException(target.path)
                         }
-                        if (!part.renameTo(target)) throw IOException(tr(R.string.files_rename_failed))
-                    } catch (e: Throwable) {
-                        part.delete()
-                        throw e
                     }
                     if (entry.modified > 0) target.setLastModified(entry.modified)
                     store.delete(entry.path, recursive = false)
@@ -125,8 +127,14 @@ object VaultTransfers {
                 }
             }
             if (clean) {
-                runCatching { if (store.stat(top) != null) store.delete(top, recursive = true) }
-                ok++
+                try {
+                    for ((entry, _) in files.asReversed()) {
+                        if (entry.dir && entry.path != "/") store.delete(entry.path, recursive = false)
+                    }
+                    ok++
+                } catch (e: IOException) {
+                    failed += "$top: ${e.message}"
+                }
             }
         }
         send(OpProgress.Finished(ok, failed, skipped, created))
@@ -141,7 +149,7 @@ object VaultTransfers {
 
     private fun copyIn(store: VaultStore, src: File, target: String, progress: Progress): Boolean {
         if (src.isDirectory) {
-            if (store.stat(target)?.dir != true) store.mkdir(target)
+            if (store.stat(target)?.dir != true) store.mkdir(target, origin = src.absolutePath)
             val children = src.listFiles() ?: throw IOException(tr(R.string.vault_err_read, src.name))
             var clean = true
             for (child in children.sortedBy { it.name }) {
@@ -175,7 +183,7 @@ object VaultTransfers {
         if (!wanted.exists()) return wanted
         return when (conflict) {
             Conflict.SKIP -> null
-            Conflict.OVERWRITE -> wanted.takeIf { it.isFile }?.also { it.delete() } ?: FsUtil.uniqueSibling(wanted, false)
+            Conflict.OVERWRITE -> wanted.takeIf { it.isFile } ?: FsUtil.uniqueSibling(wanted, false)
             Conflict.KEEP_BOTH -> FsUtil.uniqueSibling(wanted, false)
         }
     }

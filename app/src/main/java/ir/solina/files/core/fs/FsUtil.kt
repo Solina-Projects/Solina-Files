@@ -107,6 +107,7 @@ object FsUtil {
         keepTime: Boolean = true,
         onBytesCopied: ((Long) -> Unit)? = null,
     ): Boolean {
+        if (from.isSymlink(src) || to.isSymlink(dst)) return false
         if (src.isDirectory) {
             if (!dst.isDirectory && !dst.mkdirs()) return false
             val children = src.listFiles() ?: return false
@@ -121,10 +122,22 @@ object FsUtil {
             if (!overwrite || dst.isDirectory) return false
         }
         dst.parentFile?.let { if (!it.isDirectory) it.mkdirs() }
-        val copiedBytes = from.openInput(src).use { input ->
-            to.openOutput(dst).use { output -> input.copyTo(output, 64 * 1024) }
+        val expected = src.length()
+        val modified = src.lastModified()
+        to.stagedWrite(dst, replace = overwrite) { output ->
+            from.openInput(src).use { input ->
+                val buffer = ByteArray(64 * 1024)
+                var copied = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                    copied += count
+                    onBytesCopied?.invoke(count.toLong())
+                }
+                if (copied != expected || modified != src.lastModified()) throw IOException(src.path)
+            }
         }
-        onBytesCopied?.invoke(copiedBytes)
         if (keepTime) dst.setLastModified(src.lastModified())
         return true
     }
@@ -134,8 +147,10 @@ object FsUtil {
         dst: File,
         from: FileAccess = LocalFileAccess,
         to: FileAccess = from,
+        overwrite: Boolean = false,
         onBytesCopied: ((Long) -> Unit)? = null,
     ): Boolean {
+        if (exists(dst, to) && (!overwrite || dst.isDirectory || src.isDirectory || to.isSymlink(dst))) return false
         if (from.sameProcessAs(to) && src.renameTo(dst)) {
             // Fast path: nothing was copied, but the caller still needs the
             // moved byte count for progress. The target tree is the moved
@@ -144,7 +159,7 @@ object FsUtil {
             onBytesCopied?.invoke(sizeOf(dst, to))
             return true
         }
-        val copied = runCatching { copyTree(src, dst, from, overwrite = false, to = to, onBytesCopied = onBytesCopied) }.getOrDefault(false)
+        val copied = try { copyTree(src, dst, from, overwrite = overwrite, to = to, onBytesCopied = onBytesCopied) } catch (_: IOException) { false }
         if (!copied) return false
         return deleteRecursively(src, from)
     }
