@@ -6,6 +6,7 @@
 // request; the list is persisted as JSON in the app's files dir.
 package ir.solina.files.core.download
 
+import ir.solina.files.core.remote.RemoteCredentialCrypto
 import android.content.ContentValues
 import android.util.AtomicFile
 import kotlinx.coroutines.CoroutineStart
@@ -59,7 +60,10 @@ data class DownloadItem(
     val destPath: String?,
     val createdAt: Long,
     val etag: String? = null,
-)
+    val sealedUrl: String? = null,
+) {
+    val sourceHost: String get() = Uri.parse(url).host.orEmpty()
+}
 
 object DownloadEngine {
 
@@ -103,6 +107,7 @@ object DownloadEngine {
         loaded = true
         appContext = context.applicationContext
         _items.value = readPersisted(context)
+        if (_items.value.isNotEmpty()) writes.trySend(context.applicationContext)
     }
 
     fun downloadsFolder(): File {
@@ -136,7 +141,7 @@ object DownloadEngine {
     @Synchronized fun start(item: DownloadItem) {
         val context = appContext ?: return
         val latest = _items.value.find { it.id == item.id } ?: return
-        if (latest.status == DownloadStatus.DONE) return
+        if (latest.status == DownloadStatus.DONE || latest.url.isBlank()) return
         val transfer = jobs.getOrPut(item.id) { Transfer() }
         transfer.stop()
         val queued = latest.copy(status = DownloadStatus.QUEUED, error = null)
@@ -183,6 +188,10 @@ object DownloadEngine {
         }
         publish(current)
         try {
+            if (current.sealedUrl == null) {
+                val encrypted = runCatching { RemoteCredentialCrypto.encrypt("download:${item.id}", item.url) }.getOrNull()
+                current = current.copy(sealedUrl = encrypted)
+            }
             val existing = destinationSize(context, current)
             val validator = ResumePolicy.validator(item.etag)
             val resume = existing > 0 && validator != null && existing == item.downloadedBytes
@@ -336,13 +345,17 @@ object DownloadEngine {
             for (item in _items.value) {
                 val obj = JSONObject()
                 obj.put("id", item.id)
-                obj.put("url", if (item.status == DownloadStatus.DONE) item.url.substringBefore('?').substringBefore('#') else item.url)
-                obj.put("etag", item.etag)
+                if (item.status == DownloadStatus.DONE) {
+                    obj.put("url", Uri.parse(item.url).scheme.orEmpty() + "://" + item.sourceHost)
+                } else {
+                    val encrypted = item.sealedUrl ?: RemoteCredentialCrypto.encrypt("download:${item.id}", item.url)
+                    obj.put("sealedUrl", encrypted)
+                    obj.put("etag", item.etag)
+                }
                 obj.put("fileName", item.fileName)
                 obj.put("status", item.status.name)
                 obj.put("downloadedBytes", item.downloadedBytes)
                 obj.put("totalBytes", item.totalBytes)
-                obj.put("error", item.error)
                 obj.put("destUri", item.destUri)
                 obj.put("destPath", item.destPath)
                 obj.put("createdAt", item.createdAt)
@@ -370,9 +383,15 @@ object DownloadEngine {
                 val status = runCatching { DownloadStatus.valueOf(obj.optString("status")) }.getOrDefault(DownloadStatus.FAILED)
                 // A download that was running when the app died is failed, not stuck.
                 val fixed = if (status == DownloadStatus.DOWNLOADING || status == DownloadStatus.QUEUED) DownloadStatus.FAILED else status
+                val id = obj.optString("id")
+                val encrypted = obj.optString("sealedUrl").takeIf { it.isNotBlank() }
+                val address = if (encrypted == null) obj.optString("url") else runCatching {
+                    RemoteCredentialCrypto.decrypt("download:$id", encrypted)
+                }.getOrNull().orEmpty()
                 out += DownloadItem(
-                    id = obj.optString("id"),
-                    url = obj.optString("url"),
+                    id = id,
+                    url = address,
+                    sealedUrl = encrypted,
                     fileName = obj.optString("fileName"),
                     status = fixed,
                     downloadedBytes = obj.optLong("downloadedBytes"),

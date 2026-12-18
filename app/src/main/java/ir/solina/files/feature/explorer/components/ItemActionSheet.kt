@@ -155,6 +155,7 @@ fun ItemActionSheet(
                     primary.forEach { a -> PrimaryButton(a, Modifier.weight(1f)) }
                 }
             }
+            if (local && item.isDirectory) FolderLabelPicker(item.path)
             groups.forEach { (g, items) -> Group(stringResource(g.title), items) }
             OutlinedButton(
                 onClick = actions.onDelete,

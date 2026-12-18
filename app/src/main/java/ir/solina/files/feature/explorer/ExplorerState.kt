@@ -172,7 +172,8 @@ data class ExplorerUiState(
 fun visibleItems(pane: PaneState, settings: SolinaSettings, query: String): List<FileItem> =
     pane.items.asSequence()
         .filter { settings.showHidden || !it.isHidden }
-        .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
+        .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) ||
+            (query == "#" && it.isDirectory && it.path in FolderLabels.labels.value) }
         .sortedWith(settings.sortFor(pane.path).comparator())
         .toList()
 

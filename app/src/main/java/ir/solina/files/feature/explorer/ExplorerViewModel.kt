@@ -737,7 +737,10 @@ class ExplorerViewModel(
             Result.failure(e)
         }
         result
-            .onSuccess { renamed -> refreshAllRevealing(dir, listOf(renamed.path)) }
+            .onSuccess { renamed ->
+                if (item.isDirectory) FolderLabels.rename(item.path, renamed.path)
+                refreshAllRevealing(dir, listOf(renamed.path))
+            }
             .onFailure { postMessage(it.message) }
     }
 

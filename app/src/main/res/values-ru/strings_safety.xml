@@ -15,4 +15,7 @@
     <string name="analysis_scope">Только видимые файлы этой папки. Доля десяти крупнейших файлов.</string>
     <string name="analysis_duplicates">Найти дубликаты</string>
     <string name="analysis_result">Групп %1$d · Недоступно %2$d. Нажмите, чтобы выбрать все файлы группы, кроме первого.</string>
+    <string name="search_open_folders">Поиск в открытых папках</string>
+    <string name="search_open_hint">До 200 совпадений в загруженных вкладках и панелях, кроме сейфа.</string>
+    <string name="folder_label_hint">Значок папки · Фильтр # показывает отмеченные папки</string>
 </resources>

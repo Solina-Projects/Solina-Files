@@ -39,6 +39,7 @@ class SolinaFilesApp : Application(), SingletonImageLoader.Factory {
         Formatters.locale = resources.configuration.locales[0]
         Vault.init(filesDir, cacheDir)
         RemoteCredentialCrypto.init(this)
+        ir.solina.files.feature.explorer.FolderLabels.init(this)
         AppLock.track(this)
         RootManager.init(this)
         SafFileSystem.appContext = this

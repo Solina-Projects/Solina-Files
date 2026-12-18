@@ -272,7 +272,6 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation("org.ow2.asm:asm:9.10.1")
-    testImplementation(libs.robolectric)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.zstd.jni)

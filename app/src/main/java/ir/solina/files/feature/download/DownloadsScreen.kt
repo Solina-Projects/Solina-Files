@@ -134,7 +134,7 @@ private fun DownloadRow(
                 Column(Modifier.weight(1f)) {
                     Text(item.fileName, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        item.url,
+                        item.sourceHost,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -168,7 +168,7 @@ private fun DownloadRow(
                         TextButton(onClick = onOpen) { Text(stringResource(R.string.c2_dl_open)) }
                     }
                     DownloadStatus.FAILED, DownloadStatus.CANCELLED -> {
-                        TextButton(onClick = onRetry) { Text(stringResource(R.string.c2_dl_retry)) }
+                        TextButton(onClick = onRetry, enabled = item.url.isNotEmpty()) { Text(stringResource(R.string.c2_dl_retry)) }
                     }
                 }
             }

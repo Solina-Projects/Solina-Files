@@ -271,8 +271,9 @@ fun ExplorerScreen(
     // the main thread — a 10k-item folder no longer blocks the frame.
     // The previous list stays visible while the new one is computed, so
     // there is no empty flash on navigation.
+    val labelState by FolderLabels.labels.collectAsStateWithLifecycle()
     var lastActiveVisible by remember { mutableStateOf(emptyList<FileItem>()) }
-    val activeVisible by produceState(initialValue = lastActiveVisible, activePane.items, settings.sortFor(activePane.path), settings.showHidden, query) {
+    val activeVisible by produceState(initialValue = lastActiveVisible, activePane.items, settings.sortFor(activePane.path), settings.showHidden, query, labelState) {
         value = withContext(Dispatchers.Default) {
             visibleItems(activePane, settings, query).also { lastActiveVisible = it }
         }
@@ -282,6 +283,20 @@ fun ExplorerScreen(
     val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf<Dialog>(Dialog.None) }
     var overflow by remember { mutableStateOf(false) }
+    var openFolderSearch by remember { mutableStateOf(false) }
+    if (openFolderSearch) {
+        val targets = remember(leftPane, rightPane, tabs, activeTab) {
+            listOf(leftPane, rightPane) + tabs.filterIndexed { index, _ -> index != activeTab }.flatMap { listOf(it.left, it.right) }
+        }
+        ir.solina.files.feature.explorer.components.OpenFoldersSearch(
+            targets, settings.showHidden, ::displayPath,
+            select = { folder, item ->
+                openFolderSearch = false
+                vm.showInFolder(active, folder, item.path)
+            },
+            dismiss = { openFolderSearch = false },
+        )
+    }
     var analysisOpen by remember(active, activePane.path) { mutableStateOf(false) }
     if (analysisOpen) {
         ir.solina.files.feature.explorer.components.FolderAnalysis(activeVisible, { analysisOpen = false }) { paths ->
@@ -567,6 +582,8 @@ fun ExplorerScreen(
                             Box {
                                 IconButton(onClick = { overflow = true }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.explorer_options)) }
                                 DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.search_open_folders)) },
+                                        onClick = { overflow = false; openFolderSearch = true })
                                     if (!isRemotePane(active) && !isVaultPane(active) && !activePane.viaRoot && !activePane.loading) {
                                         DropdownMenuItem(text = { Text(stringResource(R.string.analysis_title)) },
                                             onClick = { overflow = false; analysisOpen = true })
@@ -688,7 +705,7 @@ fun ExplorerScreen(
             // the main thread; the previous list stays visible while the new
             // one is computed, so there is no empty flash on navigation.
             var lastVisible by remember { mutableStateOf(emptyList<FileItem>()) }
-            val visible by produceState(initialValue = lastVisible, state.items, settings.sortFor(state.path), settings.showHidden, query) {
+            val visible by produceState(initialValue = lastVisible, state.items, settings.sortFor(state.path), settings.showHidden, query, labelState) {
                 value = withContext(Dispatchers.Default) {
                     visibleItems(state, settings, query).also { lastVisible = it }
                 }

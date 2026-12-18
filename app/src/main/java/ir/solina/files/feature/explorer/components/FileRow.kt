@@ -76,6 +76,8 @@ import ir.solina.files.core.model.FileItem
 import ir.solina.files.core.model.UiDensity
 import ir.solina.files.core.model.ListPrefs
 import ir.solina.files.core.util.FileKind
+import ir.solina.files.feature.explorer.FolderLabels
+import androidx.compose.runtime.collectAsState
 import ir.solina.files.core.util.FileKinds
 import ir.solina.files.core.util.Formatters
 import ir.solina.files.feature.explorer.dnd.DropAnimation
@@ -604,7 +606,8 @@ private fun ApkIconOrKind(item: FileItem, kind: FileKind, size: Dp, shape: Shape
 private fun KindIcon(item: FileItem, kind: FileKind, iconSize: Dp, shape: Shape, contentPaddingFraction: Float = 0.12f) {
     val colors = MaterialTheme.colorScheme
     // PERF_AUDIT_2 item 15: narrow appearance slice only (see FileRow).
-    val glyph = KindPalette.glyph(kind, LocalAppearancePrefs.current.colorfulIcons, colors, colors.background.luminance() < 0.5f)
+    val shownKind = if (item.isDirectory) FolderLabels.labels.collectAsState().value[item.path] ?: kind else kind
+    val glyph = KindPalette.glyph(shownKind, LocalAppearancePrefs.current.colorfulIcons, colors, colors.background.luminance() < 0.5f)
     // Show the file-type symbol by itself: no colored tile/background or inset.
     Box(
         Modifier.size(iconSize),
@@ -615,8 +618,8 @@ private fun KindIcon(item: FileItem, kind: FileKind, iconSize: Dp, shape: Shape,
             // hue 265), like every other file kind — tinting with the theme
             // primary turned them all the same washed-out brown.
             Icon(
-                Icons.Rounded.Folder,
-                contentDescription = stringResource(kind.label),
+                shownKind.icon,
+                contentDescription = stringResource(shownKind.label),
                 tint = glyph,
                 modifier = Modifier.fillMaxSize().padding(iconSize * 0.08f),
             )
