@@ -9,7 +9,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -63,7 +63,8 @@ fun GlidingPill(
 ) {
     Box(
         modifier
-            .offset { offset.value }
+            // pillOffsetX already mirrors the displacement in RTL.
+            .absoluteOffset { offset.value }
             .size(width, height)
             .background(color, shape),
     )

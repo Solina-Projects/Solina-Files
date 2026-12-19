@@ -199,14 +199,7 @@ fun PaneColumn(
                 }
             },
     ) {
-    Column(
-        Modifier.fillMaxSize().pointerInput(Unit) {
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                activate()
-            }
-        },
-    ) {
+    Column(Modifier.fillMaxSize()) {
         PathHeader(
             path = state.path,
             display = displayPath,
@@ -216,7 +209,11 @@ fun PaneColumn(
             loading = state.loading,
             viaRoot = state.viaRoot,
             readOnly = state.readOnly,
-            onLongPress = onJumpTo,
+            onClick = if (singlePane || isActive) onJumpTo else onActivate,
+            onLongPress = {
+                if (!singlePane && !isActive) onActivate()
+                onJumpTo()
+            },
             onLayoutClick = onLayoutClick,
             isGrid = isGrid,
         )
@@ -261,7 +258,14 @@ fun PaneColumn(
                         slideInHorizontally(motion.defaultSpatialSpec()) { w -> slide * w / 10 }
                 },
                 label = "folderFade",
-                modifier = Modifier.fillMaxSize().clipToBounds(),
+                // Only list touches activate on down. The header decides on click,
+                // so selecting a pane cannot also open its path dialog.
+                modifier = Modifier.fillMaxSize().clipToBounds().pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        activate()
+                    }
+                },
             ) {
                 FolderList(
                     folder = page,
@@ -748,6 +752,7 @@ private fun PathHeader(
     highlighted: Boolean,
     loading: Boolean,
     viaRoot: Boolean,
+    onClick: () -> Unit,
     onLongPress: () -> Unit,
     readOnly: Boolean = false,
     onLayoutClick: (() -> Unit)? = null,
@@ -790,7 +795,7 @@ private fun PathHeader(
             // 6dp here + 6dp pane container = the shared 12dp side gutter.
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .then(if (highlighted) Modifier.border(2.dp, colors.primary, RoundedCornerShape(12.dp)) else Modifier)
-            .combinedClickable(onClick = onLongPress, onLongClick = onLongPress, onLongClickLabel = stringResource(R.string.explorer_jump_to_path)),
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress, onLongClickLabel = stringResource(R.string.explorer_jump_to_path)),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
             // Redesign v2: a storage mark up front so the bar reads as a
