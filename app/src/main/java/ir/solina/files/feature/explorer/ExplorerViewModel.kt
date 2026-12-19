@@ -86,7 +86,8 @@ import ir.solina.files.core.trash.RecycleBin
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import ir.solina.files.core.nativebridge.NativeBridge
+import ir.solina.files.BuildConfig
+import ir.solina.files.core.fs.LocalReads
 import ir.solina.files.core.nativebridge.ScanBatches
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -151,9 +152,7 @@ class ExplorerViewModel(
         local = { p ->
             withContext(Dispatchers.IO) {
                 File(p).takeIf { it.isDirectory }?.let { dir ->
-                    // One native readdir+stat pass; falls back to java.io.File if native is unavailable.
-                    NativeBridge.listDirectory(dir.absolutePath)?.map { FileItem.fromNative(dir.absolutePath, it) }
-                        ?: dir.listFiles()?.map { FileItem.of(it, false) }
+                    LocalReads.list(dir, BuildConfig.NATIVE_LISTING)
                 }
             }
         },
@@ -212,14 +211,7 @@ class ExplorerViewModel(
             ScanBatches.run(
                 items = items.asSequence().filter { it.isDirectory && it.canRead && "://" !in it.path },
                 scan = { directories ->
-                    val native = NativeBridge.folderStatsBatch(dirPath, directories.map { it.name })
-                    val ready = linkedMapOf<String, Pair<Long, Int>>()
-                    for (item in directories) {
-                        currentCoroutineContext().ensureActive()
-                        val stats = native?.get(item.name) ?: fallbackFolderStats(item.path)
-                        if (stats != null) ready[item.path] = stats
-                    }
-                    ready
+                    LocalReads.stats(dirPath, directories, BuildConfig.NATIVE_STATS)
                 },
                 publish = { batch ->
                     val current = _state.value.pane(pane).path == dirPath
@@ -231,30 +223,6 @@ class ExplorerViewModel(
                     current
                 },
             )
-        }
-    }
-
-    private suspend fun fallbackFolderStats(path: String): Pair<Long, Int>? = withContext(Dispatchers.IO) {
-        try {
-            ensureActive()
-            var bytes = 0L
-            var count = 0
-            val root = File(path)
-            if (!root.isDirectory) return@withContext null
-            root.walkTopDown()
-                .onFail { file, error -> if (file == root) throw error }
-                .onEnter { ensureActive(); it == root || !FsUtil.isSymlink(it) }
-                .filter { it.isFile && !FsUtil.isSymlink(it) }
-                .forEach { f ->
-                    bytes += f.length()
-                    count++
-                    if (count % 256 == 0) ensureActive()
-                }
-            bytes to count
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
         }
     }
 

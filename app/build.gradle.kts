@@ -44,6 +44,10 @@ android {
         versionName = project.property("solina.versionName") as String
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        for (engine in listOf("listing", "stats")) {
+            val enabled = project.providers.gradleProperty("solina.native.$engine").orElse("true").get().toBooleanStrict()
+            buildConfigField("boolean", "NATIVE_${engine.uppercase()}", enabled.toString())
+        }
         vectorDrawables { useSupportLibrary = true }
     }
 
