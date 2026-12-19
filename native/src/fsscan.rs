@@ -5,7 +5,7 @@
 //! `java.io.File` syscalls per child. `dir_stats` walks a tree without
 //! following symlinks and can be cancelled from another thread.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -104,10 +104,15 @@ pub struct Stats {
 /// Returns `Ok(None)` when cancelled.
 pub fn dir_stats(root: &str, token: i64) -> io::Result<Option<Stats>> {
     let mut stats = Stats::default();
+    // Bound queued path storage, independent of the width of the directory.
+    const MAX_PENDING_BYTES: usize = 2 * 1024 * 1024;
     let mut stack = vec![Path::new(root).to_path_buf()];
+    let cost = |path: &std::path::PathBuf| path.capacity() + std::mem::size_of::<std::path::PathBuf>();
+    let mut pending = cost(&stack[0]);
     let mut seen: u64 = 0;
     let result = (|| {
         while let Some(dir) = stack.pop() {
+            pending -= cost(&dir);
             if is_cancelled(token) {
                 return Ok(None);
             }
@@ -134,7 +139,12 @@ pub fn dir_stats(root: &str, token: i64) -> io::Result<Option<Stats>> {
                 }
                 if ft.is_dir() {
                     stats.dirs += 1;
-                    stack.push(entry.path());
+                    let child = entry.path();
+                    pending += cost(&child);
+                    if pending > MAX_PENDING_BYTES {
+                        return Err(io::Error::other("scan path budget exceeded"));
+                    }
+                    stack.push(child);
                 } else if ft.is_file() {
                     stats.files += 1;
                     if let Ok(m) = entry.metadata() {
@@ -153,100 +163,29 @@ pub fn dir_stats(root: &str, token: i64) -> io::Result<Option<Stats>> {
 }
 
 
-/// Calculate statistics for every direct child directory in one tree walk.
-/// The root directory is opened once; descendants are assigned to their
-/// top-level child, avoiding one recursive walk per visible folder row.
-/// Symlinks below each child are not followed. A direct child symlink to a
-/// directory is followed to preserve the existing single-folder behavior.
+/// The explorer has already listed the parent. Open only the requested
+/// children, so streaming N batches never enumerates the parent N times.
 pub fn dir_stats_children(
     root: &str,
     child_names: &[String],
     token: i64,
 ) -> io::Result<Option<HashMap<String, Stats>>> {
-    let wanted: HashSet<&str> = child_names.iter().map(String::as_str).collect();
-    let mut stats: HashMap<String, Stats> = HashMap::with_capacity(child_names.len());
-
-    let result = (|| {
+    let mut stats = HashMap::new();
+    for name in child_names {
         if is_cancelled(token) {
             return Ok(None);
         }
-        let mut stack: Vec<(std::path::PathBuf, String, bool)> = Vec::new();
-        let mut seen: u64 = 0;
-        for entry in fs::read_dir(root)? {
-            let entry = match entry {
-                Ok(e) => e,
-                Err(_) => continue,
-            };
-            seen += 1;
-            if seen % 256 == 0 && is_cancelled(token) {
-                return Ok(None);
-            }
-            let name = match entry.file_name().to_str() {
-                Some(n) if wanted.contains(n) => n.to_owned(),
-                _ => continue,
-            };
-            // Follow a symlink only when it is one of the explicitly requested
-            // direct child folders. Descendant symlinks are always skipped.
-            if fs::metadata(entry.path()).map(|m| m.is_dir()).unwrap_or(false) {
-                stats.insert(name.clone(), Stats::default());
-                stack.push((entry.path(), name, true));
-            }
+        if name.is_empty() || name == "." || name == ".." || name.contains('/') {
+            return Err(io::Error::from(io::ErrorKind::InvalidInput));
         }
-
-        while let Some((dir, owner, is_child_root)) = stack.pop() {
-            if is_cancelled(token) {
-                return Ok(None);
-            }
-            let rd = match fs::read_dir(&dir) {
-                Ok(rd) => rd,
-                Err(_) => {
-                    // Match the old per-folder behavior: if the direct child
-                    // itself cannot be scanned, fall back to Kotlin for it.
-                    if is_child_root {
-                        stats.remove(&owner);
-                    }
-                    continue;
-                }
-            };
-            for entry in rd {
-                let entry = match entry {
-                    Ok(e) => e,
-                    Err(_) => continue,
-                };
-                seen += 1;
-                if seen % 256 == 0 && is_cancelled(token) {
-                    return Ok(None);
-                }
-                let ft = match entry.file_type() {
-                    Ok(t) => t,
-                    Err(_) => continue,
-                };
-                if ft.is_symlink() {
-                    continue;
-                }
-                if ft.is_dir() {
-                    if let Some(s) = stats.get_mut(&owner) {
-                        s.dirs += 1;
-                    }
-                    stack.push((entry.path(), owner.clone(), false));
-                } else if ft.is_file() {
-                    if let Some(s) = stats.get_mut(&owner) {
-                        s.files += 1;
-                        if let Ok(meta) = entry.metadata() {
-                            s.bytes += meta.len() as i64;
-                        }
-                    }
-                }
-            }
+        let path = Path::new(root).join(name);
+        match dir_stats(path.to_str().ok_or(io::ErrorKind::InvalidInput)?, token) {
+            Ok(Some(value)) => { stats.insert(name.clone(), value); }
+            Ok(None) => return Ok(None),
+            Err(_) => continue, // Retry only this child on the JVM.
         }
-        Ok((!is_cancelled(token)).then_some(()))
-    })();
-
-    match result {
-        Ok(Some(())) => Ok(Some(stats)),
-        Ok(None) => Ok(None),
-        Err(e) => Err(e),
     }
+    Ok(Some(stats))
 }
 
 #[cfg(test)]
@@ -375,6 +314,20 @@ mod tests {
         // The token is cleared afterwards, so the same token works again.
         assert!(dir_stats(d.to_str().unwrap(), 777).unwrap().is_some());
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn batch_rejects_non_children_and_preserves_partial_results() {
+        let d = tmp("partial");
+        let root = d.to_str().unwrap();
+        fs::create_dir(d.join("ok")).unwrap();
+        for bad in ["", ".", "..", "/tmp", "a/b"] {
+            assert!(dir_stats_children(root, &[bad.into()], 0).is_err());
+        }
+        let got = dir_stats_children(root, &["ok".into(), "gone".into()], 0).unwrap().unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got["ok"].bytes, 0);
+        fs::remove_dir_all(d).unwrap();
     }
 
     #[test]

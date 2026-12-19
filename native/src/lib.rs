@@ -578,6 +578,7 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_dirSt
         Ok(n) => n,
         Err(_) => return SCAN_FAILED,
     };
+    if count > 16 { return SCAN_FAILED; }
     let expected_len = (count as usize).saturating_mul(3);
     let out_len = match env.get_array_length(&out) {
         Ok(n) => n as usize,
@@ -609,7 +610,8 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_dirSt
             let mut values = Vec::with_capacity(names.len() * 3);
             for name in &names {
                 let Some(s) = stats.get(name) else {
-                    return SCAN_FAILED;
+                    values.extend_from_slice(&[-1, -1, -1]);
+                    continue;
                 };
                 values.extend_from_slice(&[s.bytes, s.files, s.dirs]);
             }

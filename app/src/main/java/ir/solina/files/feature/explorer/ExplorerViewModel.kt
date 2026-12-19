@@ -87,6 +87,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import ir.solina.files.core.nativebridge.NativeBridge
+import ir.solina.files.core.nativebridge.ScanBatches
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -208,62 +209,33 @@ class ExplorerViewModel(
         statsJobs[pane]?.cancel()
         if (!folderStatsApplicable(_state.value.settings)) return
         statsJobs[pane] = viewModelScope.launch {
-            // Perf: emitting a full ExplorerUiState copy after EVERY folder
-            // meant 500 full list recompositions for 500 subfolders. Batch
-            // the results and flush at most once per 8 folders or 200 ms.
-            val pending = LinkedHashMap<String, Pair<Long, Int>>()
-            var lastFlush = android.os.SystemClock.elapsedRealtime()
-            fun flush() {
-                if (pending.isEmpty()) return
-                val batch = pending.toMap()
-                pending.clear()
-                lastFlush = android.os.SystemClock.elapsedRealtime()
-                if (_state.value.pane(pane).path != dirPath) return
-                updatePane(pane) { state ->
-                    if (state.path != dirPath) state else state.copy(folderStats = state.folderStats + batch)
-                }
-            }
-            val directories = items.filter { it.isDirectory && it.canRead && "://" !in it.path }
-
-            // Prefer a single Rust walk for all direct child folders. This
-            // avoids recursively walking the same nested tree once per row.
-            val nativeBatch = calculateFolderStatsBatch(dirPath, directories)
-            if (nativeBatch != null) {
-                if (_state.value.pane(pane).path != dirPath) return@launch
-                val batch = directories.mapNotNull { item ->
-                    nativeBatch[item.name]?.let { item.path to it }
-                }.toMap()
-                if (batch.isNotEmpty()) {
-                    updatePane(pane) { state ->
-                        if (state.path != dirPath) state else state.copy(folderStats = state.folderStats + batch)
+            ScanBatches.run(
+                items = items.asSequence().filter { it.isDirectory && it.canRead && "://" !in it.path },
+                scan = { directories ->
+                    val native = NativeBridge.folderStatsBatch(dirPath, directories.map { it.name })
+                    val ready = linkedMapOf<String, Pair<Long, Int>>()
+                    for (item in directories) {
+                        currentCoroutineContext().ensureActive()
+                        val stats = native?.get(item.name) ?: fallbackFolderStats(item.path)
+                        if (stats != null) ready[item.path] = stats
                     }
-                }
-                return@launch
-            }
-
-            // Safe fallback for Root/unsupported native environments.
-            for (item in directories) {
-                ensureActive()
-                val stats = calculateFolderStats(item.path) ?: continue
-                if (_state.value.pane(pane).path != dirPath) return@launch
-                pending[item.path] = stats
-                if (pending.size >= 8 || android.os.SystemClock.elapsedRealtime() - lastFlush >= 200) flush()
-            }
-            flush()
+                    ready
+                },
+                publish = { batch ->
+                    val current = _state.value.pane(pane).path == dirPath
+                    if (current) {
+                        updatePane(pane) { state ->
+                            if (state.path != dirPath) state else state.copy(folderStats = state.folderStats + batch)
+                        }
+                    }
+                    current
+                },
+            )
         }
     }
 
-    private suspend fun calculateFolderStatsBatch(
-        rootPath: String,
-        directories: List<FileItem>,
-    ): Map<String, Pair<Long, Int>>? = withContext(Dispatchers.IO) {
-        NativeBridge.folderStatsBatch(rootPath, directories.map { it.name })
-    }
-
-    private suspend fun calculateFolderStats(path: String): Pair<Long, Int>? = withContext(Dispatchers.IO) {
+    private suspend fun fallbackFolderStats(path: String): Pair<Long, Int>? = withContext(Dispatchers.IO) {
         try {
-            val nativeStats = NativeBridge.folderStats(path)
-            if (nativeStats != null) return@withContext nativeStats
             ensureActive()
             var bytes = 0L
             var count = 0

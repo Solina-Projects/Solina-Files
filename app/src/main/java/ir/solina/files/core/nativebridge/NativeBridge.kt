@@ -86,6 +86,7 @@ object NativeBridge {
         childNames: List<String>,
     ): Map<String, Pair<Long, Int>>? {
         if (childNames.isEmpty()) return emptyMap()
+        if (childNames.size > ScanBatches.SIZE) return null
         if (!ensureLoaded()) return null
         val names = childNames.toTypedArray()
         val out = LongArray(names.size * 3)
@@ -93,7 +94,7 @@ object NativeBridge {
         return buildMap(names.size) {
             names.forEachIndexed { index, name ->
                 val offset = index * 3
-                put(name, out[offset] to out[offset + 1].toInt())
+                if (out[offset] >= 0) put(name, out[offset] to out[offset + 1].toInt())
             }
         }
     }
