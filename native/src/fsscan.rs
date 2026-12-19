@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::Path;
-use crate::cancellation::{clear_token, is_cancelled};
+use crate::cancellation::is_cancelled;
 
 pub const FLAG_DIR: u8 = 1;
 pub const FLAG_SYMLINK: u8 = 2;
@@ -145,7 +145,6 @@ pub fn dir_stats(root: &str, token: i64) -> io::Result<Option<Stats>> {
         }
         Ok((!is_cancelled(token)).then_some(()))
     })();
-    clear_token(token);
     match result {
         Ok(Some(())) => Ok(Some(stats)),
         Ok(None) => Ok(None),
@@ -243,7 +242,6 @@ pub fn dir_stats_children(
         Ok((!is_cancelled(token)).then_some(()))
     })();
 
-    clear_token(token);
     match result {
         Ok(Some(())) => Ok(Some(stats)),
         Ok(None) => Ok(None),
@@ -254,7 +252,7 @@ pub fn dir_stats_children(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cancellation::cancel;
+    use crate::cancellation::{begin, cancel, finish};
     use std::io::Write;
 
     fn tmp(name: &str) -> std::path::PathBuf {
@@ -344,16 +342,22 @@ mod tests {
     fn pre_cancelled_empty_and_small_walks_stop_and_release_tokens() {
         let d = tmp("small_cancel");
         let root = d.to_str().unwrap();
+        assert!(begin(901));
         cancel(901);
         assert_eq!(dir_stats(root, 901).unwrap(), None);
+        finish(901);
         fs::write(d.join("one"), b"a").unwrap();
         assert_eq!(dir_stats(root, 901).unwrap().unwrap().bytes, 1);
+        assert!(begin(902));
         cancel(902);
         assert_eq!(dir_stats(root, 902).unwrap(), None);
+        finish(902);
         fs::create_dir(d.join("child")).unwrap();
         let names = [String::from("child")];
+        assert!(begin(903));
         cancel(903);
         assert_eq!(dir_stats_children(root, &names, 903).unwrap(), None);
+        finish(903);
         assert!(dir_stats_children(root, &names, 903).unwrap().unwrap().contains_key("child"));
         fs::remove_dir_all(d).unwrap();
     }
@@ -364,8 +368,10 @@ mod tests {
         for i in 0..600 {
             fs::File::create(d.join(format!("f{i}"))).unwrap();
         }
+        assert!(begin(777));
         cancel(777);
         assert_eq!(dir_stats(d.to_str().unwrap(), 777).unwrap(), None);
+        finish(777);
         // The token is cleared afterwards, so the same token works again.
         assert!(dir_stats(d.to_str().unwrap(), 777).unwrap().is_some());
         let _ = fs::remove_dir_all(&d);

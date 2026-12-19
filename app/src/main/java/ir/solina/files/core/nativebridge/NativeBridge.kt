@@ -31,8 +31,10 @@ object NativeBridge {
     private external fun lastIndexOf(path: String, pattern: ByteArray, from: Long): Long
     private external fun writeBytes(path: String, offset: Long, data: ByteArray): Boolean
     private external fun listDir(path: String): ByteArray?
-    private external fun dirStats(path: String, token: Long, out: LongArray): Boolean
-    private external fun dirStatsBatch(path: String, childNames: Array<String>, token: Long, out: LongArray): Boolean
+    private external fun dirStats(path: String, token: Long, out: LongArray): Int
+    private external fun dirStatsBatch(path: String, childNames: Array<String>, token: Long, out: LongArray): Int
+    private external fun beginScan(token: Long): Boolean
+    private external fun finishScan(token: Long)
     private external fun cancelScan(token: Long)
     private external fun rarList(path: String, password: String?, status: IntArray): Array<String>?
     private external fun rarExtract(path: String, password: String?, sink: RarSink): Int
@@ -69,43 +71,31 @@ object NativeBridge {
         }.getOrNull()
     }
 
-    private val scanTokens = java.util.concurrent.atomic.AtomicLong(1)
+    private val scans = NativeScan(::beginScan, ::cancelScan, ::finishScan)
 
-    /** Total bytes and file count below [path] (symlinks not followed); null on failure or cancel. */
-    fun folderStats(path: String, token: Long = scanTokens.getAndIncrement()): Pair<Long, Int>? {
+    /** Null signals failure. Cancellation propagates to the caller without a JVM retry. */
+    suspend fun folderStats(path: String): Pair<Long, Int>? {
         if (!ensureLoaded()) return null
         val out = LongArray(3)
-        val ok = runCatching { dirStats(path, token, out) }.getOrDefault(false)
-        return if (ok) out[0] to out[1].toInt() else null
+        if (!scans.run { dirStats(path, it, out) }) return null
+        return out[0] to out[1].toInt()
     }
 
-    /**
-     * Computes direct child folder statistics with one native traversal.
-     * Returns null when native scanning is unavailable so callers can fall back.
-     */
-    fun folderStatsBatch(
+    suspend fun folderStatsBatch(
         path: String,
         childNames: List<String>,
-        token: Long = scanTokens.getAndIncrement(),
     ): Map<String, Pair<Long, Int>>? {
-        if (!ensureLoaded()) return null
         if (childNames.isEmpty()) return emptyMap()
+        if (!ensureLoaded()) return null
         val names = childNames.toTypedArray()
         val out = LongArray(names.size * 3)
-        val ok = runCatching { dirStatsBatch(path, names, token, out) }.getOrDefault(false)
-        if (!ok) return null
+        if (!scans.run { dirStatsBatch(path, names, it, out) }) return null
         return buildMap(names.size) {
             names.forEachIndexed { index, name ->
                 val offset = index * 3
                 put(name, out[offset] to out[offset + 1].toInt())
             }
         }
-    }
-
-    fun newScanToken(): Long = scanTokens.getAndIncrement()
-
-    fun cancelScanToken(token: Long) {
-        if (ensureLoaded()) runCatching { cancelScan(token) }
     }
 
     fun nativeVersion(): String? = if (ensureLoaded()) runCatching { version() }.getOrNull() else null

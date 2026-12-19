@@ -243,6 +243,7 @@ class ExplorerViewModel(
 
             // Safe fallback for Root/unsupported native environments.
             for (item in directories) {
+                ensureActive()
                 val stats = calculateFolderStats(item.path) ?: continue
                 if (_state.value.pane(pane).path != dirPath) return@launch
                 pending[item.path] = stats
@@ -256,54 +257,21 @@ class ExplorerViewModel(
         rootPath: String,
         directories: List<FileItem>,
     ): Map<String, Pair<Long, Int>>? = withContext(Dispatchers.IO) {
-        if (directories.isEmpty()) return@withContext emptyMap()
-        val token = NativeBridge.newScanToken()
-        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
-        val watcher = launch {
-            try {
-                kotlinx.coroutines.awaitCancellation()
-            } finally {
-                if (!finished.get()) NativeBridge.cancelScanToken(token)
-            }
-        }
-        try {
-            NativeBridge.folderStatsBatch(rootPath, directories.map { it.name }, token)
-        } finally {
-            finished.set(true)
-            watcher.cancel()
-        }
+        NativeBridge.folderStatsBatch(rootPath, directories.map { it.name })
     }
 
     private suspend fun calculateFolderStats(path: String): Pair<Long, Int>? = withContext(Dispatchers.IO) {
-        // Perf: the old walkTopDown().fold{} had no cancellation check,
-        // so cancelling the stats job kept walking a big tree (e.g.
-        // Android/) to the end on IO. Check every 256 files so a
-        // cancelled job actually stops mid-walk. (runCatching would
-        // swallow the CancellationException from ensureActive, so catch
-        // it explicitly and rethrow.)
         try {
-            // Native walk first (single pass, no per-file JVM objects). Cancelling the
-            // coroutine flips the native token so the walk stops mid-tree.
-            val token = NativeBridge.newScanToken()
-            val finished = java.util.concurrent.atomic.AtomicBoolean(false)
-            val watcher = launch {
-                try {
-                    kotlinx.coroutines.awaitCancellation()
-                } finally {
-                    if (!finished.get()) NativeBridge.cancelScanToken(token)
-                }
-            }
-            val nativeStats = try {
-                NativeBridge.folderStats(path, token)
-            } finally {
-                finished.set(true)
-                watcher.cancel()
-            }
+            val nativeStats = NativeBridge.folderStats(path)
             if (nativeStats != null) return@withContext nativeStats
             ensureActive()
             var bytes = 0L
             var count = 0
-            File(path).walkTopDown()
+            val root = File(path)
+            if (!root.isDirectory) return@withContext null
+            root.walkTopDown()
+                .onFail { file, error -> if (file == root) throw error }
+                .onEnter { ensureActive(); it == root || !FsUtil.isSymlink(it) }
                 .filter { it.isFile && !FsUtil.isSymlink(it) }
                 .forEach { f ->
                     bytes += f.length()

@@ -12,7 +12,7 @@ use jni::JNIEnv;
 
 use sha2::Digest;
 use std::fs::File;
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use zeroize::Zeroize;
 
 const ALGO_CRC32: i32 = 0;
@@ -427,6 +427,7 @@ impl rar::Sink for JniSink<'_, '_> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write;
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -504,8 +505,26 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_listD
     }
 }
 
-/// Fills `out` with `[bytes, files, dirs]`. Returns 1 on success and 0 when the
-/// walk failed or was cancelled, so the caller can fall back to the JVM walk.
+// Keep in sync with NativeScan.kt. A zero-byte folder is still SCAN_OK.
+const SCAN_FAILED: jint = 0;
+const SCAN_OK: jint = 1;
+const SCAN_CANCELLED: jint = -1;
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_beginScan(
+    _env: JNIEnv, _this: JObject, token: jlong,
+) -> jboolean {
+    cancellation::begin(token) as jboolean
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_finishScan(
+    _env: JNIEnv, _this: JObject, token: jlong,
+) {
+    cancellation::finish(token);
+}
+
+/// Fills the output with [bytes, files, dirs] only on success.
 #[no_mangle]
 pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_dirStats<'local>(
     mut env: JNIEnv<'local>,
@@ -513,19 +532,20 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_dirSt
     path: JString<'local>,
     token: jlong,
     out: JLongArray<'local>,
-) -> jboolean {
+) -> jint {
     let Some(p) = java_string(&mut env, &path) else {
-        return JNI_FALSE;
+        return SCAN_FAILED;
     };
     match fsscan::dir_stats(&p, token) {
         Ok(Some(s)) => {
             if env.set_long_array_region(&out, 0, &[s.bytes, s.files, s.dirs]).is_ok() {
-                JNI_TRUE
+                SCAN_OK
             } else {
-                JNI_FALSE
+                SCAN_FAILED
             }
         }
-        _ => JNI_FALSE,
+        Ok(None) => SCAN_CANCELLED,
+        Err(_) => SCAN_FAILED,
     }
 }
 
@@ -550,27 +570,27 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_dirSt
     child_names: JObjectArray<'local>,
     token: jlong,
     out: JLongArray<'local>,
-) -> jboolean {
+) -> jint {
     let Some(root) = java_string(&mut env, &path) else {
-        return JNI_FALSE;
+        return SCAN_FAILED;
     };
     let count = match env.get_array_length(&child_names) {
         Ok(n) => n,
-        Err(_) => return JNI_FALSE,
+        Err(_) => return SCAN_FAILED,
     };
     let expected_len = (count as usize).saturating_mul(3);
     let out_len = match env.get_array_length(&out) {
         Ok(n) => n as usize,
-        Err(_) => return JNI_FALSE,
+        Err(_) => return SCAN_FAILED,
     };
     if out_len < expected_len {
-        return JNI_FALSE;
+        return SCAN_FAILED;
     }
     let mut names = Vec::with_capacity(count as usize);
     for index in 0..count {
         let obj = match env.get_object_array_element(&child_names, index) {
             Ok(value) => value,
-            Err(_) => return JNI_FALSE,
+            Err(_) => return SCAN_FAILED,
         };
         let jname = JString::from(obj);
         let name = java_string(&mut env, &jname);
@@ -578,27 +598,28 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_dirSt
         if let Some(name) = name {
             names.push(name);
         } else {
-            return JNI_FALSE;
+            return SCAN_FAILED;
         }
     }
     if names.len() != count as usize {
-        return JNI_FALSE;
+        return SCAN_FAILED;
     }
     match fsscan::dir_stats_children(&root, &names, token) {
         Ok(Some(stats)) => {
             let mut values = Vec::with_capacity(names.len() * 3);
             for name in &names {
                 let Some(s) = stats.get(name) else {
-                    return JNI_FALSE;
+                    return SCAN_FAILED;
                 };
                 values.extend_from_slice(&[s.bytes, s.files, s.dirs]);
             }
             if env.set_long_array_region(&out, 0, &values).is_ok() {
-                JNI_TRUE
+                SCAN_OK
             } else {
-                JNI_FALSE
+                SCAN_FAILED
             }
         }
-        _ => JNI_FALSE,
+        Ok(None) => SCAN_CANCELLED,
+        Err(_) => SCAN_FAILED,
     }
 }
