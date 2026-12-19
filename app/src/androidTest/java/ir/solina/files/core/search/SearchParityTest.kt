@@ -10,6 +10,40 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class SearchParityTest {
+    @Test fun streamingText() = runBlocking {
+        val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val file = File.createTempFile("solina-content", ".txt", cache)
+        val q = SearchQuery(cache.path, content = "سلام")
+        suspend fun verify(query: SearchQuery, direct: Boolean = true) {
+            val expected = SearchEngine.searchContent(file, query, false)
+            if (direct) check(NativeSearch.content(file.path, query) == expected)
+            check(SearchEngine.searchContent(file, query, true) == expected)
+        }
+        try {
+            file.writeText("a\r\n  😀 سلام!  \rسلام\n\nسلام")
+            verify(q)
+            verify(q.copy(maxHitsPerFile = 1))
+            check(NativeSearch.content(file.path, q)?.first() == ContentHit(2, 5, "😀 سلام!"))
+            verify(q.copy(content = "^$", contentRegex = true))
+            verify(q.copy(content = "(?<= )سلام", contentRegex = true), false)
+            verify(q.copy(content = "[", contentRegex = true), false)
+            file.writeText("a".repeat(32767) + "سلام" + "b".repeat(150000) + "سلام")
+            verify(q)
+            verify(q.copy(content = "b+سلام", contentRegex = true), false)
+            file.writeText("  MiXeD mixed  \nMIXED")
+            verify(q.copy(content = "mixed"))
+            verify(q.copy(content = "mixed", caseSensitive = true))
+            file.writeBytes(byteArrayOf(0, 65, 66))
+            verify(q.copy(content = "A"))
+            file.writeBytes(byteArrayOf(-1, 65, 66))
+            verify(q.copy(content = "A"), false)
+            java.io.RandomAccessFile(file, "rw").use { it.setLength(25L * 1024 * 1024 + 1) }
+            check(SearchEngine.searchContent(file, q.copy(content = "A"), true).isEmpty())
+        } finally {
+            check(file.delete())
+        }
+    }
+
     @Test fun smartNamesKeepOriginalPaths() = runBlocking {
         val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
         val root = File(cache, "smart-${UUID.randomUUID()}")

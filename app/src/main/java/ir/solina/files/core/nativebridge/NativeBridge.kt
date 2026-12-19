@@ -33,6 +33,31 @@ object NativeBridge {
     private external fun lastIndexOf(path: String, pattern: ByteArray, from: Long): Long
     private external fun writeBytes(path: String, offset: Long, data: ByteArray): Boolean
     private external fun listDir(path: String): ByteArray?
+    private external fun findText(
+        path: String, pattern: String, sensitive: Boolean, regex: Boolean, limit: Int, token: Long,
+    ): ByteArray?
+
+    internal suspend fun textHits(
+        path: String, pattern: String, sensitive: Boolean, regex: Boolean, limit: Int,
+    ): ByteArray? {
+        if (!ensureLoaded()) return null
+        var output: ByteArray? = null
+        val completed = scans.run { token ->
+            val bytes = try {
+                findText(path, pattern, sensitive, regex, limit, token)
+            } catch (_: UnsatisfiedLinkError) {
+                null
+            }
+            output = bytes
+            when {
+                bytes == null -> 0
+                bytes.size == 1 -> -1 // Cancelled. Even an empty preview needs a 10-byte header.
+                else -> 1
+            }
+        }
+        return if (completed) output else null
+    }
+
     private external fun openNamedSearch(
         root: String, excluded: Array<String>, options: LongArray,
         pattern: String, mode: Int, sensitive: Boolean,

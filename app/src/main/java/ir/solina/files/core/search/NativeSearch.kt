@@ -6,6 +6,23 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 internal object NativeSearch {
+    /** Null requests a JVM retry. Offsets and preview lengths use UTF-16 units. */
+    suspend fun content(path: String, query: SearchQuery): List<ContentHit>? {
+        val bytes = NativeBridge.textHits(
+            path, query.content, query.caseSensitive, query.contentRegex, query.maxHitsPerFile,
+        ) ?: return null
+        val input = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        return buildList {
+            while (input.hasRemaining()) {
+                val line = input.int
+                val column = input.int
+                val length = input.short.toInt() and 0xffff
+                val preview = CharArray(length) { input.char }.concatToString()
+                add(ContentHit(line, column, preview))
+            }
+        }
+    }
+
     suspend fun walk(
         query: SearchQuery,
         root: String,

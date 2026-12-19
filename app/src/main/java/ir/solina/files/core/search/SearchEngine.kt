@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import java.io.File
+import java.io.IOException
 
 object SearchEngine {
 
@@ -22,9 +23,9 @@ object SearchEngine {
     private const val PROGRESS_MIN_FILES = 500
     private const val PROGRESS_MIN_NANOS = 200_000_000L
 
-    fun search(query: SearchQuery): Flow<SearchEvent> = search(query, BuildConfig.NATIVE_SEARCH)
+    fun search(query: SearchQuery): Flow<SearchEvent> = search(query, BuildConfig.NATIVE_SEARCH, BuildConfig.NATIVE_CONTENT)
 
-    internal fun search(query: SearchQuery, useNative: Boolean): Flow<SearchEvent> = flow {
+    internal fun search(query: SearchQuery, useNative: Boolean, nativeContent: Boolean = useNative): Flow<SearchEvent> = flow {
         var scanned = 0
         var found = 0
         var stoppedEarly = false
@@ -57,7 +58,13 @@ object SearchEngine {
                 query.content.isBlank() -> SearchResult(item)
                 item.isDirectory -> return true
                 else -> {
-                    val hits = searchContent(File(item.path), query)
+                    val hits = try {
+                        searchContent(File(item.path), query, nativeContent)
+                    } catch (_: IOException) {
+                        return true // A file can disappear after enumeration.
+                    } catch (_: SecurityException) {
+                        return true
+                    }
                     if (hits.isEmpty()) return true
                     SearchResult(item, hits)
                 }
@@ -167,19 +174,25 @@ object SearchEngine {
         return true
     }
 
-    fun searchContent(file: File, query: SearchQuery): List<ContentHit> {
+    internal suspend fun searchContent(file: File, query: SearchQuery, nativeContent: Boolean): List<ContentHit> {
+        val context = currentCoroutineContext()
+        context.ensureActive()
+        if (!file.isFile) return emptyList()
         if (query.content.isBlank()) return emptyList()
         if (file.length() > MAX_CONTENT_BYTES) return emptyList()
-        if (isBinary(file)) return emptyList()
 
         val opts = if (query.caseSensitive) emptySet() else setOf(RegexOption.IGNORE_CASE)
         val regex = if (query.contentRegex) runCatching { Regex(query.content, opts) }.getOrNull() else null
         if (query.contentRegex && regex == null) return emptyList()
 
+        if (nativeContent) NativeSearch.content(file.path, query)?.let { return it }
+        context.ensureActive()
+        if (isBinary(file)) return emptyList()
         val hits = ArrayList<ContentHit>()
         file.bufferedReader(Charsets.UTF_8).useLines { lines ->
             var lineNo = 0
             for (line in lines) {
+                context.ensureActive()
                 lineNo++
                 val col = if (regex != null) {
                     regex.find(line)?.range?.first ?: -1

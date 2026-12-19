@@ -1,3 +1,4 @@
+mod content;
 mod cancellation;
 mod crypt;
 mod fsscan;
@@ -665,4 +666,19 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_close
     _env: JNIEnv, _this: JObject, id: jlong,
 ) {
     search::take(id);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_findText(
+    mut env: JNIEnv, _this: JObject, path: JString, pattern: JString,
+    sensitive: jboolean, regex: jboolean, limit: jint, token: jlong,
+) -> jbyteArray {
+    let Some(path) = java_string(&mut env, &path) else { return null_bytes() };
+    let Some(pattern) = java_string(&mut env, &pattern) else { return null_bytes() };
+    let Ok(file) = File::open(path) else { return null_bytes() };
+    match content::scan(file, &pattern, sensitive != 0, regex != 0, limit.max(1) as usize, token) {
+        Ok(Some(bytes)) => to_java(&mut env, &bytes),
+        Err(e) if e.kind() == io::ErrorKind::Interrupted && cancellation::is_cancelled(token) => to_java(&mut env, &[1]),
+        _ => null_bytes(),
+    }
 }

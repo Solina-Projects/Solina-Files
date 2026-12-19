@@ -17,12 +17,12 @@ enum Engine {
 
 // Arabic-script letters have no case. Other Unicode case mappings must
 // stay on the JVM because regex-lite only folds ASCII.
-fn simple_case(s: &str) -> bool {
+pub(crate) fn simple_case(s: &str) -> bool {
     s.chars()
         .all(|c| c.is_ascii() || ('\u{0600}'..='\u{06ff}').contains(&c))
 }
 
-fn compatible(pattern: &str) -> bool {
+pub(crate) fn compatible(pattern: &str) -> bool {
     // Includes JVM flags, lookaround, possessive quantifiers and class set operations.
     if ["(?", "++", "*+", "?+", "}+", "&&", "--", "~~", "[:"]
         .iter()
