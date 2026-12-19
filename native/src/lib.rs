@@ -1,3 +1,4 @@
+mod cancellation;
 mod crypt;
 mod fsscan;
 mod hexio;
@@ -534,7 +535,7 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_cance
     _this: JObject<'local>,
     token: jlong,
 ) {
-    fsscan::cancel(token);
+    cancellation::cancel(token);
 }
 
 

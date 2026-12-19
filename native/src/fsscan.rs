@@ -9,44 +9,12 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::Path;
-use std::sync::Mutex;
+use crate::cancellation::{clear_token, is_cancelled};
 
 pub const FLAG_DIR: u8 = 1;
 pub const FLAG_SYMLINK: u8 = 2;
 pub const FLAG_HIDDEN: u8 = 4;
 pub const FLAG_READABLE: u8 = 8;
-
-static CANCELLED: Mutex<Option<HashSet<i64>>> = Mutex::new(None);
-
-pub fn cancel(token: i64) {
-    if token == 0 {
-        return;
-    }
-    if let Ok(mut guard) = CANCELLED.lock() {
-        guard.get_or_insert_with(HashSet::new).insert(token);
-    }
-}
-
-fn is_cancelled(token: i64) -> bool {
-    if token == 0 {
-        return false;
-    }
-    CANCELLED
-        .lock()
-        .map(|g| g.as_ref().map_or(false, |s| s.contains(&token)))
-        .unwrap_or(false)
-}
-
-fn clear_token(token: i64) {
-    if token == 0 {
-        return;
-    }
-    if let Ok(mut guard) = CANCELLED.lock() {
-        if let Some(set) = guard.as_mut() {
-            set.remove(&token);
-        }
-    }
-}
 
 fn mtime_millis(meta: &fs::Metadata) -> i64 {
     meta.modified()
@@ -140,6 +108,9 @@ pub fn dir_stats(root: &str, token: i64) -> io::Result<Option<Stats>> {
     let mut seen: u64 = 0;
     let result = (|| {
         while let Some(dir) = stack.pop() {
+            if is_cancelled(token) {
+                return Ok(None);
+            }
             let rd = match fs::read_dir(&dir) {
                 Ok(rd) => rd,
                 Err(e) if dir.as_path() == Path::new(root) => return Err(e),
@@ -172,7 +143,7 @@ pub fn dir_stats(root: &str, token: i64) -> io::Result<Option<Stats>> {
                 }
             }
         }
-        Ok(Some(()))
+        Ok((!is_cancelled(token)).then_some(()))
     })();
     clear_token(token);
     match result {
@@ -224,6 +195,9 @@ pub fn dir_stats_children(
         }
 
         while let Some((dir, owner, is_child_root)) = stack.pop() {
+            if is_cancelled(token) {
+                return Ok(None);
+            }
             let rd = match fs::read_dir(&dir) {
                 Ok(rd) => rd,
                 Err(_) => {
@@ -266,7 +240,7 @@ pub fn dir_stats_children(
                 }
             }
         }
-        Ok(Some(()))
+        Ok((!is_cancelled(token)).then_some(()))
     })();
 
     clear_token(token);
@@ -280,6 +254,7 @@ pub fn dir_stats_children(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cancellation::cancel;
     use std::io::Write;
 
     fn tmp(name: &str) -> std::path::PathBuf {
@@ -363,6 +338,24 @@ mod tests {
         let s = dir_stats(d.to_str().unwrap(), 0).unwrap().unwrap();
         assert_eq!(s, Stats { bytes: 15, files: 2, dirs: 2 });
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn pre_cancelled_empty_and_small_walks_stop_and_release_tokens() {
+        let d = tmp("small_cancel");
+        let root = d.to_str().unwrap();
+        cancel(901);
+        assert_eq!(dir_stats(root, 901).unwrap(), None);
+        fs::write(d.join("one"), b"a").unwrap();
+        assert_eq!(dir_stats(root, 901).unwrap().unwrap().bytes, 1);
+        cancel(902);
+        assert_eq!(dir_stats(root, 902).unwrap(), None);
+        fs::create_dir(d.join("child")).unwrap();
+        let names = [String::from("child")];
+        cancel(903);
+        assert_eq!(dir_stats_children(root, &names, 903).unwrap(), None);
+        assert!(dir_stats_children(root, &names, 903).unwrap().unwrap().contains_key("child"));
+        fs::remove_dir_all(d).unwrap();
     }
 
     #[test]
