@@ -1,5 +1,6 @@
 package ir.solina.files.core.search
 
+import ir.solina.files.BuildConfig
 import ir.solina.files.core.archive.ArchiveReader
 import ir.solina.files.core.model.FileItem
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +22,9 @@ object SearchEngine {
     private const val PROGRESS_MIN_FILES = 500
     private const val PROGRESS_MIN_NANOS = 200_000_000L
 
-    fun search(query: SearchQuery): Flow<SearchEvent> = flow {
+    fun search(query: SearchQuery): Flow<SearchEvent> = search(query, BuildConfig.NATIVE_SEARCH)
+
+    internal fun search(query: SearchQuery, useNative: Boolean): Flow<SearchEvent> = flow {
         var scanned = 0
         var found = 0
         var stoppedEarly = false
@@ -32,66 +35,56 @@ object SearchEngine {
         // Compile the name pattern once per query instead of once per file.
         val nameRegex = compileNameRegex(query)
 
-        val stack = ArrayDeque<Pair<File, Int>>()
-        stack.addLast(root to 0)
-
-        outer@ while (stack.isNotEmpty()) {
+        suspend fun visit(ordinal: Int, item: FileItem?): Boolean {
             currentCoroutineContext().ensureActive()
-            val (dir, depth) = stack.removeLast()
-            val children = dir.listFiles() ?: continue
-            for (child in children) {
+            scanned = ordinal
+            val now = System.nanoTime()
+            if (scanned - lastProgressScanned >= PROGRESS_MIN_FILES ||
+                (scanned != lastProgressScanned && now - lastProgressAtNanos >= PROGRESS_MIN_NANOS)
+            ) {
+                emit(SearchEvent.Progress(scanned, item?.path ?: root.absolutePath))
+                lastProgressScanned = scanned
+                lastProgressAtNanos = now
+            }
+            if (item == null) return true
+            val result = when {
+                query.searchArchives && !item.isDirectory && ArchiveReader.supports(item.name) -> {
+                    val hits = ArchiveSearch.searchArchive(File(item.path), query, nameRegex)
+                    if (hits.isEmpty()) return true
+                    SearchResult(item, archiveHits = hits)
+                }
+                !matchesName(item.name, query, nameRegex) -> return true
+                query.content.isBlank() -> SearchResult(item)
+                item.isDirectory -> return true
+                else -> {
+                    val hits = searchContent(File(item.path), query)
+                    if (hits.isEmpty()) return true
+                    SearchResult(item, hits)
+                }
+            }
+            emit(SearchEvent.Found(result))
+            found++
+            stoppedEarly = found >= query.maxResults
+            return !stoppedEarly
+        }
+
+        if (!useNative || !NativeSearch.walk(query, root.absolutePath, exclude, ::visit)) {
+            val stack = ArrayDeque<Pair<File, Int>>()
+            stack.addLast(root to 0)
+            outer@ while (stack.isNotEmpty()) {
                 currentCoroutineContext().ensureActive()
-                if (exclude.any { child.absolutePath == it || child.absolutePath.startsWith("$it/") }) continue
-                val hidden = child.isHidden || child.name.startsWith('.')
-                if (hidden && !query.includeHidden) continue
-
-                scanned++
-                val nowNanos = System.nanoTime()
-                if (scanned - lastProgressScanned >= PROGRESS_MIN_FILES ||
-                    nowNanos - lastProgressAtNanos >= PROGRESS_MIN_NANOS
-                ) {
-                    emit(SearchEvent.Progress(scanned, child.absolutePath))
-                    lastProgressScanned = scanned
-                    lastProgressAtNanos = nowNanos
-                }
-
-                // The child count is never displayed for search results, so
-                // skip the extra readdir per directory (audit item 27).
-                val item = FileItem.of(child, calculateChildCount = false)
-                val typeOk = !(query.onlyFiles && item.isDirectory) && !(query.onlyDirs && !item.isDirectory)
-                if (typeOk && passesFilters(item, query)) {
-                    // Batch A1: archives are searched inside (entry names and
-                    // text entry contents) instead of as plain files.
-                    if (query.searchArchives && !item.isDirectory && ArchiveReader.supports(item.name)) {
-                        val archiveHits = ArchiveSearch.searchArchive(child, query, nameRegex)
-                        if (archiveHits.isNotEmpty()) {
-                            emit(SearchEvent.Found(SearchResult(item, archiveHits = archiveHits)))
-                            found++
-                            if (found >= query.maxResults) {
-                                stoppedEarly = true
-                                break@outer
-                            }
-                        }
-                    } else if (matchesName(item.name, query, nameRegex)) {
-                        if (query.content.isBlank()) {
-                            emit(SearchEvent.Found(SearchResult(item)))
-                            found++
-                        } else if (!item.isDirectory) {
-                            val hits = searchContent(child, query)
-                            if (hits.isNotEmpty()) {
-                                emit(SearchEvent.Found(SearchResult(item, hits)))
-                                found++
-                            }
-                        }
-                        if (found >= query.maxResults) {
-                            stoppedEarly = true
-                            break@outer
-                        }
+                val (dir, depth) = stack.removeLast()
+                for (child in dir.listFiles() ?: continue) {
+                    currentCoroutineContext().ensureActive()
+                    if (exclude.any { child.absolutePath == it || child.absolutePath.startsWith(it.trimEnd('/') + "/") }) continue
+                    if (!query.includeHidden && child.name.startsWith('.')) continue
+                    val item = FileItem.of(child, false)
+                    val typeOk = if (item.isDirectory) !query.onlyFiles else !query.onlyDirs
+                    val candidate = item.takeIf { typeOk && passesFilters(it, query) }
+                    if (!visit(scanned + 1, candidate)) break@outer
+                    if (item.isDirectory && !item.isSymlink && query.includeSubdirs && depth < query.maxDepth) {
+                        stack.addLast(child to depth + 1)
                     }
-                }
-
-                if (item.isDirectory && query.includeSubdirs && depth < query.maxDepth) {
-                    stack.addLast(child to depth + 1)
                 }
             }
         }

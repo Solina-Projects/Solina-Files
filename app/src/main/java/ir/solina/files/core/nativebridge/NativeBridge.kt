@@ -3,6 +3,8 @@ package ir.solina.files.core.nativebridge
 import ir.solina.files.R
 import ir.solina.files.core.i18n.tr
 import java.io.IOException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 object NativeBridge {
 
@@ -31,6 +33,35 @@ object NativeBridge {
     private external fun lastIndexOf(path: String, pattern: ByteArray, from: Long): Long
     private external fun writeBytes(path: String, offset: Long, data: ByteArray): Boolean
     private external fun listDir(path: String): ByteArray?
+    private external fun openSearch(root: String, excluded: Array<String>, options: LongArray): Long
+    private external fun readSearch(id: Long): ByteArray?
+    private external fun closeSearch(id: Long)
+
+    /** False only before any results, so fallback cannot duplicate a partial search. */
+    internal suspend fun searchPages(
+        root: String,
+        excluded: Array<String>,
+        options: LongArray,
+        consume: suspend (ByteArray) -> Boolean,
+    ): Boolean {
+        if (!ensureLoaded()) return false
+        val id = try {
+            openSearch(root, excluded, options)
+        } catch (_: UnsatisfiedLinkError) {
+            return false
+        }
+        if (id == 0L) return false
+        try {
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val page = readSearch(id) ?: throw IOException("Native search cursor unavailable")
+                if (page.isEmpty() || !consume(page)) return true
+            }
+        } finally {
+            closeSearch(id)
+        }
+    }
+
     private external fun dirStats(path: String, token: Long, out: LongArray): Int
     private external fun dirStatsBatch(path: String, childNames: Array<String>, token: Long, out: LongArray): Int
     private external fun beginScan(token: Long): Boolean

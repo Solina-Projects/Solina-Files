@@ -4,6 +4,7 @@ mod fsscan;
 mod hexio;
 mod pdfium;
 mod rar;
+mod search;
 
 use jni::objects::{JByteArray, JIntArray, JLongArray, JMethodID, JObject, JObjectArray, JString, JValue};
 use jni::signature::{Primitive, ReturnType};
@@ -624,4 +625,37 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_dirSt
         Ok(None) => SCAN_CANCELLED,
         Err(_) => SCAN_FAILED,
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_openSearch(
+    mut env: JNIEnv, _this: JObject, root: JString, excluded: JObjectArray, options: JLongArray,
+) -> jlong {
+    let Some(path) = java_string(&mut env, &root) else { return 0 };
+    let mut args = [0i64; 8];
+    if env.get_long_array_region(&options, 0, &mut args).is_err() { return 0; }
+    let Ok(count) = env.get_array_length(&excluded) else { return 0 };
+    let mut skip = Vec::new();
+    for i in 0..count {
+        let Ok(value) = env.get_object_array_element(&excluded, i) else { return 0 };
+        let name = JString::from(value);
+        let Some(text) = java_string(&mut env, &name) else { return 0 };
+        let _ = env.delete_local_ref(name);
+        skip.push(text.into());
+    }
+    search::open(search::Search::new(path, skip, args))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_readSearch(
+    mut env: JNIEnv, _this: JObject, id: jlong,
+) -> jbyteArray {
+    search::next(id).map(|page| to_java(&mut env, &page)).unwrap_or_else(null_bytes)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_closeSearch(
+    _env: JNIEnv, _this: JObject, id: jlong,
+) {
+    search::take(id);
 }

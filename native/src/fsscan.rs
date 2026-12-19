@@ -16,7 +16,7 @@ pub const FLAG_SYMLINK: u8 = 2;
 pub const FLAG_HIDDEN: u8 = 4;
 pub const FLAG_READABLE: u8 = 8;
 
-fn mtime_millis(meta: &fs::Metadata) -> i64 {
+pub(crate) fn mtime_millis(meta: &fs::Metadata) -> i64 {
     meta.modified()
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
@@ -82,14 +82,14 @@ pub fn list_dir(path: &str) -> io::Result<Vec<u8>> {
 }
 
 #[cfg(unix)]
-fn readable(meta: &fs::Metadata) -> bool {
+pub(crate) fn readable(meta: &fs::Metadata) -> bool {
     use std::os::unix::fs::MetadataExt;
     // Approximation from mode bits; the app only uses it to dim rows.
     meta.mode() & 0o444 != 0
 }
 
 #[cfg(not(unix))]
-fn readable(_meta: &fs::Metadata) -> bool {
+pub(crate) fn readable(_meta: &fs::Metadata) -> bool {
     true
 }
 
