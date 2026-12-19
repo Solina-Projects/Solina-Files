@@ -120,7 +120,7 @@ private fun QueryForm(ui: SearchUiState, vm: SearchViewModel) {
                 label = { Text(stringResource(R.string.search_file_name)) },
                 placeholder = { Text(stringResource(R.string.search_file_name_hint)) },
                 singleLine = true,
-                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                 modifier = Modifier.fillMaxWidth(),
             )
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -143,6 +143,16 @@ private fun QueryForm(ui: SearchUiState, vm: SearchViewModel) {
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (ui.nameMode != NameMatchMode.REGEX) {
+                    FilterChip(ui.persianNames, { vm.setPersianNames(!ui.persianNames) },
+                        label = { Text(stringResource(R.string.search_persian_names)) })
+                    FilterChip(ui.ignoreZwnj, { vm.setIgnoreZwnj(!ui.ignoreZwnj) },
+                        label = { Text(stringResource(R.string.search_ignore_zwnj)) })
+                    if (ui.nameMode == NameMatchMode.PLAIN) {
+                        FilterChip(ui.fuzzyNames, { vm.setFuzzyNames(!ui.fuzzyNames) },
+                            label = { Text(stringResource(R.string.search_fuzzy_names)) })
+                    }
+                }
                 FilterChip(ui.contentRegex, { vm.setContentRegex(!ui.contentRegex) }, label = { Text(stringResource(R.string.search_mode_regex)) })
                 FilterChip(ui.caseSensitive, { vm.setCaseSensitive(!ui.caseSensitive) }, label = { Text(stringResource(R.string.search_case)) })
                 FilterChip(ui.includeSubdirs, { vm.setIncludeSubdirs(!ui.includeSubdirs) }, label = { Text(stringResource(R.string.search_subdirs)) })

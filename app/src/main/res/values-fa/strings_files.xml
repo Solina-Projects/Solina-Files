@@ -43,6 +43,9 @@
     <string name="search_mode_regex">عبارت باقاعده</string>
     <string name="search_mode_plain">متن ساده</string>
     <string name="search_contains_text">شامل متن (اختیاری)</string>
+    <string name="search_persian_names">حروف و ارقام فارسی</string>
+    <string name="search_ignore_zwnj">نادیده گرفتن نیم‌فاصله</string>
+    <string name="search_fuzzy_names">یک خطای تایپی (۴ تا ۶۴ نویسه)</string>
     <string name="search_case">حروف بزرگ/کوچک</string>
     <string name="search_subdirs">زیرپوشه‌ها</string>
     <string name="search_hidden">فایل‌های پنهان</string>

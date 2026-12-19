@@ -99,13 +99,35 @@ object SearchEngine {
 
     fun matchesName(name: String, query: SearchQuery, nameRegex: Regex?): Boolean {
         if (query.namePattern.isBlank()) return true
+        val candidate = query.normalizeName(name)
         return when (query.nameMode) {
-            NameMatchMode.GLOB -> nameRegex?.matches(name) ?: false
+            NameMatchMode.GLOB -> nameRegex?.matches(candidate) ?: false
             // An invalid REGEX compiles to null and matches nothing, exactly
             // as the old per-file runCatching { Regex(...) } did.
             NameMatchMode.REGEX -> nameRegex?.containsMatchIn(name) ?: false
-            NameMatchMode.PLAIN -> name.contains(query.namePattern, ignoreCase = !query.caseSensitive)
+            NameMatchMode.PLAIN -> candidate.contains(query.pattern, ignoreCase = !query.caseSensitive) ||
+                query.fuzzyPattern?.let { oneEdit(candidate, it, query.caseSensitive) } == true
         }
+    }
+
+    // Substring Levenshtein distance. A zero first column allows any starting position.
+    private fun oneEdit(name: String, pattern: IntArray, sensitive: Boolean): Boolean {
+        fun fold(c: Int) = if (sensitive) c else Character.toLowerCase(Character.toUpperCase(c))
+        val row = IntArray(pattern.size + 1) { it }
+        var offset = 0
+        while (offset < name.length) {
+            val cp = name.codePointAt(offset)
+            offset += Character.charCount(cp)
+            val actual = fold(cp)
+            var diagonal = 0
+            for (i in pattern.indices) {
+                val previous = row[i + 1]
+                row[i + 1] = minOf(previous + 1, row[i] + 1, diagonal + if (fold(pattern[i]) == actual) 0 else 1)
+                diagonal = previous
+            }
+            if (row.last() <= 1) return true
+        }
+        return false
     }
 
     /** Compiles the query's name pattern once, or null when there is no regex to compile (blank pattern, PLAIN mode, or an invalid REGEX). */
@@ -113,7 +135,7 @@ object SearchEngine {
         if (query.namePattern.isBlank()) return null
         val opts = if (query.caseSensitive) emptySet() else setOf(RegexOption.IGNORE_CASE)
         return when (query.nameMode) {
-            NameMatchMode.GLOB -> globToRegex(query.namePattern, query.caseSensitive)
+            NameMatchMode.GLOB -> globToRegex(query.pattern, query.caseSensitive)
             NameMatchMode.REGEX -> runCatching { Regex(query.namePattern, opts) }.getOrNull()
             NameMatchMode.PLAIN -> null
         }

@@ -43,6 +43,9 @@
     <string name="search_mode_regex">正则</string>
     <string name="search_mode_plain">纯文本</string>
     <string name="search_contains_text">包含文本（可选）</string>
+    <string name="search_persian_names">波斯字母和数字</string>
+    <string name="search_ignore_zwnj">忽略零宽非连接符</string>
+    <string name="search_fuzzy_names">允许一个错字（4–64 个字符）</string>
     <string name="search_case">区分大小写</string>
     <string name="search_subdirs">子文件夹</string>
     <string name="search_hidden">隐藏文件</string>

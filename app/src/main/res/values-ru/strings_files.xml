@@ -43,6 +43,9 @@
     <string name="search_mode_regex">Рег. выражение</string>
     <string name="search_mode_plain">Текст</string>
     <string name="search_contains_text">Содержит текст (необязательно)</string>
+    <string name="search_persian_names">Персидские буквы и цифры</string>
+    <string name="search_ignore_zwnj">Игнорировать полупробелы</string>
+    <string name="search_fuzzy_names">Одна опечатка (4–64 символа)</string>
     <string name="search_case">Регистр</string>
     <string name="search_subdirs">Подпапки</string>
     <string name="search_hidden">Скрытые</string>

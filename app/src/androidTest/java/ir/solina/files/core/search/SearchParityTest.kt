@@ -10,6 +10,51 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class SearchParityTest {
+    @Test fun smartNamesKeepOriginalPaths() = runBlocking {
+        val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val root = File(cache, "smart-${UUID.randomUUID()}")
+        check(root.mkdir())
+        try {
+            val original = "كي‌ف١۲3.pdf"
+            val typo = "گزارش.pdf"
+            for (file in listOf(original, typo, "کمد.txt", "ab")) root.resolve(file).writeText("a")
+            val q = SearchQuery(root.path, namePattern = "کیف۱۲۳", nameMode = NameMatchMode.PLAIN)
+            val folded = q.copy(persianNames = true, ignoreZwnj = true)
+            val fuzzy = q.copy(fuzzyNames = true)
+            suspend fun verify(query: SearchQuery, expected: String? = null) {
+                val wanted = listOfNotNull(expected?.let { root.resolve(it).path })
+                for (native in listOf(false, true)) {
+                    val paths = SearchEngine.search(query, native).toList()
+                        .filterIsInstance<SearchEvent.Found>().map { it.result.item.path }
+                    check(paths == wanted) { "Incorrect paths $paths for $query native=$native" }
+                }
+            }
+            verify(q)
+            verify(q.copy(persianNames = true))
+            verify(q.copy(ignoreZwnj = true))
+            verify(folded, original)
+            verify(folded.copy(namePattern = "كی‌ف123.*", nameMode = NameMatchMode.GLOB), original)
+            verify(folded.copy(nameMode = NameMatchMode.REGEX))
+            verify(fuzzy.copy(namePattern = "گزاررش"), typo)
+            verify(fuzzy.copy(namePattern = "گزارس"), typo)
+            verify(fuzzy.copy(namePattern = "گزرش"), typo)
+            verify(fuzzy.copy(namePattern = "گبرسش"))
+            verify(fuzzy.copy(namePattern = "abc"))
+            verify(fuzzy.copy(namePattern = "گزارس", nameMode = NameMatchMode.GLOB))
+            var nativeHit = false
+            check(NativeSearch.walk(folded, root.path, emptyList(), null) { _, item, matched ->
+                if (item != null) {
+                    check(item.name == original && matched)
+                    nativeHit = true
+                }
+                true
+            })
+            check(nativeHit)
+        } finally {
+            check(root.deleteRecursively())
+        }
+    }
+
     @Test fun compareSearch() = runBlocking {
         val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
         val root = File(cache, "search-${UUID.randomUUID()}")

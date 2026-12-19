@@ -26,7 +26,31 @@ data class SearchQuery(
     val maxHitsPerFile: Int = 50,
     /** Batch A1: also look inside archives (ZIP/7z/TAR/…) for matching entries. */
     val searchArchives: Boolean = false,
-)
+    val persianNames: Boolean = false,
+    val ignoreZwnj: Boolean = false,
+    val fuzzyNames: Boolean = false,
+) {
+    internal val pattern = normalizeName(namePattern).ifEmpty { namePattern }
+    internal val fuzzyPattern = if (fuzzyNames && nameMode == NameMatchMode.PLAIN &&
+        pattern.codePointCount(0, pattern.length) in 4..64
+    ) pattern.codePoints().toArray() else null
+
+    internal fun normalizeName(raw: String): String {
+        if (nameMode == NameMatchMode.REGEX || (!persianNames && !ignoreZwnj)) return raw
+        return buildString(raw.length) {
+            for (ch in raw) {
+                if (ignoreZwnj && ch == '\u200c') continue
+                append(if (!persianNames) ch else when (ch) {
+                    'ي' -> 'ی'
+                    'ك' -> 'ک'
+                    in '۰'..'۹' -> '0' + (ch - '۰')
+                    in '٠'..'٩' -> '0' + (ch - '٠')
+                    else -> ch
+                })
+            }
+        }
+    }
+}
 
 data class ContentHit(val line: Int, val column: Int, val preview: String)
 

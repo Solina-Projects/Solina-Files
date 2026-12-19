@@ -22,6 +22,9 @@ data class SearchUiState(
     val nameMode: NameMatchMode = NameMatchMode.GLOB,
     val content: String = "",
     val contentRegex: Boolean = false,
+    val persianNames: Boolean = false,
+    val ignoreZwnj: Boolean = false,
+    val fuzzyNames: Boolean = false,
     val caseSensitive: Boolean = false,
     val includeSubdirs: Boolean = true,
     val includeHidden: Boolean = false,
@@ -50,6 +53,9 @@ class SearchViewModel : ViewModel() {
     fun setNameMode(v: NameMatchMode) = _state.update { it.copy(nameMode = v) }
     fun setContent(v: String) = _state.update { it.copy(content = v) }
     fun setContentRegex(v: Boolean) = _state.update { it.copy(contentRegex = v) }
+    fun setPersianNames(v: Boolean) = _state.update { it.copy(persianNames = v) }
+    fun setIgnoreZwnj(v: Boolean) = _state.update { it.copy(ignoreZwnj = v) }
+    fun setFuzzyNames(v: Boolean) = _state.update { it.copy(fuzzyNames = v) }
     fun setCaseSensitive(v: Boolean) = _state.update { it.copy(caseSensitive = v) }
     fun setIncludeSubdirs(v: Boolean) = _state.update { it.copy(includeSubdirs = v) }
     fun setIncludeHidden(v: Boolean) = _state.update { it.copy(includeHidden = v) }
@@ -64,6 +70,9 @@ class SearchViewModel : ViewModel() {
             root = s.root,
             namePattern = s.namePattern.trim(),
             nameMode = s.nameMode,
+            persianNames = s.persianNames,
+            ignoreZwnj = s.ignoreZwnj,
+            fuzzyNames = s.fuzzyNames,
             caseSensitive = s.caseSensitive,
             includeSubdirs = s.includeSubdirs,
             includeHidden = s.includeHidden,

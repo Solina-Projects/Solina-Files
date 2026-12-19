@@ -43,6 +43,9 @@
     <string name="search_mode_regex">Regex</string>
     <string name="search_mode_plain">Plain</string>
     <string name="search_contains_text">Contains text (optional)</string>
+    <string name="search_persian_names">Persian letters and digits</string>
+    <string name="search_ignore_zwnj">Ignore half-spaces</string>
+    <string name="search_fuzzy_names">One typo (4–64 characters)</string>
     <string name="search_case">Case</string>
     <string name="search_subdirs">Subdirs</string>
     <string name="search_hidden">Hidden</string>

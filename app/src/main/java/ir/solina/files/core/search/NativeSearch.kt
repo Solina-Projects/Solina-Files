@@ -30,8 +30,15 @@ internal object NativeSearch {
             query.nameMode == NameMatchMode.GLOB -> 2
             else -> 3
         }
+        // Low bits select the matcher. Never fold regex syntax or archive paths here.
+        var flags = mode
+        if (mode == 1 || mode == 2) {
+            if (query.persianNames) flags = flags or 8
+            if (query.ignoreZwnj) flags = flags or 16
+            if (query.fuzzyPattern != null) flags = flags or 32
+        }
         return NativeBridge.searchPages(
-            root, exclude.toTypedArray(), options, query.namePattern, mode, query.caseSensitive,
+            root, exclude.toTypedArray(), options, query.pattern, flags, query.caseSensitive,
         ) { page ->
             // See native/src/search.rs. Ordinals include entries rejected by native filters.
             val input = ByteBuffer.wrap(page).order(ByteOrder.LITTLE_ENDIAN)
