@@ -112,12 +112,24 @@ impl Line {
 
 /// None requests Kotlin compatibility handling. Empty bytes means a completed search with no hits.
 pub fn scan(
+    file: impl Read,
+    pattern: &str,
+    sensitive: bool,
+    is_regex: bool,
+    limit: usize,
+    token: i64,
+) -> io::Result<Option<Vec<u8>>> {
+    scan_lines(file, pattern, sensitive, is_regex, limit, token, u32::MAX)
+}
+
+pub fn scan_lines(
     mut file: impl Read,
     pattern: &str,
     sensitive: bool,
     is_regex: bool,
     limit: usize,
     token: i64,
+    max_lines: u32,
 ) -> io::Result<Option<Vec<u8>>> {
     if pattern.is_empty()
         || pattern.len() > 4096
@@ -185,7 +197,7 @@ pub fn scan(
             cr = c == '\r';
             if cr || c == '\n' {
                 hits += line.finish(number, regex.as_ref(), &mut out);
-                if hits >= limit.max(1) {
+                if hits >= limit.max(1) || number >= max_lines {
                     return Ok(Some(out));
                 }
                 number += 1;

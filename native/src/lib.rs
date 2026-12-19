@@ -1,3 +1,4 @@
+mod archive_search;
 mod content;
 mod cancellation;
 mod crypt;

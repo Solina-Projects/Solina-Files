@@ -23,9 +23,9 @@ object SearchEngine {
     private const val PROGRESS_MIN_FILES = 500
     private const val PROGRESS_MIN_NANOS = 200_000_000L
 
-    fun search(query: SearchQuery): Flow<SearchEvent> = search(query, BuildConfig.NATIVE_SEARCH, BuildConfig.NATIVE_CONTENT)
+    fun search(query: SearchQuery): Flow<SearchEvent> = search(query, BuildConfig.NATIVE_SEARCH, BuildConfig.NATIVE_CONTENT, BuildConfig.NATIVE_ARCHIVE)
 
-    internal fun search(query: SearchQuery, useNative: Boolean, nativeContent: Boolean = useNative): Flow<SearchEvent> = flow {
+    internal fun search(query: SearchQuery, useNative: Boolean, nativeContent: Boolean = useNative, nativeArchive: Boolean = useNative): Flow<SearchEvent> = flow {
         var scanned = 0
         var found = 0
         var stoppedEarly = false
@@ -50,7 +50,7 @@ object SearchEngine {
             if (item == null) return true
             val result = when {
                 query.searchArchives && !item.isDirectory && ArchiveReader.supports(item.name) -> {
-                    val hits = ArchiveSearch.searchArchive(File(item.path), query, nameRegex)
+                    val hits = ArchiveSearch.searchArchive(File(item.path), query, nameRegex, nativeArchive)
                     if (hits.isEmpty()) return true
                     SearchResult(item, archiveHits = hits)
                 }

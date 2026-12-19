@@ -37,14 +37,35 @@ object NativeBridge {
         path: String, pattern: String, sensitive: Boolean, regex: Boolean, limit: Int, token: Long,
     ): ByteArray?
 
+    private external fun findArchiveText(
+        stream: java.io.InputStream, pattern: String, sensitive: Boolean, regex: Boolean, limit: Int, token: Long,
+    ): ByteArray?
+
+    private external fun matchArchivePath(path: String, pattern: String, flags: Int, sensitive: Boolean): Int
+
+    internal fun archiveName(path: String, pattern: String, flags: Int, sensitive: Boolean): Boolean? {
+        if (!ensureLoaded()) return null
+        return try {
+            when (matchArchivePath(path, pattern, flags, sensitive)) {
+                1 -> true
+                0 -> false
+                else -> null
+            }
+        } catch (_: UnsatisfiedLinkError) {
+            null
+        }
+    }
+
     internal suspend fun textHits(
         path: String, pattern: String, sensitive: Boolean, regex: Boolean, limit: Int,
+        stream: java.io.InputStream? = null,
     ): ByteArray? {
         if (!ensureLoaded()) return null
         var output: ByteArray? = null
         val completed = scans.run { token ->
             val bytes = try {
-                findText(path, pattern, sensitive, regex, limit, token)
+                if (stream == null) findText(path, pattern, sensitive, regex, limit, token)
+                else findArchiveText(stream, pattern, sensitive, regex, limit, token)
             } catch (_: UnsatisfiedLinkError) {
                 null
             }

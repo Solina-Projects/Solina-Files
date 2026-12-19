@@ -6,7 +6,7 @@ use std::path::Path;
 
 fn rust_exports() -> String {
     let mut all = String::new();
-    for f in ["lib.rs", "pdfium.rs", "rar.rs", "crypt.rs", "hexio.rs", "fsscan.rs"] {
+    for f in ["lib.rs", "archive_search.rs", "pdfium.rs", "rar.rs", "crypt.rs", "hexio.rs", "fsscan.rs"] {
         if let Ok(s) = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(f)) {
             all.push_str(&s);
         }

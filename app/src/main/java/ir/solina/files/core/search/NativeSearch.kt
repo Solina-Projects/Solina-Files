@@ -7,9 +7,9 @@ import java.nio.ByteOrder
 
 internal object NativeSearch {
     /** Null requests a JVM retry. Offsets and preview lengths use UTF-16 units. */
-    suspend fun content(path: String, query: SearchQuery): List<ContentHit>? {
+    suspend fun content(path: String, query: SearchQuery, stream: java.io.InputStream? = null): List<ContentHit>? {
         val bytes = NativeBridge.textHits(
-            path, query.content, query.caseSensitive, query.contentRegex, query.maxHitsPerFile,
+            path, query.content, query.caseSensitive, query.contentRegex, query.maxHitsPerFile, stream,
         ) ?: return null
         val input = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         return buildList {
@@ -21,6 +21,24 @@ internal object NativeSearch {
                 add(ContentHit(line, column, preview))
             }
         }
+    }
+
+    fun nameFlags(query: SearchQuery, compiled: Regex?): Int {
+        val mode = when {
+            query.namePattern.isBlank() -> 0
+            query.nameMode == NameMatchMode.PLAIN -> 1
+            compiled == null -> 0
+            query.nameMode == NameMatchMode.GLOB -> 2
+            else -> 3
+        }
+        // Low bits select the matcher. Never fold regex syntax or archive paths here.
+        var flags = mode
+        if (mode == 1 || mode == 2) {
+            if (query.persianNames) flags = flags or 8
+            if (query.ignoreZwnj) flags = flags or 16
+            if (query.fuzzyPattern != null) flags = flags or 32
+        }
+        return flags
     }
 
     suspend fun walk(
@@ -40,20 +58,7 @@ internal object NativeSearch {
         )
         // An archive can contain matches even when its own name does not match.
         // Never reinterpret a pattern rejected by the platform regex compiler.
-        val mode = when {
-            query.searchArchives || query.namePattern.isBlank() -> 0
-            query.nameMode == NameMatchMode.PLAIN -> 1
-            compiled == null -> 0
-            query.nameMode == NameMatchMode.GLOB -> 2
-            else -> 3
-        }
-        // Low bits select the matcher. Never fold regex syntax or archive paths here.
-        var flags = mode
-        if (mode == 1 || mode == 2) {
-            if (query.persianNames) flags = flags or 8
-            if (query.ignoreZwnj) flags = flags or 16
-            if (query.fuzzyPattern != null) flags = flags or 32
-        }
+        val flags = if (query.searchArchives) 0 else nameFlags(query, compiled)
         return NativeBridge.searchPages(
             root, exclude.toTypedArray(), options, query.pattern, flags, query.caseSensitive,
         ) { page ->
