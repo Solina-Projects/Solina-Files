@@ -33,7 +33,10 @@ object NativeBridge {
     private external fun lastIndexOf(path: String, pattern: ByteArray, from: Long): Long
     private external fun writeBytes(path: String, offset: Long, data: ByteArray): Boolean
     private external fun listDir(path: String): ByteArray?
-    private external fun openSearch(root: String, excluded: Array<String>, options: LongArray): Long
+    private external fun openNamedSearch(
+        root: String, excluded: Array<String>, options: LongArray,
+        pattern: String, mode: Int, sensitive: Boolean,
+    ): Long
     private external fun readSearch(id: Long): ByteArray?
     private external fun closeSearch(id: Long)
 
@@ -42,11 +45,14 @@ object NativeBridge {
         root: String,
         excluded: Array<String>,
         options: LongArray,
+        pattern: String,
+        mode: Int,
+        sensitive: Boolean,
         consume: suspend (ByteArray) -> Boolean,
     ): Boolean {
         if (!ensureLoaded()) return false
         val id = try {
-            openSearch(root, excluded, options)
+            openNamedSearch(root, excluded, options, pattern, mode, sensitive)
         } catch (_: UnsatisfiedLinkError) {
             return false
         }

@@ -35,7 +35,7 @@ object SearchEngine {
         // Compile the name pattern once per query instead of once per file.
         val nameRegex = compileNameRegex(query)
 
-        suspend fun visit(ordinal: Int, item: FileItem?): Boolean {
+        suspend fun visit(ordinal: Int, item: FileItem?, nameMatched: Boolean): Boolean {
             currentCoroutineContext().ensureActive()
             scanned = ordinal
             val now = System.nanoTime()
@@ -53,7 +53,7 @@ object SearchEngine {
                     if (hits.isEmpty()) return true
                     SearchResult(item, archiveHits = hits)
                 }
-                !matchesName(item.name, query, nameRegex) -> return true
+                !nameMatched && !matchesName(item.name, query, nameRegex) -> return true
                 query.content.isBlank() -> SearchResult(item)
                 item.isDirectory -> return true
                 else -> {
@@ -68,7 +68,7 @@ object SearchEngine {
             return !stoppedEarly
         }
 
-        if (!useNative || !NativeSearch.walk(query, root.absolutePath, exclude, ::visit)) {
+        if (!useNative || !NativeSearch.walk(query, root.absolutePath, exclude, nameRegex, ::visit)) {
             val stack = ArrayDeque<Pair<File, Int>>()
             stack.addLast(root to 0)
             outer@ while (stack.isNotEmpty()) {
@@ -81,7 +81,7 @@ object SearchEngine {
                     val item = FileItem.of(child, false)
                     val typeOk = if (item.isDirectory) !query.onlyFiles else !query.onlyDirs
                     val candidate = item.takeIf { typeOk && passesFilters(it, query) }
-                    if (!visit(scanned + 1, candidate)) break@outer
+                    if (!visit(scanned + 1, candidate, false)) break@outer
                     if (item.isDirectory && !item.isSymlink && query.includeSubdirs && depth < query.maxDepth) {
                         stack.addLast(child to depth + 1)
                     }

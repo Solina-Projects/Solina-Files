@@ -25,8 +25,21 @@ class SearchParityTest {
             val q = SearchQuery(root.absolutePath)
             check(NativeBridge.available)
             var seen = 0
-            check(NativeSearch.walk(q, q.root, emptyList()) { n, _ -> seen = n; true })
+            check(NativeSearch.walk(q, q.root, emptyList(), null) { n, _, _ -> seen = n; true })
             check(seen == 553)
+            val glob = q.copy(namePattern = "test.???")
+            var verified = 0
+            check(NativeSearch.walk(glob, q.root, emptyList(), SearchEngine.compileNameRegex(glob)) { _, item, matched ->
+                if (item != null) {
+                    check(matched && item.name == "test.TXT")
+                    verified++
+                }
+                true
+            })
+            check(verified == 1)
+            root.resolve("İ.txt").writeText("case")
+            root.resolve("file[1].txt").writeText("literal")
+            root.resolve("نام۱.txt").writeText("unicode")
             for (query in listOf(
                 q, q.copy(onlyDirs = true), q.copy(includeHidden = true),
                 q.copy(onlyFiles = true, size = SizeFilter(2, 8)),
@@ -34,6 +47,16 @@ class SearchParityTest {
                 q.copy(includeSubdirs = false), q.copy(excludePaths = listOf(child.path)),
                 q.copy(namePattern = "*.txt"), q.copy(namePattern = "سلام", nameMode = NameMatchMode.PLAIN),
                 q.copy(namePattern = "file-[12]", nameMode = NameMatchMode.REGEX),
+                glob, glob.copy(namePattern = "*.TXT", caseSensitive = true),
+                glob.copy(namePattern = "file[1].txt"), glob.copy(namePattern = "نام?.txt"),
+                q.copy(namePattern = "i.", nameMode = NameMatchMode.PLAIN),
+                q.copy(namePattern = "TEST.", nameMode = NameMatchMode.PLAIN, caseSensitive = true),
+                q.copy(namePattern = "^file-[0-9]+[.]txt$", nameMode = NameMatchMode.REGEX),
+                q.copy(namePattern = "(?<=file-)12", nameMode = NameMatchMode.REGEX),
+                q.copy(namePattern = "(.)\\1", nameMode = NameMatchMode.REGEX),
+                q.copy(namePattern = "[", nameMode = NameMatchMode.REGEX),
+                q.copy(namePattern = "(?i)test", nameMode = NameMatchMode.REGEX),
+                q.copy(namePattern = "*.txt", maxResults = 5),
                 q.copy(content = "needle"), q.copy(maxResults = 3),
             )) {
                 val native = SearchEngine.search(query, true).toList()

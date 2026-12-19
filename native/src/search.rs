@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 pub struct Search {
+    pub matcher: Option<crate::name_match::NameMatch>,
     pending: Vec<(PathBuf, i64)>,
     current: Option<ReadDir>,
     depth: i64,
@@ -25,6 +26,7 @@ impl Search {
             exclude,
             options,
             scanned: 0,
+            matcher: None,
         }
     }
 
@@ -85,11 +87,21 @@ impl Search {
             {
                 continue;
             }
+            // Filter after enqueuing directories: an unmatched parent can contain hits.
+            let matched = self.matcher.as_ref().and_then(|matcher| {
+                path.file_name()?
+                    .to_str()
+                    .and_then(|name| matcher.matches(name))
+            });
+            if matched == Some(false) {
+                continue;
+            }
             let text = path.to_string_lossy();
             let Ok(len) = u16::try_from(text.len()) else {
                 continue;
             };
-            let mut flags = 0;
+            // Bit 4 means the JVM can skip its name test for this row.
+            let mut flags = if matched == Some(true) { 16 } else { 0 };
             if dir {
                 flags |= FLAG_DIR;
             }

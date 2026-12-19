@@ -10,7 +10,8 @@ internal object NativeSearch {
         query: SearchQuery,
         root: String,
         exclude: List<String>,
-        visit: suspend (Int, FileItem?) -> Boolean,
+        compiled: Regex?,
+        visit: suspend (Int, FileItem?, Boolean) -> Boolean,
     ): Boolean {
         val options = longArrayOf(
             if (query.includeSubdirs) query.maxDepth.toLong() else 0L,
@@ -20,7 +21,18 @@ internal object NativeSearch {
             query.size.min ?: Long.MIN_VALUE, query.size.max ?: Long.MAX_VALUE,
             query.date.after ?: Long.MIN_VALUE, query.date.before ?: Long.MAX_VALUE,
         )
-        return NativeBridge.searchPages(root, exclude.toTypedArray(), options) { page ->
+        // An archive can contain matches even when its own name does not match.
+        // Never reinterpret a pattern rejected by the platform regex compiler.
+        val mode = when {
+            query.searchArchives || query.namePattern.isBlank() -> 0
+            query.nameMode == NameMatchMode.PLAIN -> 1
+            compiled == null -> 0
+            query.nameMode == NameMatchMode.GLOB -> 2
+            else -> 3
+        }
+        return NativeBridge.searchPages(
+            root, exclude.toTypedArray(), options, query.namePattern, mode, query.caseSensitive,
+        ) { page ->
             // See native/src/search.rs. Ordinals include entries rejected by native filters.
             val input = ByteBuffer.wrap(page).order(ByteOrder.LITTLE_ENDIAN)
             val scanned = input.int
@@ -34,9 +46,9 @@ internal object NativeSearch {
                 input.position(input.position() + length)
                 val entry = NativeBridge.DirEntry(path.substringAfterLast('/'), bytes, modified, flags)
                 val item = FileItem.fromNative(path.substringBeforeLast('/'), entry)
-                if (!visit(ordinal, item)) return@searchPages false
+                if (!visit(ordinal, item, flags and 16 != 0)) return@searchPages false
             }
-            visit(scanned, null)
+            visit(scanned, null, false)
         }
     }
 }

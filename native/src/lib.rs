@@ -5,6 +5,7 @@ mod hexio;
 mod pdfium;
 mod rar;
 mod search;
+mod name_match;
 
 use jni::objects::{JByteArray, JIntArray, JLongArray, JMethodID, JObject, JObjectArray, JString, JValue};
 use jni::signature::{Primitive, ReturnType};
@@ -628,8 +629,9 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_dirSt
 }
 
 #[no_mangle]
-pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_openSearch(
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_openNamedSearch(
     mut env: JNIEnv, _this: JObject, root: JString, excluded: JObjectArray, options: JLongArray,
+    pattern: JString, mode: jint, sensitive: jboolean,
 ) -> jlong {
     let Some(path) = java_string(&mut env, &root) else { return 0 };
     let mut args = [0i64; 8];
@@ -643,7 +645,12 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_openS
         let _ = env.delete_local_ref(name);
         skip.push(text.into());
     }
-    search::open(search::Search::new(path, skip, args))
+    let mut cursor = search::Search::new(path, skip, args);
+    if mode != 0 {
+        let Some(text) = java_string(&mut env, &pattern) else { return 0 };
+        cursor.matcher = name_match::NameMatch::compile(&text, mode as i64, sensitive != 0);
+    }
+    search::open(cursor)
 }
 
 #[no_mangle]
