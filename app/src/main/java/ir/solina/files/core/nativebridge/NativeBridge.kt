@@ -126,6 +126,11 @@ object NativeBridge {
         }
     }
 
+    private external fun saveQueueRecord(path: String, data: ByteArray): Boolean
+
+    internal fun trySaveQueueRecord(path: String, data: ByteArray): Boolean? =
+        if (!ensureLoaded()) null else try { saveQueueRecord(path, data) } catch (_: UnsatisfiedLinkError) { null }
+
     private external fun comparePaths(left: String, right: String, folders: Boolean, token: Long): ByteArray?
 
     internal suspend fun tryCompare(left: String, right: String, folders: Boolean): ByteArray? {

@@ -1,3 +1,4 @@
+mod queue;
 mod compare;
 mod explorer_order;
 mod duplicates;
@@ -751,4 +752,13 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_compa
         Ok(bytes) => to_java(&mut env, &bytes),
         Err(_) => null_bytes(),
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_saveQueueRecord(
+    mut env: JNIEnv, _this: JObject, path: JString, data: JByteArray,
+) -> jboolean {
+    let Some(path) = java_string(&mut env, &path) else { return JNI_FALSE };
+    let Ok(bytes) = env.convert_byte_array(&data) else { return JNI_FALSE };
+    queue::save(std::path::Path::new(&path), &bytes).is_ok() as jboolean
 }

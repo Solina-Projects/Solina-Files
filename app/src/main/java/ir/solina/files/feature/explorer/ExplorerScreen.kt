@@ -549,6 +549,7 @@ fun ExplorerScreen(
             // padding above the 68dp content height (the Row itself
             // has no fixed height; its children define the 68dp),
             // so the icons/pill alignment inside is untouched.
+            Column {
             if (searchActive) {
                 FilterBar(query = query, onQuery = vm::setQuery, onClose = { vm.setSearchActive(false) })
             } else {
@@ -652,6 +653,14 @@ fun ExplorerScreen(
                         )
                     }
                 }
+            }
+                val waiting by vm.waitingTransfers.collectAsStateWithLifecycle()
+                val interrupted by vm.interruptedTransfers.collectAsStateWithLifecycle()
+                val paused by vm.paused.collectAsStateWithLifecycle()
+                ir.solina.files.feature.explorer.components.TransferQueuePanel(
+                    task, paused, waiting, interrupted, vm::pauseOrResume, vm::cancelTransferTask,
+                    vm::cancelWaiting, vm::resolveTransfer,
+                )
             }
         },
         bottomBar = {
@@ -1263,10 +1272,7 @@ fun ExplorerScreen(
         )
     }
 
-    task?.let {
-        val paused by vm.paused.collectAsStateWithLifecycle()
-        TaskOverlay(it, paused, vm::pauseOrResume, vm::cancelTransferTask)
-    }
+    task?.takeUnless { it.controllable }?.let { TaskOverlay(it) }
     build?.let { ir.solina.files.feature.build.BuildDialog(it, onClose = vm::closeBuild) }
     if ((task != null || build?.finished == false) && settings.behavior.keepScreenOnTasks) {
         val view = LocalView.current

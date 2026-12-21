@@ -40,6 +40,10 @@ import ir.solina.files.core.data.StartFolders
 import ir.solina.files.core.fs.DropRules
 import ir.solina.files.core.fs.DropVerdict
 import ir.solina.files.core.fs.TopLevel
+import ir.solina.files.core.fs.QueueJournal
+import ir.solina.files.core.fs.TransferRequest
+import ir.solina.files.core.fs.TransferQueue
+import ir.solina.files.core.fs.TransferMeter
 import ir.solina.files.core.fs.Conflict
 import ir.solina.files.core.fs.DirectoryLister
 import ir.solina.files.core.dex.DexConvert
@@ -198,8 +202,48 @@ class ExplorerViewModel(
     val paused = transferControl.paused.asStateFlow()
     private var taskJob: Job? = null
 
-    fun pauseOrResume() { transferControl.paused.update { !it } }
-    fun cancelTransferTask() { taskJob?.cancel() }
+    private val meter = TransferMeter()
+    private var userCancelled = false
+    private val queue = TransferQueue(
+        viewModelScope, QueueJournal(File(app.noBackupFilesDir, "local-transfers")),
+        wake = ::startNextTransfer, error = { postMessage(tr(R.string.queue_error)) },
+    )
+    internal val waitingTransfers = queue.waiting
+    internal val interruptedTransfers = queue.recovery
+
+    fun pauseOrResume() {
+        meter.reset()
+        transferControl.paused.update { !it }
+        _state.update { it.copy(task = it.task?.copy(bytesPerSecond = 0, remainingSeconds = null)) }
+    }
+
+    fun cancelTransferTask() {
+        if (_state.value.task?.controllable != true) return
+        userCancelled = true
+        taskJob?.cancel()
+    }
+
+    fun cancelWaiting(id: String) = queue.cancel(id)
+
+    internal fun resolveTransfer(request: TransferRequest, resume: Boolean) {
+        queue.resolve(request, resume, { count -> postMessage(tr(R.string.queue_skipped, count)) }) {
+            refreshAllRevealing(request.destination, it.created)
+        }
+    }
+
+    private fun startNextTransfer() {
+        if (taskJob != null || _state.value.task?.done == false) return
+        val entry = queue.take() ?: return
+        val r = entry.request
+        val title = tr(if (r.move) R.string.explorer_task_moving else R.string.explorer_task_copying)
+        runTask(title, {
+            val from = if (r.recovered) LocalFileAccess else access(r.source, write = r.move, viaRoot = r.fromRoot)
+            val to = if (r.recovered) LocalFileAccess else access(r.destination, write = true, viaRoot = r.toRoot)
+            if (r.recovered && r.recoverable().size != r.items.size) throw IOException(tr(R.string.queue_changed))
+            if (r.move) FileOperations.move(r.items, r.destination, r.conflict, from, to)
+            else FileOperations.copy(r.items, r.destination, r.conflict, from, to, r.keepTime)
+        }, sound = UiSound.LAND, request = r, onDone = entry.done)
+    }
 
     private fun folderStatsApplicable(settings: SolinaSettings): Boolean =
         !settings.dualPanePreferred && settings.list.viewMode == ViewMode.LIST
@@ -731,15 +775,8 @@ class ExplorerViewModel(
             }
             return
         }
-        runTask(title, {
-            val from = access(clip.sourceDir, write = clip.move, viaRoot = clip.viaRoot)
-            val to = access(dst.path, write = true, viaRoot = dst.viaRoot)
-            if (clip.move) {
-                FileOperations.move(clip.items, dst.path, conflict, from = from, to = to)
-            } else {
-                FileOperations.copy(clip.items, dst.path, conflict, from = from, to = to, keepTime = keepTime)
-            }
-        }, sound = UiSound.LAND, localTransfer = true) { done ->
+        queue.add(TransferRequest(clip.items, clip.sourceDir, dst.path, clip.move, conflict, keepTime,
+            clip.viaRoot, dst.viaRoot)) { done ->
             finishPaste(clip, done)
             refreshAllRevealing(dst.path, done.created)
         }
@@ -829,11 +866,8 @@ class ExplorerViewModel(
             }
             return
         }
-        runTask(tr(R.string.explorer_task_moving), {
-            val from = access(sourceDir, write = true, viaRoot = src.viaRoot)
-            val to = access(destination, write = true, viaRoot = viaRootFor(destination) || src.viaRoot)
-            FileOperations.move(items, destination, conflict, from, to)
-        }, sound = UiSound.LAND, localTransfer = true) { done ->
+        queue.add(TransferRequest(items, sourceDir, destination, true, conflict, true,
+            src.viaRoot, viaRootFor(destination) || src.viaRoot)) { done ->
             finishTransfer(fromPane, done)
             refreshAllRevealing(destination, done.created)
             if (done.created.isNotEmpty()) {
@@ -880,15 +914,8 @@ class ExplorerViewModel(
             }
             return
         }
-        runTask(title, {
-            val from = access(src.path, write = move, viaRoot = src.viaRoot)
-            val to = access(dst.path, write = true, viaRoot = dst.viaRoot)
-            if (move) {
-                FileOperations.move(items, dst.path, conflict, from, to)
-            } else {
-                FileOperations.copy(items, dst.path, conflict, from, to, keepTime)
-            }
-        }, sound = UiSound.LAND, localTransfer = true) { done ->
+        queue.add(TransferRequest(items, src.path, dst.path, move, conflict, keepTime,
+            src.viaRoot, dst.viaRoot)) { done ->
             finishTransfer(fromPane, done)
             refreshAllRevealing(dst.path, done.created)
         }
@@ -1428,16 +1455,20 @@ class ExplorerViewModel(
         onError: (Exception) -> Boolean = { false },
         onFinally: () -> Unit = {},
         sound: UiSound? = null,
-        localTransfer: Boolean = false,
+        request: TransferRequest? = null,
         onDone: (OpProgress.Finished) -> Unit,
     ) {
-        if (taskJob?.isCompleted == false) {
+        if (taskJob != null) {
             postMessage(tr(R.string.operation_busy))
             onFinally()
             return
         }
         transferControl.paused.value = false
-        taskJob = viewModelScope.launch(transferControl) {
+        val localTransfer = request != null
+        transferControl.beforeItem = request?.let { queue.cursor(it.id) }
+        meter.reset()
+        userCancelled = false
+        val job = viewModelScope.launch(transferControl, start = kotlinx.coroutines.CoroutineStart.LAZY) {
             // A new task cancels a stale "done" clear, so the previous
             // task's overlay never lingers over the new one.
             doneClearJob?.cancel()
@@ -1445,7 +1476,13 @@ class ExplorerViewModel(
             try {
                 withContext(Dispatchers.IO) { work() }.collect { p ->
                     when (p) {
-                        is OpProgress.Running -> _state.update { it.copy(task = taskState(title, p).copy(controllable = localTransfer)) }
+                        is OpProgress.Running -> {
+                            val rate = if (localTransfer && !paused.value) meter.sample(p.doneBytes) else 0L
+                            val eta = if (rate > 0) meter.eta(p.totalBytes - p.doneBytes) else null
+                            _state.update { it.copy(task = taskState(title, p).copy(
+                                controllable = localTransfer, bytesPerSecond = rate, remainingSeconds = eta,
+                            )) }
+                        }
                         is OpProgress.Finished -> {
                             // The overlay morphs into a checkmark instead of
                             // vanishing at once; it clears itself below.
@@ -1491,6 +1528,17 @@ class ExplorerViewModel(
                 onFinally()
             }
         }
+        taskJob = job
+        job.invokeOnCompletion { cause ->
+            viewModelScope.launch {
+                if (taskJob !== job) return@launch
+                taskJob = null
+                transferControl.beforeItem = null
+                if (request != null && (cause !is CancellationException || userCancelled)) queue.finish(request.id)
+                startNextTransfer()
+            }
+        }
+        job.start()
     }
 
     private suspend fun listRemote(uri: String): List<FileItem> = withContext(Dispatchers.IO) {
@@ -1531,6 +1579,7 @@ class ExplorerViewModel(
     }
 
     fun openRemote(item: FileItem, onReady: (FileItem) -> Unit) {
+        if (taskJob != null) return postMessage(tr(R.string.operation_busy))
         val (id, path) = RemoteUri.parse(item.path) ?: return
         viewModelScope.launch {
             _state.update { it.copy(task = TaskState(tr(R.string.explorer_opening, item.name), indeterminate = true)) }
@@ -1545,6 +1594,7 @@ class ExplorerViewModel(
                 }
             }
             _state.update { it.copy(task = null) }
+            startNextTransfer()
             result.onSuccess { onReady(FileItem.of(it)) }.onFailure { postMessage(tr(R.string.explorer_couldnt_open, item.name, it.message ?: it.javaClass.simpleName)) }
         }
     }
@@ -1556,6 +1606,7 @@ class ExplorerViewModel(
     }
 
     fun uploadRemoteEdits() {
+        if (taskJob != null) return postMessage(tr(R.string.operation_busy))
         val edits = _state.value.remoteEdits
         if (edits.isEmpty()) return
         _state.update { it.copy(remoteEdits = emptyList()) }
@@ -1576,6 +1627,7 @@ class ExplorerViewModel(
                 }
             }
             _state.update { it.copy(task = null) }
+            startNextTransfer()
             postMessage(if (failed.isEmpty()) trPlural(R.plurals.explorer_uploaded, edits.size, edits.size) else tr(R.string.explorer_upload_failed, failed.first()))
             refreshAll()
         }

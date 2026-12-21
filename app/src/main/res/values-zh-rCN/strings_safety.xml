@@ -31,4 +31,14 @@
     <string name="search_open_folders">搜索已打开的文件夹</string>
     <string name="search_open_hint">最多显示已加载标签页和窗格中的 200 条结果，不包括保险箱。</string>
     <string name="folder_label_hint">文件夹图标 · 输入 # 查看已标记文件夹</string>
+    <string name="queue_title">传输队列 (%1$d)</string>
+    <string name="queue_rate">%1$s/秒</string>
+    <string name="queue_eta">剩余 %1$s</string>
+    <string name="queue_hide">最小化</string>
+    <string name="queue_discard">移出队列</string>
+    <string name="queue_recovery">传输已中断。未完成的项目将重新开始。跳过已存在的目标及已更改或无法访问的来源。</string>
+    <string name="queue_skipped">无法安全恢复 %1$d 项</string>
+    <string name="queue_error">无法读取或保存传输队列</string>
+    <string name="queue_changed">来源或目标已更改，请检查两个文件夹。</string>
+    <string name="queue_paused">已暂停</string>
 </resources>

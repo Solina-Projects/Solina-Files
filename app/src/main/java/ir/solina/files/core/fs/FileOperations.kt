@@ -198,8 +198,9 @@ object FileOperations {
         val skipped = mutableListOf<String>()
         val created = mutableListOf<String>()
 
-        for (item in items) {
-            currentCoroutineContext().ensureActive()
+        for ((index, item) in items.withIndex()) {
+            control?.checkpoint(context) ?: context.ensureActive()
+            control?.beforeItem?.invoke(index)
             send(OpProgress.Running(item.name, doneBytes, totalBytes, done, totalFiles))
             val src = from.file(item.path)
 

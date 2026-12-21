@@ -31,4 +31,14 @@
     <string name="search_open_folders">جستجو در پوشه‌های باز</string>
     <string name="search_open_hint">تا ۲۰۰ نتیجه از تب‌ها و پنجره‌های بارگذاری‌شده، به‌جز گاوصندوق.</string>
     <string name="folder_label_hint">نماد پوشه · با جستجوی # پوشه‌های نشان‌دار را ببینید</string>
+    <string name="queue_title">صف انتقال (%1$d)</string>
+    <string name="queue_rate">%1$s بر ثانیه</string>
+    <string name="queue_eta">%1$s مانده</string>
+    <string name="queue_hide">جمع کردن</string>
+    <string name="queue_discard">حذف از صف</string>
+    <string name="queue_recovery">عملیات قطع‌شده. با ادامه، موارد ناتمام از ابتدا شروع می‌شوند. اگر مقصد موجود باشد یا مبدأ تغییر کرده یا در دسترس نباشد، آن مورد رد می‌شود.</string>
+    <string name="queue_skipped">ادامهٔ امن برای %1$d مورد ممکن نبود</string>
+    <string name="queue_error">خواندن یا ذخیرهٔ صف انتقال ممکن نشد</string>
+    <string name="queue_changed">مبدأ یا مقصد تغییر کرده است. هر دو پوشه را بررسی کنید.</string>
+    <string name="queue_paused">متوقف‌شده</string>
 </resources>

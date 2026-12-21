@@ -100,6 +100,8 @@ data class TaskState(
     val fraction: Float = 0f,
     val indeterminate: Boolean = false,
     val controllable: Boolean = false,
+    val bytesPerSecond: Long = 0,
+    val remainingSeconds: Long? = null,
     // Set when the work finished: the overlay morphs into a checkmark and
     // stays visible briefly instead of vanishing at once.
     val done: Boolean = false,

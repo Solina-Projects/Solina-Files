@@ -31,4 +31,14 @@
     <string name="search_open_folders">Search open folders</string>
     <string name="search_open_hint">Up to 200 matches in loaded tabs and panes. Vault contents excluded.</string>
     <string name="folder_label_hint">Folder icon · Filter with # to include labeled folders</string>
+    <string name="queue_title">Transfer queue (%1$d)</string>
+    <string name="queue_rate">%1$s/s</string>
+    <string name="queue_eta">%1$s left</string>
+    <string name="queue_hide">Minimize</string>
+    <string name="queue_discard">Remove from queue</string>
+    <string name="queue_recovery">Interrupted transfers. Resume restarts unfinished items. Existing destinations and changed or inaccessible sources are skipped.</string>
+    <string name="queue_skipped">Cannot safely resume %1$d items</string>
+    <string name="queue_error">Could not save or read the transfer queue</string>
+    <string name="queue_changed">Source or destination changed. Check both folders.</string>
+    <string name="queue_paused">Paused</string>
 </resources>

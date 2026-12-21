@@ -31,4 +31,14 @@
     <string name="search_open_folders">Поиск в открытых папках</string>
     <string name="search_open_hint">До 200 совпадений в загруженных вкладках и панелях, кроме сейфа.</string>
     <string name="folder_label_hint">Значок папки · Фильтр # показывает отмеченные папки</string>
+    <string name="queue_title">Очередь операций (%1$d)</string>
+    <string name="queue_rate">%1$s/с</string>
+    <string name="queue_eta">Осталось %1$s</string>
+    <string name="queue_hide">Свернуть</string>
+    <string name="queue_discard">Убрать из очереди</string>
+    <string name="queue_recovery">Прерванные операции. Незавершённые элементы начнутся заново. Существующие назначения, изменённые или недоступные источники пропускаются.</string>
+    <string name="queue_skipped">Нельзя безопасно продолжить для %1$d элементов</string>
+    <string name="queue_error">Не удалось прочитать или сохранить очередь</string>
+    <string name="queue_changed">Источник или назначение изменились. Проверьте обе папки.</string>
+    <string name="queue_paused">Приостановлено</string>
 </resources>
