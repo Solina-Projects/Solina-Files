@@ -37,6 +37,7 @@ fun TransferDialog(
     destination: String,
     conflicts: List<String> = emptyList(),
     items: List<FileItem> = emptyList(),
+    source: String? = null,
     onConfirm: (Conflict) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -50,6 +51,10 @@ fun TransferDialog(
                 val size = remember(items) { knownSelectionSize(items, emptyMap()) }
                 Text(Formatters.number(count.toLong()) + (size?.let { " · " + Formatters.size(it) } ?: ""),
                     style = MaterialTheme.typography.titleMedium)
+                source?.let {
+                    Text(stringResource(R.string.panes_from, "\u2066$it\u2069"), fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(vertical = 8.dp))
+                }
                 Text(stringResource(R.string.transfer_destination_label), style = MaterialTheme.typography.labelLarge)
                 Text("\u2066$destination\u2069", fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(vertical = 8.dp))

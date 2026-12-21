@@ -28,4 +28,18 @@
     <string name="compare_unreadable_count">Could not compare %1$d paths</string>
     <string name="compare_type_changed">Different types</string>
     <string name="compare_empty_folder">Empty folder</string>
+    <string name="panes_title">Compare panels</string>
+    <string name="panes_swap">Swap</string>
+    <string name="panes_from">From  %1$s</string>
+    <string name="panes_to">To  %1$s</string>
+    <string name="panes_only_source">Source only</string>
+    <string name="panes_only_target">Destination only</string>
+    <string name="panes_different">Different</string>
+    <string name="panes_same">Identical</string>
+    <string name="panes_source_newer">Source newer</string>
+    <string name="panes_target_newer">Destination newer</string>
+    <string name="panes_pending">Pending comparison</string>
+    <string name="panes_empty">No visible items</string>
+    <string name="panes_stale">Cannot verify these paths. Refresh both panels and try again.</string>
+    <string name="panes_preview">Review the transfer before confirming. Folders include hidden contents.</string>
 </resources>

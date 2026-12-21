@@ -28,4 +28,18 @@
     <string name="compare_unreadable_count">مقایسهٔ %1$d مسیر ممکن نبود</string>
     <string name="compare_type_changed">نوع متفاوت</string>
     <string name="compare_empty_folder">پوشهٔ خالی</string>
+    <string name="panes_title">مقایسهٔ دو پنل</string>
+    <string name="panes_swap">جابه‌جایی</string>
+    <string name="panes_from">مبدأ  %1$s</string>
+    <string name="panes_to">مقصد  %1$s</string>
+    <string name="panes_only_source">فقط در مبدأ</string>
+    <string name="panes_only_target">فقط در مقصد</string>
+    <string name="panes_different">متفاوت</string>
+    <string name="panes_same">یکسان</string>
+    <string name="panes_source_newer">مبدأ جدیدتر</string>
+    <string name="panes_target_newer">مقصد جدیدتر</string>
+    <string name="panes_pending">در انتظار بررسی</string>
+    <string name="panes_empty">موردی برای نمایش نیست</string>
+    <string name="panes_stale">بررسی مسیرها ممکن نشد. هر دو پنل را تازه‌سازی و دوباره امتحان کنید.</string>
+    <string name="panes_preview">پیش از تأیید، انتقال را بررسی کنید. پوشه‌ها شامل محتوای مخفی هم هستند.</string>
 </resources>

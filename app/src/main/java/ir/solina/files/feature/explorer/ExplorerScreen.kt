@@ -84,6 +84,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -309,6 +310,22 @@ fun ExplorerScreen(
     var lastBackPress by remember { mutableLongStateOf(0L) }
     val rootPath = vm.rootPath
     val dual = settings.dualPanePreferred
+    val canComparePanes = dual && task == null && Pane.entries.all { side ->
+        val pane = paneState(side)
+        !isRemotePane(side) && !isVaultPane(side) && !pane.viaRoot && !pane.loading && pane.error == null
+    }
+    var compareOpen by remember(canComparePanes, active, leftPane.path, rightPane.path) { mutableStateOf(false) }
+    if (compareOpen && canComparePanes) {
+        key(leftPane.items, rightPane.items, settings.showHidden) {
+            ir.solina.files.feature.explorer.components.PanelComparisonDialog(
+                activePane, paneState(active.other), settings.showHidden, dismiss = { compareOpen = false },
+            ) { reversed, rows, move, conflict ->
+                compareOpen = false
+                val source = if (reversed) active.other else active
+                vm.applyPanelComparison(source, paneState(source), paneState(source.other), rows, move, conflict)
+            }
+        }
+    }
     var horizontalSplit by rememberSaveable { mutableStateOf(false) }
     var quickCreateExpanded by rememberSaveable { mutableStateOf(false) }
     var layoutMenuExpanded by remember { mutableStateOf(false) }
@@ -582,6 +599,10 @@ fun ExplorerScreen(
                             Box {
                                 IconButton(onClick = { overflow = true }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.explorer_options)) }
                                 DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
+                                    if (dual) {
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.panes_title)) },
+                                            enabled = canComparePanes, onClick = { overflow = false; compareOpen = true })
+                                    }
                                     DropdownMenuItem(text = { Text(stringResource(R.string.search_open_folders)) },
                                         onClick = { overflow = false; openFolderSearch = true })
                                     if (!isRemotePane(active) && !isVaultPane(active) && !activePane.viaRoot && !activePane.loading) {

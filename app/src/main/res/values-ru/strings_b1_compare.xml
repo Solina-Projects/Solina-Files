@@ -28,4 +28,18 @@
     <string name="compare_unreadable_count">Не удалось сравнить путей: %1$d</string>
     <string name="compare_type_changed">Разные типы</string>
     <string name="compare_empty_folder">Пустая папка</string>
+    <string name="panes_title">Сравнить панели</string>
+    <string name="panes_swap">Поменять</string>
+    <string name="panes_from">Откуда  %1$s</string>
+    <string name="panes_to">Куда  %1$s</string>
+    <string name="panes_only_source">Только в источнике</string>
+    <string name="panes_only_target">Только в назначении</string>
+    <string name="panes_different">Различаются</string>
+    <string name="panes_same">Совпадают</string>
+    <string name="panes_source_newer">Источник новее</string>
+    <string name="panes_target_newer">Назначение новее</string>
+    <string name="panes_pending">Ожидает проверки</string>
+    <string name="panes_empty">Нет видимых элементов</string>
+    <string name="panes_stale">Не удалось проверить пути. Обновите обе панели и повторите попытку.</string>
+    <string name="panes_preview">Проверьте операцию перед подтверждением. Учитываются и скрытые файлы в папках.</string>
 </resources>

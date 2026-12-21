@@ -28,4 +28,18 @@
     <string name="compare_unreadable_count">无法比较 %1$d 个路径</string>
     <string name="compare_type_changed">类型不同</string>
     <string name="compare_empty_folder">空文件夹</string>
+    <string name="panes_title">比较面板</string>
+    <string name="panes_swap">交换</string>
+    <string name="panes_from">来源  %1$s</string>
+    <string name="panes_to">目标  %1$s</string>
+    <string name="panes_only_source">仅来源</string>
+    <string name="panes_only_target">仅目标</string>
+    <string name="panes_different">不同</string>
+    <string name="panes_same">相同</string>
+    <string name="panes_source_newer">来源较新</string>
+    <string name="panes_target_newer">目标较新</string>
+    <string name="panes_pending">等待比较</string>
+    <string name="panes_empty">无可见项目</string>
+    <string name="panes_stale">无法验证路径。请刷新两个面板后重试。</string>
+    <string name="panes_preview">确认前请检查传输。文件夹包含隐藏内容。</string>
 </resources>

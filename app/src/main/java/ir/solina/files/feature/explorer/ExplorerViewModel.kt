@@ -745,6 +745,28 @@ class ExplorerViewModel(
         }
     }
 
+    internal fun applyPanelComparison(
+        source: Pane, from: PaneState, to: PaneState, rows: List<ir.solina.files.core.compare.PanelRow>,
+        move: Boolean?, conflict: Conflict,
+    ) {
+        val state = _state.value
+        val paths = rows.mapNotNull { it.source?.path }
+        if (!state.settings.dualPanePreferred || state.task != null || state.transferPrompt != null ||
+            state.pane(source).path != from.path || state.pane(source.other).path != to.path ||
+            state.pane(source).items != from.items || state.pane(source.other).items != to.items ||
+            paths.isEmpty() || rows.any { !it.selectable || (move != null && !it.transferable) } ||
+            (move != null && (to.readOnly || (move && from.readOnly) ||
+                DropRules.verdict(paths, to.path) != DropVerdict.MOVE))
+        ) {
+            postMessage(tr(R.string.panes_stale))
+            return
+        }
+        setActive(source)
+        selectAll(source, paths)
+        // The comparison dialog always asks for the conflict policy before transfer.
+        if (move != null) transferToOther(move, conflict)
+    }
+
     fun beginTransfer(move: Boolean) {
         val s = _state.value
         val items = selectedItems(s.active)
