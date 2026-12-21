@@ -14,7 +14,7 @@
     <string name="analysis_title">تحلیل پوشه</string>
     <string name="analysis_scope">فقط فایل‌های نمایان همین پوشه. سهم ده فایل بزرگ‌تر از حجم کل نمایش داده می‌شود.</string>
     <string name="analysis_duplicates">یافتن فایل‌های تکراری</string>
-    <string name="analysis_result">%1$d گروه · %2$d ناخوانا. با لمس گروه همه به‌جز فایل اول انتخاب می‌شوند.</string>
+    <string name="analysis_result">%1$d گروه · %2$d فایل ناخوانا یا تغییرکرده. با لمس گروه همه به‌جز فایل اول انتخاب می‌شوند.</string>
     <string name="search_open_folders">جستجو در پوشه‌های باز</string>
     <string name="search_open_hint">تا ۲۰۰ نتیجه از تب‌ها و پنجره‌های بارگذاری‌شده، به‌جز گاوصندوق.</string>
     <string name="folder_label_hint">نماد پوشه · با جستجوی # پوشه‌های نشان‌دار را ببینید</string>

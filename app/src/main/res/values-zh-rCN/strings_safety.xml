@@ -14,7 +14,7 @@
     <string name="analysis_title">文件夹分析</string>
     <string name="analysis_scope">仅当前文件夹中的可见文件。显示最大的十个文件所占比例。</string>
     <string name="analysis_duplicates">查找重复文件</string>
-    <string name="analysis_result">共 %1$d 组，%2$d 个不可读。点按一组将选中第一个以外的文件。</string>
+    <string name="analysis_result">共 %1$d 组，%2$d 个不可读或已更改。点按一组将选中第一个以外的文件。</string>
     <string name="search_open_folders">搜索已打开的文件夹</string>
     <string name="search_open_hint">最多显示已加载标签页和窗格中的 200 条结果，不包括保险箱。</string>
     <string name="folder_label_hint">文件夹图标 · 输入 # 查看已标记文件夹</string>

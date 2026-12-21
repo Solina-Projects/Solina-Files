@@ -1,5 +1,7 @@
 package ir.solina.files.core.fs
 
+import ir.solina.files.BuildConfig
+import ir.solina.files.core.nativebridge.NativeBridge
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -11,12 +13,35 @@ import kotlinx.coroutines.withContext
 internal data class DuplicateReport(val groups: List<List<File>>, val unreadable: Int)
 
 /** Read-only, scoped to the supplied regular files. Skip singleton sizes before hashing. */
-internal suspend fun findDuplicates(files: List<File>): DuplicateReport = withContext(Dispatchers.IO) {
+internal suspend fun findDuplicates(
+    files: List<File>,
+    native: Boolean = BuildConfig.NATIVE_DUPLICATES,
+): DuplicateReport = withContext(Dispatchers.IO) {
+    val unique = files.distinctBy { it.absolutePath }
+    if (native && unique.isNotEmpty()) {
+        val ids = NativeBridge.duplicateIds(Array(unique.size) { unique[it].absolutePath })
+        if (ids != null) {
+            val groups = linkedMapOf<Int, MutableList<File>>()
+            var skipped = 0
+            ids.forEachIndexed { index, id ->
+                ensureActive()
+                if (id < 0) skipped++
+                if (id > 0) groups.getOrPut(id) { mutableListOf() }.add(unique[index])
+            }
+            return@withContext DuplicateReport(groups.values.filter { it.size > 1 }, skipped)
+        }
+    }
+    ensureActive()
+    kotlinDuplicates(unique)
+}
+
+private suspend fun kotlinDuplicates(files: List<File>): DuplicateReport {
     val context = currentCoroutineContext()
     val buffer = ByteArray(128 * 1024)
     val digest = MessageDigest.getInstance("SHA-256")
     var unreadable = 0
-    val candidates = files.distinctBy { it.path }.filter {
+    val stamps = mutableMapOf<File, Long>()
+    val candidates = files.filter {
         context.ensureActive()
         val valid = it.isFile && !FsUtil.isSymlink(it) && it.canRead()
         if (!valid) unreadable++
@@ -42,14 +67,59 @@ internal suspend fun findDuplicates(files: List<File>): DuplicateReport = withCo
                     }
                 }
                 if (count != length || stamp != file.lastModified()) unreadable++
-                else hashes.getOrPut(digest.digest().toList()) { mutableListOf() }.add(file)
+                else {
+                    stamps[file] = stamp
+                    hashes.getOrPut(digest.digest().toList()) { mutableListOf() }.add(file)
+                }
             } catch (_: IOException) {
                 unreadable++
             } catch (_: SecurityException) {
                 unreadable++
             }
         }
-        groups.addAll(hashes.values.filter { it.size > 1 })
+        for (peers in hashes.values) {
+            if (peers.size < 2) continue
+            val verified = mutableListOf<File>()
+            for (file in peers) {
+                context.ensureActive()
+                try {
+                    if (!file.isFile || FsUtil.isSymlink(file) || file.length() != length ||
+                        file.lastModified() != stamps[file]
+                    ) {
+                        unreadable++
+                    } else if (verified.isEmpty() || sameBytes(verified.first(), file, length, buffer)) {
+                        verified.add(file)
+                    }
+                } catch (_: IOException) {
+                    unreadable++
+                } catch (_: SecurityException) {
+                    unreadable++
+                }
+            }
+            val stable = verified.filter {
+                it.isFile && !FsUtil.isSymlink(it) && it.length() == length && it.lastModified() == stamps[it]
+            }
+            unreadable += verified.size - stable.size
+            if (stable.size > 1) groups.add(stable)
+        }
     }
-    DuplicateReport(groups, unreadable)
+    return DuplicateReport(groups, unreadable)
+}
+
+private suspend fun sameBytes(a: File, b: File, length: Long, buffer: ByteArray): Boolean {
+    val half = buffer.size / 2
+    java.io.DataInputStream(a.inputStream()).use { first ->
+        java.io.DataInputStream(b.inputStream()).use { second ->
+            var remaining = length
+            while (remaining > 0) {
+                currentCoroutineContext().ensureActive()
+                val count = minOf(remaining, half.toLong()).toInt()
+                first.readFully(buffer, 0, count)
+                second.readFully(buffer, half, count)
+                for (i in 0 until count) if (buffer[i] != buffer[half + i]) return false
+                remaining -= count
+            }
+            return first.read() == -1 && second.read() == -1
+        }
+    }
 }

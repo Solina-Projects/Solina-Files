@@ -1,3 +1,4 @@
+mod duplicates;
 mod archive_search;
 mod content;
 mod cancellation;
@@ -682,4 +683,23 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_findT
         Err(e) if e.kind() == io::ErrorKind::Interrupted && cancellation::is_cancelled(token) => to_java(&mut env, &[1]),
         _ => null_bytes(),
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_duplicateGroups(
+    mut env: JNIEnv, _this: JObject, paths: JObjectArray, token: jlong, out: JIntArray,
+) -> jint {
+    let Ok(count) = env.get_array_length(&paths) else { return SCAN_FAILED };
+    if env.get_array_length(&out).ok() != Some(count) { return SCAN_FAILED; }
+    let mut names = Vec::with_capacity(count as usize);
+    for i in 0..count {
+        if cancellation::is_cancelled(token) { return SCAN_CANCELLED; }
+        let Ok(value) = env.get_object_array_element(&paths, i) else { return SCAN_FAILED };
+        let name = JString::from(value);
+        let Some(path) = java_string(&mut env, &name) else { return SCAN_FAILED };
+        let _ = env.delete_local_ref(name);
+        names.push(path);
+    }
+    let Some(groups) = duplicates::scan(&names, token) else { return SCAN_CANCELLED };
+    if env.set_int_array_region(&out, 0, &groups).is_ok() { SCAN_OK } else { SCAN_FAILED }
 }

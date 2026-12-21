@@ -14,7 +14,7 @@
     <string name="analysis_title">Folder analysis</string>
     <string name="analysis_scope">Visible files only, excluding subfolders. Largest ten by share of total size.</string>
     <string name="analysis_duplicates">Find duplicate files</string>
-    <string name="analysis_result">%1$d groups · %2$d unreadable. Tap a group to select all except the first file.</string>
+    <string name="analysis_result">%1$d groups · %2$d unreadable or changed. Tap a group to select all except the first file.</string>
     <string name="search_open_folders">Search open folders</string>
     <string name="search_open_hint">Up to 200 matches in loaded tabs and panes. Vault contents excluded.</string>
     <string name="folder_label_hint">Folder icon · Filter with # to include labeled folders</string>

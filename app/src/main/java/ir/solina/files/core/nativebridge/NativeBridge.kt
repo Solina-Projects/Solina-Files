@@ -114,6 +114,21 @@ object NativeBridge {
         }
     }
 
+    private external fun duplicateGroups(paths: Array<String>, token: Long, out: IntArray): Int
+
+    internal suspend fun duplicateIds(paths: Array<String>): IntArray? {
+        if (!ensureLoaded()) return null
+        val ids = IntArray(paths.size)
+        val success = scans.run { token ->
+            try {
+                duplicateGroups(paths, token, ids)
+            } catch (_: UnsatisfiedLinkError) {
+                0
+            }
+        }
+        return if (success) ids else null
+    }
+
     private external fun dirStats(path: String, token: Long, out: LongArray): Int
     private external fun dirStatsBatch(path: String, childNames: Array<String>, token: Long, out: LongArray): Int
     private external fun beginScan(token: Long): Boolean

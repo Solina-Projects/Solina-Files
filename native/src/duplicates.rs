@@ -1,0 +1,254 @@
+//! Read-only duplicate detection. Fingerprints only narrow the candidates.
+use crate::cancellation::is_cancelled;
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::fs::{self, File, Metadata, OpenOptions};
+use std::io::{self, Read, Seek, SeekFrom};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+
+const SAMPLE: usize = 4096;
+const BLOCK: usize = 64 * 1024;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Stamp {
+    dev: u64,
+    ino: u64,
+    len: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
+}
+
+impl Stamp {
+    fn from(m: Metadata) -> Option<Self> {
+        m.is_file().then(|| Self {
+            dev: m.dev(),
+            ino: m.ino(),
+            len: m.len(),
+            modified: (m.mtime(), m.mtime_nsec()),
+            changed: (m.ctime(), m.ctime_nsec()),
+        })
+    }
+}
+
+struct Candidate<'a> {
+    path: &'a str,
+    index: usize,
+    stamp: Stamp,
+}
+
+impl Candidate<'_> {
+    fn unchanged(&self) -> bool {
+        fs::symlink_metadata(self.path).ok().and_then(Stamp::from) == Some(self.stamp)
+    }
+
+    fn open(&self) -> io::Result<File> {
+        let f = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(self.path)?;
+        if Stamp::from(f.metadata()?) != Some(self.stamp) {
+            return Err(io::Error::other("file changed"));
+        }
+        Ok(f)
+    }
+
+    fn digest(&self, sample: bool, buf: &mut [u8], token: i64) -> io::Result<[u8; 32]> {
+        let mut f = self.open()?;
+        let mut hash = Sha256::new();
+        let mut left = self.stamp.len;
+        if sample {
+            let last = left - SAMPLE as u64;
+            for offset in [0, last / 2, last] {
+                f.seek(SeekFrom::Start(offset))?;
+                f.read_exact(&mut buf[..SAMPLE])?;
+                hash.update(&buf[..SAMPLE]);
+            }
+        } else {
+            while left != 0 {
+                if is_cancelled(token) {
+                    return Err(io::ErrorKind::Interrupted.into());
+                }
+                let n = left.min(buf.len() as u64) as usize;
+                f.read_exact(&mut buf[..n])?;
+                hash.update(&buf[..n]);
+                left -= n as u64;
+            }
+        }
+        Ok(hash.finalize().into())
+    }
+}
+
+// Report which input failed so an unreadable representative does not hide good peers.
+fn equal(
+    a: &Candidate,
+    b: &Candidate,
+    x: &mut [u8],
+    y: &mut [u8],
+    token: i64,
+) -> Result<bool, usize> {
+    let mut first = a.open().map_err(|_| a.index)?;
+    let mut second = b.open().map_err(|_| b.index)?;
+    let mut left = a.stamp.len;
+    while left > 0 {
+        if is_cancelled(token) {
+            return Err(a.index);
+        }
+        let n = left.min(x.len() as u64) as usize;
+        first.read_exact(&mut x[..n]).map_err(|_| a.index)?;
+        second.read_exact(&mut y[..n]).map_err(|_| b.index)?;
+        if x[..n] != y[..n] {
+            return Ok(false);
+        }
+        left -= n as u64;
+    }
+    Ok(true)
+}
+
+// -1 = unreadable or changed, 0 = unique, positive = equivalence class.
+pub fn scan(paths: &[String], token: i64) -> Option<Vec<i32>> {
+    let mut result = vec![0; paths.len()];
+    let mut sizes = HashMap::<u64, Vec<Candidate>>::new();
+    for (index, path) in paths.iter().enumerate() {
+        if is_cancelled(token) {
+            return None;
+        }
+        if let Some(stamp) = fs::symlink_metadata(path).ok().and_then(Stamp::from) {
+            sizes
+                .entry(stamp.len)
+                .or_default()
+                .push(Candidate { path, index, stamp });
+        } else {
+            result[index] = -1;
+        }
+    }
+    let mut x = vec![0; BLOCK];
+    let mut y = vec![0; BLOCK];
+    let mut verify = Vec::new();
+    for (size, entries) in sizes {
+        if entries.len() == 1 {
+            // Validate readability without scanning singleton contents.
+            let c = &entries[0];
+            if c.open().is_err() {
+                result[c.index] = -1;
+            }
+            if is_cancelled(token) {
+                return None;
+            }
+            continue;
+        }
+        let mut groups = vec![entries];
+        for sample in [true, false] {
+            if sample && size < BLOCK as u64 {
+                continue;
+            }
+            let mut next = Vec::new();
+            for group in groups {
+                let mut buckets = HashMap::<[u8; 32], Vec<Candidate>>::new();
+                for c in group {
+                    if is_cancelled(token) {
+                        return None;
+                    }
+                    match c.digest(sample, &mut x, token) {
+                        Ok(key) if c.unchanged() => buckets.entry(key).or_default().push(c),
+                        _ => result[c.index] = -1,
+                    }
+                }
+                next.extend(buckets.into_values().filter(|v| v.len() > 1));
+            }
+            groups = next;
+        }
+        for group in groups {
+            let mut representatives: Vec<&Candidate> = Vec::new();
+            'candidate: for c in &group {
+                if is_cancelled(token) {
+                    return None;
+                }
+                for rep in &representatives {
+                    if result[rep.index] < 0 {
+                        continue;
+                    }
+                    match equal(rep, c, &mut x, &mut y, token) {
+                        Ok(true) => {
+                            result[c.index] = result[rep.index];
+                            continue 'candidate;
+                        }
+                        Ok(false) => {}
+                        Err(i) => {
+                            result[i] = -1;
+                            if i == c.index {
+                                continue 'candidate;
+                            }
+                        }
+                    }
+                }
+                result[c.index] = (c.index + 1) as i32;
+                representatives.push(c);
+            }
+            verify.extend(group);
+        }
+    }
+    // A group can change while unrelated, larger groups are being read.
+    for c in verify {
+        if is_cancelled(token) {
+            return None;
+        }
+        if !c.unchanged() {
+            result[c.index] = -1;
+        }
+    }
+    if is_cancelled(token) {
+        None
+    } else {
+        Some(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn sample_matches_but_full_content_differs() {
+        let d = std::env::temp_dir().join(format!("solina-dups-{}", std::process::id()));
+        fs::create_dir(&d).unwrap();
+        let paths: Vec<_> = [
+            "الف", "copy", "changed", "link", "missing", "empty", "blank",
+        ]
+        .iter()
+        .map(|n| d.join(n).to_str().unwrap().to_owned())
+        .collect();
+        let mut data = vec![3; BLOCK * 3];
+        fs::write(&paths[0], &data).unwrap();
+        fs::write(&paths[1], &data).unwrap();
+        data[BLOCK + 8] = 2;
+        fs::write(&paths[2], &data).unwrap();
+        symlink(&paths[0], &paths[3]).unwrap();
+        fs::write(&paths[5], b"").unwrap();
+        fs::write(&paths[6], b"").unwrap();
+        let ids = scan(&paths, 0).unwrap();
+        assert_eq!(ids, vec![1, 1, 0, -1, -1, 6, 6]);
+        let candidate = |i: usize| Candidate {
+            index: i,
+            path: &paths[i],
+            stamp: Stamp::from(fs::metadata(&paths[i]).unwrap()).unwrap(),
+        };
+        let mut x = vec![0; BLOCK];
+        let mut y = vec![0; BLOCK];
+        assert!(!equal(&candidate(0), &candidate(2), &mut x, &mut y, 0).unwrap());
+        let stale = candidate(1);
+        fs::rename(&paths[2], &paths[1]).unwrap();
+        assert!(!stale.unchanged());
+        assert!(stale.open().is_err());
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn cancellation_discards_results() {
+        let token = 111501;
+        assert!(crate::cancellation::begin(token));
+        crate::cancellation::cancel(token);
+        assert!(scan(&["a".into(), "b".into()], token).is_none());
+        crate::cancellation::finish(token);
+    }
+}
