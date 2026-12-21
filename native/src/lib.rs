@@ -1,3 +1,4 @@
+mod moving;
 mod copy;
 mod queue;
 mod compare;
@@ -782,4 +783,18 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_verif
         Err(e) if e.kind() == io::ErrorKind::InvalidData => 3,
         Err(_) => 1,
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_moveLocal(
+    mut env: JNIEnv, _this: JObject, source: JString, target: JString, temp_name: JString,
+    overwrite: jboolean, progress: JObject,
+) -> jint {
+    let Some(src) = java_string(&mut env, &source) else { return 0 };
+    let Some(dst) = java_string(&mut env, &target) else { return 0 };
+    let Some(temp) = java_string(&mut env, &temp_name) else { return 0 };
+    moving::run(src.as_ref(), dst.as_ref(), &temp, overwrite != 0, |count| {
+        env.call_method(&progress, "accept", "(J)V", &[JValue::Long(count)])
+            .map(|_| ()).map_err(|_| io::ErrorKind::Interrupted.into())
+    }).unwrap_or(0)
 }

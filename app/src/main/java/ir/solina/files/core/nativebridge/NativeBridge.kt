@@ -126,6 +126,16 @@ object NativeBridge {
         }
     }
 
+    private external fun moveLocal(
+        source: String, target: String, tempName: String, replace: Boolean, progress: java.util.function.LongConsumer,
+    ): Int
+
+    internal fun tryMoveLocal(
+        source: String, target: String, tempName: String, replace: Boolean, progress: java.util.function.LongConsumer,
+    ): Int? = if (!ensureLoaded()) null else try {
+        moveLocal(source, target, tempName, replace, progress)
+    } catch (_: UnsatisfiedLinkError) { null }
+
     private external fun verifiedCopy(
         source: String, target: String, part: String, replace: Boolean, progress: java.util.function.LongConsumer,
     ): Int

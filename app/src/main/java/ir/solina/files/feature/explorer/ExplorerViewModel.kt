@@ -870,7 +870,9 @@ class ExplorerViewModel(
             src.viaRoot, viaRootFor(destination) || src.viaRoot)) { done ->
             finishTransfer(fromPane, done)
             refreshAllRevealing(destination, done.created)
-            if (done.created.isNotEmpty()) {
+            // Moving a merged directory back would also move unrelated destination files.
+            if (done.replacedExisting) _state.update { it.copy(undo = null) }
+            if (!done.replacedExisting && done.created.isNotEmpty()) {
                 val name = File(destination).name.ifEmpty { destination }
                 val count = done.created.size
                 val message = if (count == 1) {

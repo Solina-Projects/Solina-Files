@@ -14,7 +14,7 @@ fn check(token: i64) -> io::Result<()> {
     }
 }
 
-fn open(path: &Path) -> io::Result<File> {
+pub(crate) fn open(path: &Path) -> io::Result<File> {
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -26,7 +26,7 @@ fn open(path: &Path) -> io::Result<File> {
 }
 
 // A short read is not necessarily EOF. Fill each block before comparing.
-fn block(file: &mut File, buf: &mut [u8]) -> io::Result<usize> {
+pub(crate) fn block(file: &mut File, buf: &mut [u8]) -> io::Result<usize> {
     let mut n = 0;
     while n < buf.len() {
         match file.read(&mut buf[n..])? {

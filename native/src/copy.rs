@@ -14,7 +14,7 @@ impl Drop for Partial<'_> {
     }
 }
 
-fn stamp(m: &Metadata) -> (u64, u64, u64, i64, i64, i64, i64) {
+pub(crate) fn stamp(m: &Metadata) -> (u64, u64, u64, i64, i64, i64, i64) {
     (
         m.dev(),
         m.ino(),
@@ -135,7 +135,7 @@ pub fn run(
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
-fn publish_new(tmp: &Path, dst: &Path) -> io::Result<()> {
+pub(crate) fn publish_new(tmp: &Path, dst: &Path) -> io::Result<()> {
     let a = CString::new(tmp.as_os_str().as_bytes())?;
     let b = CString::new(dst.as_os_str().as_bytes())?;
     // SAFETY: both path buffers live until the syscall returns. RENAME_NOREPLACE
@@ -156,7 +156,7 @@ fn publish_new(tmp: &Path, dst: &Path) -> io::Result<()> {
     Ok(())
 }
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
-fn publish_new(tmp: &Path, dst: &Path) -> io::Result<()> {
+pub(crate) fn publish_new(tmp: &Path, dst: &Path) -> io::Result<()> {
     fs::hard_link(tmp, dst)?;
     fs::remove_file(tmp)
 }

@@ -44,7 +44,7 @@ android {
         versionName = project.property("solina.versionName") as String
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        for (engine in listOf("listing", "stats", "search", "content", "archive", "duplicates", "order", "compare", "queue", "copy")) {
+        for (engine in listOf("listing", "stats", "search", "content", "archive", "duplicates", "order", "compare", "queue", "copy", "move")) {
             val enabled = project.providers.gradleProperty("solina.native.$engine").orElse("true").get().toBooleanStrict()
             buildConfigField("boolean", "NATIVE_${engine.uppercase()}", enabled.toString())
         }
