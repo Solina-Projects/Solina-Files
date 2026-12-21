@@ -8,6 +8,30 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class DuplicateParityTest {
+    @Test fun recursiveScopeRespectsVisibleRootsAndHiddenFiles() = runBlocking {
+        val root = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, UUID.randomUUID().toString())
+        check(root.mkdir())
+        try {
+            val child = root.resolve("child")
+            val nested = child.resolve("nested")
+            check(nested.mkdirs())
+            val a = root.resolve("a.txt").apply { writeText("same") }
+            val b = nested.resolve("b.txt").apply { writeText("same") }
+            nested.resolve(".hidden").writeText("same")
+            nested.resolve("z.bin").writeText("same")
+            root.resolve("excluded").writeText("same")
+            val visible = listOf(a, child).map { ir.solina.files.core.model.FileItem.of(it) }
+            check(analysisScope(visible, false, false, "").files.single().path == a.path)
+            val tree = analysisScope(visible, true, false, ".txt")
+            check(tree.files.map { it.path } == listOf(a.path, b.path))
+            check(tree.total == 8L)
+            check(analysisScope(visible, true, false, "").files.size == 3)
+            check(analysisScope(visible, true, true, "").files.size == 4)
+        } finally {
+            check(root.deleteRecursively())
+        }
+    }
+
     @Test fun visibleFilesOnlyAndStableGroupOrder() = runBlocking {
         val root = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, UUID.randomUUID().toString())
         check(root.mkdir())
@@ -25,7 +49,9 @@ class DuplicateParityTest {
             val expected = DuplicateReport(listOf(listOf(b, a), listOf(empty, blank)), 1)
             val ids = checkNotNull(NativeBridge.duplicateIds(arrayOf(b.path, different.path, a.path)))
             check(ids.contentEquals(intArrayOf(1, 0, 1)))
-            check(findDuplicates(files, native = true) == expected)
+            val report = findDuplicates(files, native = true)
+            check(report.copy(recoverable = null) == expected)
+            check(checkNotNull(report.recoverable) >= 0)
             check(findDuplicates(files, native = false) == expected)
             check(findDuplicates(listOf(a, a)).groups.isEmpty())
             check(different.readBytes().contentEquals(data))

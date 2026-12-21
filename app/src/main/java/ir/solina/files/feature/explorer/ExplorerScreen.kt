@@ -299,7 +299,7 @@ fun ExplorerScreen(
     }
     var analysisOpen by remember(active, activePane.path) { mutableStateOf(false) }
     if (analysisOpen) {
-        ir.solina.files.feature.explorer.components.FolderAnalysis(activeVisible, { analysisOpen = false }) { paths ->
+        ir.solina.files.feature.explorer.components.FolderAnalysis(activeVisible, settings.showHidden, query, { analysisOpen = false }) { paths ->
             analysisOpen = false
             vm.selectAll(active, paths.drop(1))
         }

@@ -114,14 +114,14 @@ object NativeBridge {
         }
     }
 
-    private external fun duplicateGroups(paths: Array<String>, token: Long, out: IntArray): Int
+    private external fun duplicateSummary(paths: Array<String>, token: Long, out: IntArray, bytes: LongArray): Int
 
-    internal suspend fun duplicateIds(paths: Array<String>): IntArray? {
+    internal suspend fun duplicateIds(paths: Array<String>, bytes: LongArray = LongArray(1)): IntArray? {
         if (!ensureLoaded()) return null
         val ids = IntArray(paths.size)
         val success = scans.run { token ->
             try {
-                duplicateGroups(paths, token, ids)
+                duplicateSummary(paths, token, ids, bytes)
             } catch (_: UnsatisfiedLinkError) {
                 0
             }

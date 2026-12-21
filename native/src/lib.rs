@@ -686,8 +686,8 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_findT
 }
 
 #[no_mangle]
-pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_duplicateGroups(
-    mut env: JNIEnv, _this: JObject, paths: JObjectArray, token: jlong, out: JIntArray,
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_duplicateSummary(
+    mut env: JNIEnv, _this: JObject, paths: JObjectArray, token: jlong, out: JIntArray, bytes: JLongArray,
 ) -> jint {
     let Ok(count) = env.get_array_length(&paths) else { return SCAN_FAILED };
     if env.get_array_length(&out).ok() != Some(count) { return SCAN_FAILED; }
@@ -700,6 +700,7 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_dupli
         let _ = env.delete_local_ref(name);
         names.push(path);
     }
-    let Some(groups) = duplicates::scan(&names, token) else { return SCAN_CANCELLED };
+    let Some((groups, recoverable)) = duplicates::scan(&names, token) else { return SCAN_CANCELLED };
+    if env.set_long_array_region(&bytes, 0, &[recoverable]).is_err() { return SCAN_FAILED; }
     if env.set_int_array_region(&out, 0, &groups).is_ok() { SCAN_OK } else { SCAN_FAILED }
 }

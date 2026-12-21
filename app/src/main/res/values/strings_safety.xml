@@ -12,6 +12,12 @@
     <string name="operation_busy">Another operation is running</string>
     <string name="tools_advanced_group">Advanced tools</string>
     <string name="analysis_title">Folder analysis</string>
+    <string name="analysis_recursive">Include subfolders</string>
+    <string name="analysis_tree_scope">Visible folders and their contents. The current name and hidden-file filters apply.</string>
+    <string name="analysis_skipped_dirs">%1$d folders could not be read.</string>
+    <string name="analysis_tree_result">%1$d groups · %2$d unreadable or changed. Tap a group to view paths.</string>
+    <string name="analysis_no_estimate">Space estimate unavailable without the native engine.</string>
+    <string name="analysis_recoverable">Estimated space saved by keeping the first file in each group: %1$s</string>
     <string name="analysis_scope">Visible files only, excluding subfolders. Largest ten by share of total size.</string>
     <string name="analysis_duplicates">Find duplicate files</string>
     <string name="analysis_result">%1$d groups · %2$d unreadable or changed. Tap a group to select all except the first file.</string>

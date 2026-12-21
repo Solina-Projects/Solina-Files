@@ -10,7 +10,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-internal data class DuplicateReport(val groups: List<List<File>>, val unreadable: Int)
+internal data class DuplicateReport(val groups: List<List<File>>, val unreadable: Int, val recoverable: Long? = null)
 
 /** Read-only, scoped to the supplied regular files. Skip singleton sizes before hashing. */
 internal suspend fun findDuplicates(
@@ -19,7 +19,8 @@ internal suspend fun findDuplicates(
 ): DuplicateReport = withContext(Dispatchers.IO) {
     val unique = files.distinctBy { it.absolutePath }
     if (native && unique.isNotEmpty()) {
-        val ids = NativeBridge.duplicateIds(Array(unique.size) { unique[it].absolutePath })
+        val bytes = LongArray(1)
+        val ids = NativeBridge.duplicateIds(Array(unique.size) { unique[it].absolutePath }, bytes)
         if (ids != null) {
             val groups = linkedMapOf<Int, MutableList<File>>()
             var skipped = 0
@@ -28,7 +29,7 @@ internal suspend fun findDuplicates(
                 if (id < 0) skipped++
                 if (id > 0) groups.getOrPut(id) { mutableListOf() }.add(unique[index])
             }
-            return@withContext DuplicateReport(groups.values.filter { it.size > 1 }, skipped)
+            return@withContext DuplicateReport(groups.values.filter { it.size > 1 }, skipped, bytes[0])
         }
     }
     ensureActive()

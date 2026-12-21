@@ -1,7 +1,7 @@
 //! Read-only duplicate detection. Fingerprints only narrow the candidates.
 use crate::cancellation::is_cancelled;
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -13,6 +13,8 @@ const BLOCK: usize = 64 * 1024;
 struct Stamp {
     dev: u64,
     ino: u64,
+    links: u64,
+    blocks: u64,
     len: u64,
     modified: (i64, i64),
     changed: (i64, i64),
@@ -23,6 +25,8 @@ impl Stamp {
         m.is_file().then(|| Self {
             dev: m.dev(),
             ino: m.ino(),
+            links: m.nlink(),
+            blocks: m.blocks(),
             len: m.len(),
             modified: (m.mtime(), m.mtime_nsec()),
             changed: (m.ctime(), m.ctime_nsec()),
@@ -105,7 +109,7 @@ fn equal(
 }
 
 // -1 = unreadable or changed, 0 = unique, positive = equivalence class.
-pub fn scan(paths: &[String], token: i64) -> Option<Vec<i32>> {
+pub fn scan(paths: &[String], token: i64) -> Option<(Vec<i32>, i64)> {
     let mut result = vec![0; paths.len()];
     let mut sizes = HashMap::<u64, Vec<Candidate>>::new();
     for (index, path) in paths.iter().enumerate() {
@@ -188,18 +192,38 @@ pub fn scan(paths: &[String], token: i64) -> Option<Vec<i32>> {
         }
     }
     // A group can change while unrelated, larger groups are being read.
+    // Kotlin preserves input order and keeps the first surviving name in each group.
+    // Count allocated blocks only if ALL hard links would be removed.
+    let mut kept = HashSet::new();
+    let mut removed = HashMap::new();
     for c in verify {
         if is_cancelled(token) {
             return None;
         }
+        let id = result[c.index];
+        if id <= 0 {
+            continue;
+        }
         if !c.unchanged() {
             result[c.index] = -1;
+        } else if !kept.insert(id) {
+            let stamp = c.stamp;
+            let record = removed
+                .entry((stamp.dev, stamp.ino))
+                .or_insert((0u64, stamp));
+            record.0 += 1;
+        }
+    }
+    let mut bytes = 0u64;
+    for (count, stamp) in removed.into_values() {
+        if count == stamp.links {
+            bytes = bytes.saturating_add(stamp.blocks.saturating_mul(512));
         }
     }
     if is_cancelled(token) {
         None
     } else {
-        Some(result)
+        Some((result, bytes.min(i64::MAX as u64) as i64))
     }
 }
 
@@ -207,6 +231,24 @@ pub fn scan(paths: &[String], token: i64) -> Option<Vec<i32>> {
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+
+    #[test]
+    fn counts_blocks_once_only_after_last_link() {
+        let d = std::env::temp_dir().join(format!("solina-links-{}", std::process::id()));
+        fs::create_dir(&d).unwrap();
+        let paths: Vec<_> = ["keep", "copy", "alias"]
+            .iter()
+            .map(|n| d.join(n).to_str().unwrap().to_owned())
+            .collect();
+        fs::write(&paths[0], b"same").unwrap();
+        fs::write(&paths[1], b"same").unwrap();
+        fs::hard_link(&paths[1], &paths[2]).unwrap();
+        let allocated = fs::metadata(&paths[1]).unwrap().blocks() * 512;
+        assert_eq!(scan(&paths[..2], 0).unwrap().1, 0);
+        assert_eq!(scan(&paths[1..], 0).unwrap().1, 0);
+        assert_eq!(scan(&paths, 0).unwrap().1, allocated as i64);
+        fs::remove_dir_all(d).unwrap();
+    }
 
     #[test]
     fn sample_matches_but_full_content_differs() {
@@ -226,7 +268,7 @@ mod tests {
         symlink(&paths[0], &paths[3]).unwrap();
         fs::write(&paths[5], b"").unwrap();
         fs::write(&paths[6], b"").unwrap();
-        let ids = scan(&paths, 0).unwrap();
+        let (ids, _) = scan(&paths, 0).unwrap();
         assert_eq!(ids, vec![1, 1, 0, -1, -1, 6, 6]);
         let candidate = |i: usize| Candidate {
             index: i,
