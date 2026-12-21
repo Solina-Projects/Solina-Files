@@ -1,3 +1,4 @@
+mod copy;
 mod queue;
 mod compare;
 mod explorer_order;
@@ -761,4 +762,24 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_saveQ
     let Some(path) = java_string(&mut env, &path) else { return JNI_FALSE };
     let Ok(bytes) = env.convert_byte_array(&data) else { return JNI_FALSE };
     queue::save(std::path::Path::new(&path), &bytes).is_ok() as jboolean
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_verifiedCopy(
+    mut env: JNIEnv, _this: JObject, source: JString, target: JString, part: JString,
+    overwrite: jboolean, progress: JObject,
+) -> jint {
+    let Some(src) = java_string(&mut env, &source) else { return 1 };
+    let Some(dst) = java_string(&mut env, &target) else { return 1 };
+    let Some(tmp) = java_string(&mut env, &part) else { return 1 };
+    let result = copy::run(src.as_ref(), dst.as_ref(), tmp.as_ref(), overwrite != 0, |count| {
+        env.call_method(&progress, "accept", "(J)V", &[JValue::Long(count)])
+            .map(|_| ()).map_err(|_| io::ErrorKind::Interrupted.into())
+    });
+    match result {
+        Ok(()) => 0,
+        Err(e) if e.raw_os_error() == Some(libc::ENOSPC) => 2,
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => 3,
+        Err(_) => 1,
+    }
 }

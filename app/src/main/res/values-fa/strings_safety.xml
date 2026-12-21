@@ -41,4 +41,10 @@
     <string name="queue_error">خواندن یا ذخیرهٔ صف انتقال ممکن نشد</string>
     <string name="queue_changed">مبدأ یا مقصد تغییر کرده است. هر دو پوشه را بررسی کنید.</string>
     <string name="queue_paused">متوقف‌شده</string>
+    <string name="copy_result_verified">تأیید شد</string>
+    <string name="copy_result_failed">کپی ناموفق</string>
+    <string name="copy_result_invalid">تأیید ناموفق</string>
+    <string name="copy_result_skipped">رد شد</string>
+    <string name="copy_result_space">فضای خالی کافی نیست</string>
+    <string name="copy_result_details">نتیجهٔ فایل‌ها (%1$d)</string>
 </resources>

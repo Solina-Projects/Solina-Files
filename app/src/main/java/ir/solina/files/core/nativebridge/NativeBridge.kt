@@ -126,6 +126,16 @@ object NativeBridge {
         }
     }
 
+    private external fun verifiedCopy(
+        source: String, target: String, part: String, replace: Boolean, progress: java.util.function.LongConsumer,
+    ): Int
+
+    internal fun tryVerifiedCopy(
+        source: String, target: String, part: String, replace: Boolean, progress: java.util.function.LongConsumer,
+    ): Int? = if (!ensureLoaded()) null else try {
+        verifiedCopy(source, target, part, replace, progress)
+    } catch (_: UnsatisfiedLinkError) { null }
+
     private external fun saveQueueRecord(path: String, data: ByteArray): Boolean
 
     internal fun trySaveQueueRecord(path: String, data: ByteArray): Boolean? =

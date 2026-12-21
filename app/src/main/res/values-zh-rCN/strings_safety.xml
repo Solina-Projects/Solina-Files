@@ -41,4 +41,10 @@
     <string name="queue_error">无法读取或保存传输队列</string>
     <string name="queue_changed">来源或目标已更改，请检查两个文件夹。</string>
     <string name="queue_paused">已暂停</string>
+    <string name="copy_result_verified">已验证</string>
+    <string name="copy_result_failed">复制失败</string>
+    <string name="copy_result_invalid">验证失败</string>
+    <string name="copy_result_skipped">已跳过</string>
+    <string name="copy_result_space">可用空间不足</string>
+    <string name="copy_result_details">文件结果 (%1$d)</string>
 </resources>

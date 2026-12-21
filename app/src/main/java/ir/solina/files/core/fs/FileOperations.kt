@@ -29,6 +29,7 @@ sealed interface OpProgress {
         val skipped: List<String> = emptyList(),
         val created: List<String> = emptyList(),
         val completedSources: Set<String> = emptySet(),
+        val copies: List<CopyResult> = emptyList(),
     ) : OpProgress
 }
 
@@ -191,6 +192,8 @@ object FileOperations {
         }
         val totalBytes = measured.values.sum()
         val completed = mutableSetOf<String>()
+        val copies = mutableListOf<CopyResult>()
+        val localCopy = !move && from === LocalFileAccess && to === LocalFileAccess
         val totalFiles = items.size
         var doneBytes = 0L
         var done = 0
@@ -205,6 +208,7 @@ object FileOperations {
             val src = from.file(item.path)
 
             if (src.isDirectory && !from.isSymlink(src) && FsUtil.isSameOrDescendant(src, dest)) {
+                if (localCopy) copies += CopyResult(item.path, dest.path, CopyStatus.FAILED)
                 failed += tr(if (move) R.string.files_move_into_itself else R.string.files_copy_into_itself, item.name)
                 continue
             }
@@ -221,6 +225,7 @@ object FileOperations {
             if (FsUtil.exists(target, to)) {
                 when (if (sameDir) Conflict.KEEP_BOTH else conflict) {
                     Conflict.SKIP -> {
+                        if (localCopy) copies += CopyResult(item.path, target.path, CopyStatus.SKIPPED)
                         skipped += item.name
                         continue
                     }
@@ -229,6 +234,7 @@ object FileOperations {
                         if (src.isDirectory && target.isDirectory && !to.isSymlink(target)) {
                             merge = true
                         } else if (src.isDirectory || target.isDirectory || to.isSymlink(target)) {
+                            if (localCopy) copies += CopyResult(item.path, target.path, CopyStatus.FAILED)
                             failed += tr(R.string.files_cannot_replace, item.name)
                             continue
                         }
@@ -238,8 +244,9 @@ object FileOperations {
 
             control?.checkpoint(context)
             var last = 0L
+            val start = copies.size
             val bytesCopied = try {
-                transferOne(src, target, move, merge, from, to, keepTime, conflict == Conflict.OVERWRITE && !sameDir, measured[item.path]) { bytes ->
+                transferOne(src, target, move, merge, from, to, keepTime, conflict == Conflict.OVERWRITE && !sameDir, measured[item.path], if (localCopy) copies else null) { bytes ->
                     control?.checkpoint(context) ?: context.ensureActive()
                     val now = System.nanoTime()
                     if (now - last >= 200_000_000L) {
@@ -258,10 +265,11 @@ object FileOperations {
                 doneBytes += bytesCopied
                 created += target.absolutePath
             } else {
+                if (localCopy && copies.size == start) copies += CopyResult(item.path, target.path, CopyStatus.FAILED)
                 failed += item.name
             }
         }
-        send(OpProgress.Finished(done, failed, skipped, created, completed))
+        send(OpProgress.Finished(done, failed, skipped, created, completed, copies))
     }.flowOn(Dispatchers.IO)
 
     /**
@@ -270,10 +278,12 @@ object FileOperations {
      * [FsUtil.copyTree]/[FsUtil.move] while the transfer runs, so callers no
      * longer need a second [FsUtil.sizeOf] walk over the just-written tree.
      */
-    private fun transferOne(src: File, target: File, move: Boolean, merge: Boolean, from: FileAccess, to: FileAccess, keepTime: Boolean, overwrite: Boolean, measuredSize: Long?, report: (Long) -> Unit): Long {
+    private fun transferOne(src: File, target: File, move: Boolean, merge: Boolean, from: FileAccess, to: FileAccess, keepTime: Boolean, overwrite: Boolean, measuredSize: Long?, copies: MutableList<CopyResult>?, report: (Long) -> Unit): Long {
         var bytes = 0L
         val onBytesCopied: (Long) -> Unit = { bytes += it; report(bytes) }
-        val ok = if (merge) {
+        val ok = if (copies != null) {
+            VerifiedCopy.tree(src, target, overwrite, keepTime, copies, onBytesCopied)
+        } else if (merge) {
             val inventory = if (move) MoveInventory(from).apply { capture(src) } else null
             val copied = FsUtil.copyTree(src, target, from, overwrite = true, to = to, keepTime = move || keepTime, onBytesCopied = onBytesCopied)
             copied && (inventory == null || inventory.removeUnchanged())

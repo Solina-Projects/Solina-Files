@@ -41,4 +41,10 @@
     <string name="queue_error">Не удалось прочитать или сохранить очередь</string>
     <string name="queue_changed">Источник или назначение изменились. Проверьте обе папки.</string>
     <string name="queue_paused">Приостановлено</string>
+    <string name="copy_result_verified">Проверено</string>
+    <string name="copy_result_failed">Ошибка копирования</string>
+    <string name="copy_result_invalid">Ошибка проверки</string>
+    <string name="copy_result_skipped">Пропущено</string>
+    <string name="copy_result_space">Недостаточно места</string>
+    <string name="copy_result_details">Результаты по файлам (%1$d)</string>
 </resources>

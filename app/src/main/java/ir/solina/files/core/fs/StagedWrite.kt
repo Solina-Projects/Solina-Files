@@ -11,6 +11,7 @@ internal fun FileAccess.stagedWrite(
     target: File,
     replace: Boolean = true,
     expected: Pair<Long, Long>? = null,
+    verify: ((File) -> Unit)? = null,
     write: (OutputStream) -> Unit,
 ) {
     val parent = target.parentFile ?: throw IOException(target.path)
@@ -22,6 +23,7 @@ internal fun FileAccess.stagedWrite(
             output.flush()
             if (output is FileOutputStream) output.fd.sync()
         }
+        verify?.invoke(part)
         if (isSymlink(target) || target.isDirectory || (!replace && target.exists()) ||
             (expected != null && expected != (target.lastModified() to target.length())) ||
             !part.renameTo(target)

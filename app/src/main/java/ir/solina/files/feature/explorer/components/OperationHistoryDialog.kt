@@ -11,6 +11,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import ir.solina.files.core.fs.CopyStatus
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -24,17 +27,37 @@ import java.util.Date
 internal fun OperationHistoryDialog(log: OperationLog, dismiss: () -> Unit) {
     val entries by log.history.collectAsStateWithLifecycle()
     val time = remember { DateFormat.getTimeInstance(DateFormat.SHORT) }
+    var expanded by remember { mutableStateOf<Long?>(null) }
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(stringResource(R.string.session_operations)) },
         text = {
             if (entries.isEmpty()) Text(stringResource(R.string.c2_web_empty_history))
             else LazyColumn {
-                items(entries) { entry ->
-                    Column(Modifier.padding(vertical = 8.dp)) {
-                        Text(entry.title + " · " + time.format(Date(entry.time)), style = MaterialTheme.typography.titleSmall)
-                        Text(stringResource(R.string.operation_summary, entry.completed, entry.failed, entry.skipped),
-                            color = if (entry.failed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                entries.forEach { entry ->
+                    item {
+                        Column(Modifier.padding(vertical = 8.dp)) {
+                            Text(entry.title + " · " + time.format(Date(entry.time)), style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.operation_summary, entry.completed, entry.failed, entry.skipped),
+                                color = if (entry.failed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (entry.files.isNotEmpty()) {
+                        item {
+                            TextButton(onClick = { expanded = if (expanded == entry.time) null else entry.time }) {
+                                Text(stringResource(R.string.copy_result_details, entry.files.size))
+                            }
+                        }
+                        if (expanded == entry.time) items(entry.files) { (name, status) ->
+                            val label = when (status) {
+                                CopyStatus.VERIFIED -> R.string.copy_result_verified
+                                CopyStatus.FAILED -> R.string.copy_result_failed
+                                CopyStatus.INVALID -> R.string.copy_result_invalid
+                                CopyStatus.SKIPPED -> R.string.copy_result_skipped
+                                CopyStatus.NO_SPACE -> R.string.copy_result_space
+                            }
+                            Text(name + " · " + stringResource(label), modifier = Modifier.padding(vertical = 4.dp))
+                        }
                     }
                 }
             }

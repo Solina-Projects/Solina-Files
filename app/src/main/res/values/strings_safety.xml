@@ -41,4 +41,10 @@
     <string name="queue_error">Could not save or read the transfer queue</string>
     <string name="queue_changed">Source or destination changed. Check both folders.</string>
     <string name="queue_paused">Paused</string>
+    <string name="copy_result_verified">Verified</string>
+    <string name="copy_result_failed">Copy failed</string>
+    <string name="copy_result_invalid">Verification failed</string>
+    <string name="copy_result_skipped">Skipped</string>
+    <string name="copy_result_space">Insufficient free space</string>
+    <string name="copy_result_details">File results (%1$d)</string>
 </resources>
