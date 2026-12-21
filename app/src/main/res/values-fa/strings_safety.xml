@@ -18,6 +18,13 @@
     <string name="analysis_tree_result">%1$d گروه · %2$d فایل ناخوانا یا تغییرکرده. برای دیدن مسیرها گروه را لمس کنید.</string>
     <string name="analysis_no_estimate">برآورد فضای قابل بازیابی بدون موتور Rust در دسترس نیست.</string>
     <string name="analysis_recoverable">فضای قابل بازیابی با نگه داشتن اولین فایل هر گروه، حدود %1$s</string>
+    <string name="analysis_large">فایل‌های حجیم (۱۰۰ میبی‌بایت یا بیشتر)</string>
+    <string name="analysis_old">بدون تغییر در ۳۶۵ روز گذشته</string>
+    <string name="analysis_partial">دانلودهای احتمالاً ناقص</string>
+    <string name="analysis_folders">بزرگ‌ترین پوشه‌ها بر اساس فایل‌های منطبق</string>
+    <string name="analysis_empty">پوشه‌های خالی</string>
+    <string name="analysis_categories">حجم بر اساس نوع فایل</string>
+    <string name="analysis_largest">۱۰ فایل بزرگ‌تر</string>
     <string name="analysis_scope">فقط فایل‌های نمایان همین پوشه. سهم ده فایل بزرگ‌تر از حجم کل نمایش داده می‌شود.</string>
     <string name="analysis_duplicates">یافتن فایل‌های تکراری</string>
     <string name="analysis_result">%1$d گروه · %2$d فایل ناخوانا یا تغییرکرده. با لمس گروه همه به‌جز فایل اول انتخاب می‌شوند.</string>

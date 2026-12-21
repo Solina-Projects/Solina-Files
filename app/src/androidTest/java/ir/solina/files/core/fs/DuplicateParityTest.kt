@@ -8,6 +8,40 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class DuplicateParityTest {
+    @Test fun analysisCategoriesAndRealEmptyFolders() = runBlocking {
+        val root = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, UUID.randomUUID().toString())
+        check(root.mkdir())
+        try {
+            val parent = root.resolve("parent").apply { mkdir() }
+            val nested = parent.resolve("nested").apply { mkdir() }
+            val empty = parent.resolve("empty").apply { mkdir() }
+            val hidden = parent.resolve("hidden").apply { mkdir() }
+            hidden.resolve(".keep").writeText("hidden")
+            nested.resolve("test.mp3").writeText("1234")
+            parent.resolve("test.jpg").writeText("12")
+            val now = 1_800_000_000_000L
+            val cutoff = now - 365L * 86_400_000L
+            val large = 100L * 1024 * 1024
+            fun item(name: String, size: Long, time: Long) =
+                ir.solina.files.core.model.FileItem(name, root.resolve(name).path, false, size, time, false, true)
+            val visible = listOf(ir.solina.files.core.model.FileItem.of(parent),
+                item("video.mp4", large, cutoff), item("small.mp4", large - 1, cutoff + 1),
+                item("active.part", 1, 0), item("lost.CRDOWNLOAD", 1, 0), item("failed.pdf", 1, 0))
+            val report = analysisScope(visible, true, false, "", mapOf(
+                root.resolve("active.part").path to false, root.resolve("failed.pdf").path to true,
+            ), now)
+            check(report.large.single().name == "video.mp4")
+            check(report.old.single().name == "video.mp4")
+            check(report.empty.single().path == empty.path)
+            check(report.partial.map { it.name }.toSet() == setOf("lost.CRDOWNLOAD", "failed.pdf"))
+            check(report.folders.map { it.size } == listOf(6L, 4L))
+            check(report.categories.sumOf { it.third } == report.total)
+            check(report.categories.first().third == large * 2 - 1)
+        } finally {
+            check(root.deleteRecursively())
+        }
+    }
+
     @Test fun recursiveScopeRespectsVisibleRootsAndHiddenFiles() = runBlocking {
         val root = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, UUID.randomUUID().toString())
         check(root.mkdir())

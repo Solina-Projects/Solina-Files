@@ -18,6 +18,13 @@
     <string name="analysis_tree_result">共 %1$d 组，%2$d 个不可读或已更改。点按组查看路径。</string>
     <string name="analysis_no_estimate">本机引擎不可用，无法估算可释放空间。</string>
     <string name="analysis_recoverable">每组保留第一个文件，预计可释放 %1$s</string>
+    <string name="analysis_large">大文件（至少 100 MiB）</string>
+    <string name="analysis_old">至少 365 天未修改</string>
+    <string name="analysis_partial">可能未完成的下载</string>
+    <string name="analysis_folders">按匹配文件大小排列的文件夹</string>
+    <string name="analysis_empty">空文件夹</string>
+    <string name="analysis_categories">按文件类型统计空间</string>
+    <string name="analysis_largest">最大的 10 个文件</string>
     <string name="analysis_scope">仅当前文件夹中的可见文件。显示最大的十个文件所占比例。</string>
     <string name="analysis_duplicates">查找重复文件</string>
     <string name="analysis_result">共 %1$d 组，%2$d 个不可读或已更改。点按一组将选中第一个以外的文件。</string>

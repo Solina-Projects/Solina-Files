@@ -18,6 +18,13 @@
     <string name="analysis_tree_result">Групп: %1$d · Недоступно или изменено: %2$d. Нажмите для просмотра путей.</string>
     <string name="analysis_no_estimate">Без нативного модуля оценка места недоступна.</string>
     <string name="analysis_recoverable">Если оставить первый файл в каждой группе, можно освободить примерно %1$s</string>
+    <string name="analysis_large">Большие файлы (от 100 МиБ)</string>
+    <string name="analysis_old">Без изменений 365 дней и более</string>
+    <string name="analysis_partial">Возможно, неполные загрузки</string>
+    <string name="analysis_folders">Папки по размеру найденных файлов</string>
+    <string name="analysis_empty">Пустые папки</string>
+    <string name="analysis_categories">Место по типам файлов</string>
+    <string name="analysis_largest">10 крупнейших файлов</string>
     <string name="analysis_scope">Только видимые файлы этой папки. Доля десяти крупнейших файлов.</string>
     <string name="analysis_duplicates">Найти дубликаты</string>
     <string name="analysis_result">Групп %1$d · Недоступно или изменено %2$d. Нажмите, чтобы выбрать все файлы группы, кроме первого.</string>

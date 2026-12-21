@@ -152,6 +152,23 @@ object NativeBridge {
     fun listDirectory(path: String): List<DirEntry>? {
         if (!ensureLoaded()) return null
         val buf = runCatching { listDir(path) }.getOrNull() ?: return null
+        return decodeDirectory(buf)
+    }
+
+    private external fun analysisEntries(path: String, token: Long): ByteArray?
+
+    internal suspend fun analysisDirectory(path: String): List<DirEntry>? {
+        if (!ensureLoaded()) return null
+        var bytes: ByteArray? = null
+        val ok = scans.run { token ->
+            bytes = try { analysisEntries(path, token) } catch (_: UnsatisfiedLinkError) { null }
+            if (bytes == null) 0 else 1
+        }
+        currentCoroutineContext().ensureActive()
+        return if (ok) bytes?.let(::decodeDirectory) else null
+    }
+
+    private fun decodeDirectory(buf: ByteArray): List<DirEntry>? {
         return runCatching {
             val bb = java.nio.ByteBuffer.wrap(buf).order(java.nio.ByteOrder.LITTLE_ENDIAN)
             val count = bb.int

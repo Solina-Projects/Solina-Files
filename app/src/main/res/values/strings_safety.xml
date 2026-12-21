@@ -18,6 +18,13 @@
     <string name="analysis_tree_result">%1$d groups · %2$d unreadable or changed. Tap a group to view paths.</string>
     <string name="analysis_no_estimate">Space estimate unavailable without the native engine.</string>
     <string name="analysis_recoverable">Estimated space saved by keeping the first file in each group: %1$s</string>
+    <string name="analysis_large">Large files (100 MiB or more)</string>
+    <string name="analysis_old">Unmodified for at least 365 days</string>
+    <string name="analysis_partial">Possibly incomplete downloads</string>
+    <string name="analysis_folders">Largest folders by matching files</string>
+    <string name="analysis_empty">Empty folders</string>
+    <string name="analysis_categories">Space by file type</string>
+    <string name="analysis_largest">10 largest files</string>
     <string name="analysis_scope">Visible files only, excluding subfolders. Largest ten by share of total size.</string>
     <string name="analysis_duplicates">Find duplicate files</string>
     <string name="analysis_result">%1$d groups · %2$d unreadable or changed. Tap a group to select all except the first file.</string>

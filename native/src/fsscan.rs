@@ -31,12 +31,21 @@ pub(crate) fn mtime_millis(meta: &fs::Metadata) -> i64 {
 /// link to a folder is a folder, like `java.io.File`), otherwise the link
 /// itself. Entries whose name is longer than `u16::MAX` bytes are skipped.
 pub fn list_dir(path: &str) -> io::Result<Vec<u8>> {
+    list_entries(path, 0)
+}
+
+/// Analysis must distinguish an empty directory from a failed enumeration.
+pub fn list_entries(path: &str, token: i64) -> io::Result<Vec<u8>> {
     let mut out: Vec<u8> = Vec::with_capacity(4096);
     out.extend_from_slice(&0u32.to_le_bytes());
     let mut count: u32 = 0;
     for entry in fs::read_dir(path)? {
+        if token != 0 && count % 128 == 0 && is_cancelled(token) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
         let entry = match entry {
             Ok(e) => e,
+            Err(e) if token != 0 => return Err(e),
             Err(_) => continue,
         };
         let name_os = entry.file_name();
@@ -48,6 +57,7 @@ pub fn list_dir(path: &str) -> io::Result<Vec<u8>> {
         }
         let link_meta = match entry.metadata() {
             Ok(m) => m,
+            Err(e) if token != 0 => return Err(e),
             Err(_) => continue,
         };
         let is_symlink = link_meta.file_type().is_symlink();
@@ -216,6 +226,21 @@ mod tests {
         assert_eq!(pos, buf.len());
         v.sort_by(|a, b| a.2.cmp(&b.2));
         v
+    }
+
+    #[test]
+    fn analysis_distinguishes_empty_hidden_and_cancelled() {
+        let d = tmp("analysis");
+        let p = d.to_str().unwrap();
+        assert_eq!(list_entries(p, 13203).unwrap().len(), 4);
+        fs::write(d.join(".hidden"), b"x").unwrap();
+        assert!(list_entries(p, 13203).unwrap().len() > 4);
+        assert!(begin(13203));
+        cancel(13203);
+        assert_eq!(list_entries(p, 13203).unwrap_err().kind(), io::ErrorKind::Interrupted);
+        finish(13203);
+        fs::remove_dir_all(&d).unwrap();
+        assert!(list_entries(p, 13203).is_err());
     }
 
     #[test]

@@ -704,3 +704,14 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_dupli
     if env.set_long_array_region(&bytes, 0, &[recoverable]).is_err() { return SCAN_FAILED; }
     if env.set_int_array_region(&out, 0, &groups).is_ok() { SCAN_OK } else { SCAN_FAILED }
 }
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_analysisEntries(
+    mut env: JNIEnv, _this: JObject, path: JString, token: jlong,
+) -> jbyteArray {
+    let Some(path) = java_string(&mut env, &path) else { return null_bytes() };
+    match fsscan::list_entries(&path, token) {
+        Ok(data) => to_java(&mut env, &data),
+        _ => null_bytes(),
+    }
+}
