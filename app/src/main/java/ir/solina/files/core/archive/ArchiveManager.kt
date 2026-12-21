@@ -23,8 +23,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import org.apache.commons.compress.archivers.sevenz.SolinaAesDecoder
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.archivers.zip.ZipFile
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import org.apache.commons.compress.compressors.lz4.FramedLZ4CompressorInputStream
@@ -34,26 +32,6 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.util.Collections
-import net.lingala.zip4j.io.inputstream.ZipInputStream as Zip4jInputStream
-
-data class ArchiveSelection(val paths: Set<String>, val base: String = "") {
-    private val clean = paths.map(ArchiveTree::normalize).filter { it.isNotEmpty() }
-    private val cleanBase = ArchiveTree.normalize(base)
-
-    fun target(entryName: String): String? {
-        val name = ArchiveTree.normalize(entryName)
-        if (name.isEmpty()) return null
-        val selected = clean.isEmpty() || clean.any { name == it || name.startsWith("$it/") }
-        if (!selected) return null
-        if (cleanBase.isEmpty()) return name
-        return if (name.startsWith("$cleanBase/")) name.removePrefix("$cleanBase/") else null
-    }
-}
-
-class PasswordRequiredException(val archiveName: String) : IOException(tr(R.string.archive_password_required, archiveName))
-
-class WrongPasswordException(val archiveName: String) : IOException(tr(R.string.archive_wrong_password))
 
 object ArchiveManager {
 
@@ -95,22 +73,24 @@ object ArchiveManager {
         val file = ArchiveVolumes.resolveJoinedIfPart(from.file(archivePath))
         val name = file.name.lowercase()
         val dest = to.file(destDir)
+        val bounded = zipSuffixes.any { name.endsWith(it) } || tarballSuffixes.any { name.endsWith(it) }
+        if (bounded && (to.isSymlink(dest) || dest.canonicalPath != dest.absolutePath)) throw IOException(tr(R.string.archive_path_traversal, dest.name))
         val createdDest = !FsUtil.exists(dest, to)
         if (!dest.isDirectory && !dest.mkdirs()) throw IOException(tr(R.string.archive_cannot_create, dest.name))
         val out = Output(dest, to, selection)
         val pw = password?.takeIf { it.isNotEmpty() }
         val count = try {
             when {
-                zipSuffixes.any { name.endsWith(it) } -> extractZip(file, from, out, pw)
+                zipSuffixes.any { name.endsWith(it) } -> unpack(file, false, dest, from, to, pw, selection)
                 name.endsWith(".7z") -> extractSevenZ(file, from, out, pw)
                 RarArchive.isRar(name) -> extractRar(file, from, out, pw)
-                tarballSuffixes.any { name.endsWith(it) } -> extractTar(file, name, from, out)
+                tarballSuffixes.any { name.endsWith(it) } -> unpack(file, true, dest, from, to, pw, selection)
                 singleSuffixes.any { name.endsWith(it) } -> extractSingle(file, name, from, out)
                 else -> throw IllegalArgumentException(tr(R.string.archive_unsupported, file.name))
             }
         } catch (e: Throwable) {
             val retryable = e is PasswordRequiredException || e is WrongPasswordException || e is CancellationException
-            if (createdDest && retryable) runCatching { FsUtil.deleteRecursively(dest, to) }
+            if (createdDest && retryable) runCatching { if (bounded) dest.delete() else FsUtil.deleteRecursively(dest, to) }
             throw if (e is DestinationException) IOException(e.message, e.cause) else e
         }
         emit(OpProgress.Finished(count, emptyList(), created = listOf(dest.absolutePath)))
@@ -198,40 +178,19 @@ object ArchiveManager {
 
     private class DestinationException(cause: IOException) : IOException(cause.message, cause)
 
-    private suspend fun FlowCollector<OpProgress>.extractZip(file: File, from: FileAccess, out: Output, password: CharArray?): Int {
-        val encrypted: Boolean
-        val total: Int
-        ZipFile.builder().setSeekableByteChannel(from.openReadChannel(file)).get().use { zip ->
-            val entries = Collections.list(zip.entries)
-            total = entries.size
-            encrypted = entries.any { it.generalPurposeBit.usesEncryption() }
-            if (!encrypted) {
-                entries.forEachIndexed { i, entry ->
-                    currentCoroutineContext().ensureActive()
-                    if (out.map(entry.name) == null) return@forEachIndexed
-                    emit(OpProgress.Running(entry.name, i.toLong(), total.toLong(), i, total))
-                    if (entry.isDirectory) out.dir(entry.name) else zip.getInputStream(entry).use { out.write(entry.name, it) }
-                }
-            }
+    private suspend fun FlowCollector<OpProgress>.unpack(
+        file: File, tar: Boolean, dest: File, from: FileAccess, to: FileAccess,
+        password: CharArray?, selection: ArchiveSelection?,
+    ): Int = coroutineScope {
+        val events = Channel<OpProgress>(Channel.CONFLATED)
+        val worker = async(Dispatchers.IO) {
+            val job = coroutineContext[Job]
+            try {
+                ArchiveWalk.extract(file, from, tar, dest, to, password, selection, job) { events.trySend(it) }
+            } finally { events.close() }
         }
-        if (!encrypted) return total
-        if (password == null) throw PasswordRequiredException(file.name)
-        return try {
-            Zip4jInputStream(from.openInput(file).buffered(), password).use { zin ->
-                var count = 0
-                while (true) {
-                    val entry = zin.nextEntry ?: break
-                    currentCoroutineContext().ensureActive()
-                    emit(OpProgress.Running(entry.fileName, count.toLong(), total.toLong(), count, total))
-                    if (entry.isDirectory) out.dir(entry.fileName) else out.write(entry.fileName, zin)
-                    count++
-                }
-                count
-            }
-        } catch (e: IOException) {
-            if (e is DestinationException) throw e
-            throw WrongPasswordException(file.name)
-        }
+        for (event in events) emit(event)
+        worker.await()
     }
 
     private suspend fun FlowCollector<OpProgress>.extractRar(file: File, from: FileAccess, out: Output, password: CharArray?): Int {
@@ -320,24 +279,6 @@ object ArchiveManager {
                 entry = sevenZ.nextEntry
             }
             count
-        }
-
-    private suspend fun FlowCollector<OpProgress>.extractTar(file: File, name: String, from: FileAccess, out: Output): Int =
-        from.openInput(file).buffered().use { raw ->
-            compressorFor(name, raw).use { decompressed ->
-                TarArchiveInputStream(decompressed).use { tar ->
-                    var count = 0
-                    var entry = tar.nextEntry
-                    while (entry != null) {
-                        currentCoroutineContext().ensureActive()
-                        emit(OpProgress.Running(entry.name, count.toLong(), -1, count, -1))
-                        if (entry.isDirectory) out.dir(entry.name) else out.write(entry.name, tar)
-                        count++
-                        entry = tar.nextEntry
-                    }
-                    count
-                }
-            }
         }
 
     private suspend fun FlowCollector<OpProgress>.extractSingle(file: File, name: String, from: FileAccess, out: Output): Int {

@@ -150,4 +150,6 @@
     <string name="files_kind_encrypted">加密文件</string>
     <string name="rename_cycle">循环重命名</string>
     <string name="trash_unavailable">回收站不可用。未删除任何内容。</string>
+    <string name="archive_unsafe_or_damaged">压缩包条目不安全或已损坏</string>
+    <string name="archive_unpack_limit">超出条目数、大小或可用空间限制</string>
 </resources>

@@ -153,4 +153,6 @@
     <string name="files_kind_encrypted">Зашифрованный файл</string>
     <string name="rename_cycle">Циклическое переименование</string>
     <string name="trash_unavailable">Корзина недоступна. Ничего не удалено.</string>
+    <string name="archive_unsafe_or_damaged">Опасная или повреждённая запись архива</string>
+    <string name="archive_unpack_limit">Превышен лимит записей, размера или свободного места</string>
 </resources>

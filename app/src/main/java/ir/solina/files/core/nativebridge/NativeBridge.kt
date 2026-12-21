@@ -126,6 +126,12 @@ object NativeBridge {
         }
     }
 
+    private external fun walkArchive(path: String, tar: Boolean, extracting: Boolean, sink: ArchiveSink): Int
+
+    internal fun tryArchive(path: String, tar: Boolean, extracting: Boolean, sink: ArchiveSink): Int =
+        if (!ensureLoaded()) 0 else try { walkArchive(path, tar, extracting, sink) }
+        catch (_: UnsatisfiedLinkError) { 0 }
+
     private external fun trashItem(root: String, id: String, expected: String): String?
 
     internal fun checkedTrashItem(root: String, id: String, expected: String): String? {

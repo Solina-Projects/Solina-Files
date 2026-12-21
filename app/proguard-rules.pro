@@ -88,3 +88,6 @@
 
 -dontoptimize
 -keep class com.android.tools.r8.** { *; }
+
+-keep interface ir.solina.files.core.nativebridge.ArchiveSink { *; }
+-keepclassmembers class * implements ir.solina.files.core.nativebridge.ArchiveSink { *; }

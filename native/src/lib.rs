@@ -1,3 +1,4 @@
+mod unpack;
 mod trash;
 mod rename;
 mod moving;
@@ -831,4 +832,33 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_trash
     trash::item(root.as_ref(), &id, &expected)
         .and_then(|stamp| env.new_string(stamp).ok())
         .map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_walkArchive(
+    mut env: JNIEnv, _this: JObject, path: JString, tar: jboolean, extracting: jboolean, sink: JObject,
+) -> jint {
+    let Some(path) = java_string(&mut env, &path) else { return -1 };
+    let Ok(buffer) = env.new_byte_array(65536) else { return -1 };
+    let result = unpack::walk(&path, tar != 0, extracting != 0, |event| {
+        use unpack::Event::*;
+        match event {
+            Header(name, size, packed, time, flags) => {
+                let s = env.new_string(name).ok()?;
+                let answer = env.call_method(&sink,"begin","(Ljava/lang/String;JJJI)Z",
+                    &[JValue::Object(&s),JValue::Long(size),JValue::Long(packed),JValue::Long(time),JValue::Int(flags)]).ok()?.z().ok()?;
+                env.delete_local_ref(s).ok()?;
+                Some(answer)
+            }
+            Data(bytes) => {
+                // Java bytes have identical layout and signed representation.
+                let signed = unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast::<i8>(), bytes.len()) };
+                env.set_byte_array_region(&buffer,0,signed).ok()?;
+                env.call_method(&sink,"write","([BI)V",&[JValue::Object(&buffer),JValue::Int(bytes.len() as i32)]).ok()?;
+                Some(true)
+            }
+            End => { env.call_method(&sink,"finish","()V",&[]).ok()?; Some(true) }
+        }
+    });
+    match result { Ok(()) => 1, Err(e) if e.kind()==io::ErrorKind::Unsupported => 0, Err(_) => -1 }
 }

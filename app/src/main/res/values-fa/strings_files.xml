@@ -151,4 +151,6 @@
     <string name="files_kind_encrypted">فایل رمزگذاری‌شده</string>
     <string name="rename_cycle">جابه‌جایی چرخه‌ای نام‌ها</string>
     <string name="trash_unavailable">سطل بازیافت در دسترس نیست. چیزی حذف نشد.</string>
+    <string name="archive_unsafe_or_damaged">محتوای آرشیو ناامن یا آسیب‌دیده است</string>
+    <string name="archive_unpack_limit">تعداد یا حجم موارد از حد مجاز یا فضای آزاد بیشتر است</string>
 </resources>
