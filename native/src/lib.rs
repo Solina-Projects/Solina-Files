@@ -1,3 +1,4 @@
+mod explorer_order;
 mod duplicates;
 mod archive_search;
 mod content;
@@ -714,4 +715,27 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_analy
         Ok(data) => to_java(&mut env, &data),
         _ => null_bytes(),
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_orderIndices(
+    env: JNIEnv, _this: JObject, text: jni::objects::JCharArray, rows: JIntArray,
+    values: JLongArray, query_len: jint, options: jint,
+) -> jni::sys::jintArray {
+    let compute = || {
+        let count = env.get_array_length(&rows).ok()? as usize;
+        let length = env.get_array_length(&text).ok()? as usize;
+        if count > 250_000 || length > 8_000_000 { return None; }
+        let mut keys = vec![0; length];
+        let mut descriptors = vec![0; count];
+        let mut numbers = vec![0; count];
+        env.get_char_array_region(&text, 0, &mut keys).ok()?;
+        env.get_int_array_region(&rows, 0, &mut descriptors).ok()?;
+        env.get_long_array_region(&values, 0, &mut numbers).ok()?;
+        let indices = explorer_order::order(&keys, &descriptors, &numbers, query_len as usize, options)?;
+        let result = env.new_int_array(indices.len() as i32).ok()?;
+        if !indices.is_empty() { env.set_int_array_region(&result, 0, &indices).ok()?; }
+        Some(result.into_raw())
+    };
+    compute().unwrap_or(std::ptr::null_mut())
 }

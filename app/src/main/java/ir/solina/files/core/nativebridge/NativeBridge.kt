@@ -25,6 +25,18 @@ object NativeBridge {
 
     val available: Boolean get() = ensureLoaded()
 
+    private external fun orderIndices(
+        text: CharArray, rows: IntArray, values: LongArray, queryLength: Int, options: Int,
+    ): IntArray?
+
+    internal fun tryOrder(
+        text: CharArray, rows: IntArray, values: LongArray, queryLength: Int, options: Int,
+    ): IntArray? = try {
+        if (ensureLoaded()) orderIndices(text, rows, values, queryLength, options) else null
+    } catch (_: UnsatisfiedLinkError) {
+        null
+    }
+
     private external fun version(): String
     private external fun hashFile(path: String, algo: Int): String
     private external fun fileSize(path: String): Long

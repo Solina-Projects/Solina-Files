@@ -8,6 +8,7 @@ import ir.solina.files.core.data.SolinaSettings
 import ir.solina.files.core.fs.MountEntry
 import ir.solina.files.core.data.sortFor
 import ir.solina.files.core.fs.OpProgress
+import ir.solina.files.core.model.ExplorerOrder
 import ir.solina.files.core.model.FileItem
 import ir.solina.files.core.remote.RemoteConnection
 import ir.solina.files.core.remote.RemoteUri
@@ -170,12 +171,9 @@ data class ExplorerUiState(
 }
 
 fun visibleItems(pane: PaneState, settings: SolinaSettings, query: String): List<FileItem> =
-    pane.items.asSequence()
-        .filter { settings.showHidden || !it.isHidden }
-        .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) ||
-            (query == "#" && it.isDirectory && it.path in FolderLabels.labels.value) }
-        .sortedWith(settings.sortFor(pane.path).comparator())
-        .toList()
+    ExplorerOrder.visible(
+        pane.items, settings.sortFor(pane.path), settings.showHidden, query, FolderLabels.labels.value.keys,
+    )
 
 fun directionOf(from: String, to: String): NavDirection = when {
     from == to -> NavDirection.NONE
