@@ -152,4 +152,5 @@
     <string name="files_kind_document">Документ</string>
     <string name="files_kind_encrypted">Зашифрованный файл</string>
     <string name="rename_cycle">Циклическое переименование</string>
+    <string name="trash_unavailable">Корзина недоступна. Ничего не удалено.</string>
 </resources>

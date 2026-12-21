@@ -1,3 +1,4 @@
+mod trash;
 mod rename;
 mod moving;
 mod copy;
@@ -818,4 +819,16 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_renam
     }
     let states = rename::run(&names, direct != 0, copy::publish_new);
     env.set_int_array_region(&out, 0, &states).is_ok() as jboolean
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_trashItem(
+    mut env: JNIEnv, _this: JObject, root: JString, id: JString, expected: JString,
+) -> jstring {
+    let Some(root) = java_string(&mut env, &root) else { return std::ptr::null_mut() };
+    let Some(id) = java_string(&mut env, &id) else { return std::ptr::null_mut() };
+    let Some(expected) = java_string(&mut env, &expected) else { return std::ptr::null_mut() };
+    trash::item(root.as_ref(), &id, &expected)
+        .and_then(|stamp| env.new_string(stamp).ok())
+        .map_or(std::ptr::null_mut(), |s| s.into_raw())
 }

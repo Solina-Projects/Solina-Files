@@ -150,4 +150,5 @@
     <string name="files_kind_document">سند</string>
     <string name="files_kind_encrypted">فایل رمزگذاری‌شده</string>
     <string name="rename_cycle">جابه‌جایی چرخه‌ای نام‌ها</string>
+    <string name="trash_unavailable">سطل بازیافت در دسترس نیست. چیزی حذف نشد.</string>
 </resources>

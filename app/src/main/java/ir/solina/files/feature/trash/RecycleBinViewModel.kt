@@ -68,11 +68,12 @@ class RecycleBinViewModel(
 
     fun purge(entries: List<TrashEntry>) = run(R.string.trash_task_purging, "Deleting permanently", bin.purge(entries), R.string.trash_done_deleted)
 
-    fun empty() = run(R.string.trash_task_emptying, "Emptying recycle bin", bin.empty(), R.string.trash_done_removed)
+    fun empty(confirmed: List<TrashEntry>) = run(R.string.trash_task_emptying, "Emptying recycle bin", bin.purge(confirmed), R.string.trash_done_removed)
 
     fun consumeMessage() = _state.update { it.copy(message = null) }
 
     private fun run(@StringRes titleRes: Int, soundKey: String, flow: Flow<OpProgress>, @StringRes done: Int) {
+        if (_state.value.task != null) return
         val title = tr(titleRes)
         viewModelScope.launch {
             _state.update { it.copy(task = TaskState(title, indeterminate = true)) }

@@ -1,6 +1,12 @@
 package ir.solina.files.core.trash
 
 import ir.solina.files.R
+import ir.solina.files.BuildConfig
+import ir.solina.files.core.fs.VerifiedMove
+import ir.solina.files.core.fs.LocalFileAccess
+import ir.solina.files.core.fs.stagedWrite
+import ir.solina.files.core.nativebridge.NativeBridge
+import java.io.IOException
 import ir.solina.files.core.fs.Conflict
 import ir.solina.files.core.fs.FsUtil
 import ir.solina.files.core.fs.OpProgress
@@ -26,7 +32,7 @@ data class TrashInfo(
     val size: Long,
 )
 
-data class TrashEntry(val info: TrashInfo, val stored: File) {
+data class TrashEntry(val info: TrashInfo, val stored: File, internal val stamp: String = "", internal val pending: Boolean = false) {
     val name: String get() = File(info.originalPath).name
     val originalParent: String get() = File(info.originalPath).parent ?: "/"
 }
@@ -39,40 +45,63 @@ class RecycleBin(
     private val infoDir = File(root, "info")
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Audit item 19: list() used to re-parse every trash JSON on every call.
-    // Cache the parsed list and invalidate it on any change.
-    private val cacheLock = Any()
-    private var cachedList: List<TrashEntry>? = null
-
-    private fun invalidateCache() {
-        synchronized(cacheLock) { cachedList = null }
-    }
+    private val storage = if (root.name == "recycle" && root.parentFile?.name == ".solina")
+        requireNotNull(root.absoluteFile.parentFile?.parentFile) else requireNotNull(root.absoluteFile.parentFile)
 
     fun contains(path: String): Boolean = FsUtil.isSameOrDescendant(root, File(path))
 
-    fun list(): List<TrashEntry> {
-        synchronized(cacheLock) { cachedList?.let { return it } }
-        val infoFiles = infoDir.listFiles { f -> f.name.endsWith(".json") } ?: return emptyList()
-        val entries = ArrayList<TrashEntry>(infoFiles.size)
-        for (f in infoFiles) {
-            val info = runCatching { json.decodeFromString(TrashInfo.serializer(), f.readText()) }.getOrNull()
-                ?: continue
-            val stored = File(filesDir, info.id)
-            if (!FsUtil.exists(stored)) {
-                if (info.size >= 0L) f.delete()
-                continue
-            }
-            entries += TrashEntry(if (info.size < 0L) info.copy(size = FsUtil.sizeOf(stored)) else info, stored)
-        }
-        val result = entries.sortedByDescending { it.info.deletedAt }
-        synchronized(cacheLock) { cachedList = result }
-        return result
+    private fun layout(): Boolean = listOf(root, filesDir, infoDir).all {
+        it.isDirectory && it.canonicalFile == it.absoluteFile && !FsUtil.isSymlink(it)
     }
+
+    private fun allowed(file: File): Boolean {
+        if (!file.isAbsolute || file.canonicalFile != file || contains(file.path) ||
+            FsUtil.isSameOrDescendant(file, root)) return false
+        if (FsUtil.isSameOrDescendant(storage, file)) return true
+        // Removable Android volumes are siblings of the primary storage tree.
+        return storage.path.startsWith("/storage/") && VOLUME.matches(file.path)
+    }
+
+    private fun stamp(id: String, stored: File): String? {
+        if (BuildConfig.NATIVE_TRASH) try {
+            return NativeBridge.checkedTrashItem(root.absolutePath, id, "")
+        } catch (_: UnsatisfiedLinkError) { /* Older library */ }
+        if (FsUtil.isSymlink(stored) || (!stored.isDirectory && !stored.isFile)) return null
+        return "local:${stored.isDirectory}:${stored.length()}:${stored.lastModified()}"
+    }
+
+    private fun readEntry(id: String): TrashEntry? {
+        if (!ID.matches(id)) return null
+        val f = infoFile(id)
+        if (FsUtil.isSymlink(f) || !f.isFile || f.length() !in 1L..65536L) return null
+        val info = try { json.decodeFromString(TrashInfo.serializer(), f.readText()) }
+            catch (_: IllegalArgumentException) { return null }
+        if (info.id != id || info.deletedAt < 0 || info.size < -1 || !allowed(File(info.originalPath))) return null
+        val stored = File(filesDir, id)
+        val token = stamp(id, stored) ?: return null
+        if (info.isDirectory != stored.isDirectory) return null
+        return TrashEntry(if (info.size < 0) info.copy(size = FsUtil.sizeOf(stored)) else info, stored, token, info.size < 0)
+    }
+
+    private inline fun <T> checked(block: () -> T): T? = try { block() }
+        catch (_: IOException) { null }
+        catch (_: SecurityException) { null }
+
+    // Different screens have separate instances. Always read current records.
+    fun list(): List<TrashEntry> {
+        if (checked { layout() } != true) return emptyList()
+        return infoDir.listFiles().orEmpty().filter { it.extension == "json" }
+            .mapNotNull { checked { readEntry(it.nameWithoutExtension) } }
+            .sortedByDescending { it.info.deletedAt }
+    }
+
+    private fun current(entry: TrashEntry): Boolean =
+        layout() && readEntry(entry.info.id) == entry
 
     fun totalSize(): Long = list().sumOf { it.info.size }
 
     fun moveToTrash(items: List<FileItem>): Flow<OpProgress> = flow {
-        ensureDirs()
+        val ready = checked { ensureDirs(); layout() } == true
         val total = items.size
         var done = 0
         val failed = mutableListOf<String>()
@@ -80,11 +109,12 @@ class RecycleBin(
             currentCoroutineContext().ensureActive()
             emit(OpProgress.Running(item.name, done.toLong(), total.toLong(), done, total))
             val src = File(item.path)
-            if (contains(src.absolutePath) || FsUtil.isSameOrDescendant(src, root)) {
-                failed += tr(R.string.trash_into_itself, item.name)
+            if (!ready || checked { layout() && allowed(src) } != true) {
+                failed += tr(R.string.trash_unavailable)
                 continue
             }
-            if (!FsUtil.exists(src)) {
+            if (!FsUtil.exists(src) || item.isSymlink || src.isDirectory != item.isDirectory ||
+                (!item.isDirectory && (src.length() != item.size || src.lastModified() != item.lastModified))) {
                 failed += tr(R.string.trash_gone, item.name)
                 continue
             }
@@ -97,19 +127,19 @@ class RecycleBin(
                 failed += tr(R.string.trash_no_metadata, item.name)
                 continue
             }
-            var movedBytes = 0L
-            if (!FsUtil.move(src, stored, onBytesCopied = { movedBytes += it })) {
-                if (!FsUtil.exists(stored)) infoFile(id).delete()
-                invalidateCache()
+            val context = currentCoroutineContext()
+            val movedBytes = checked { FsUtil.sizeOf(src) { context.ensureActive() } }
+            if (movedBytes == null || checked {
+                    layout() && VerifiedMove.run(src, stored, false, { context.ensureActive() })
+                } != true) {
+                checked { if (layout() && !FsUtil.exists(stored)) infoFile(id).delete() }
                 failed += item.name
                 continue
             }
             // The pending record is usable even if updating the size fails.
             writeInfo(pending.copy(size = movedBytes))
-            invalidateCache()
             done++
         }
-        if (done > 0) invalidateCache()
         emit(OpProgress.Finished(done, failed))
     }.flowOn(Dispatchers.IO)
 
@@ -121,10 +151,15 @@ class RecycleBin(
         for (entry in entries) {
             currentCoroutineContext().ensureActive()
             emit(OpProgress.Running(entry.name, done.toLong(), total.toLong(), done, total))
+            if (checked { current(entry) } != true) {
+                failed += entry.name
+                continue
+            }
             val original = File(entry.info.originalPath)
             original.parentFile?.mkdirs()
             var target = original
-            if (FsUtil.exists(target)) {
+            val existed = FsUtil.exists(target)
+            if (existed) {
                 when (conflict) {
                     Conflict.SKIP -> {
                         skipped += entry.name
@@ -137,14 +172,17 @@ class RecycleBin(
                     }
                 }
             }
-            if (!FsUtil.move(entry.stored, target, overwrite = conflict == Conflict.OVERWRITE)) {
+            val context = currentCoroutineContext()
+            if (checked {
+                    current(entry) && allowed(target) && VerifiedMove.run(entry.stored, target,
+                        existed && conflict == Conflict.OVERWRITE, { context.ensureActive() })
+                } != true) {
                 failed += entry.name
                 continue
             }
-            infoFile(entry.info.id).delete()
+            checked { if (layout()) infoFile(entry.info.id).delete() }
             done++
         }
-        if (done > 0) invalidateCache()
         emit(OpProgress.Finished(done, failed, skipped))
     }.flowOn(Dispatchers.IO)
 
@@ -155,36 +193,43 @@ class RecycleBin(
         for (entry in entries) {
             currentCoroutineContext().ensureActive()
             emit(OpProgress.Running(entry.name, done.toLong(), total.toLong(), done, total))
-            if (FsUtil.deleteRecursively(entry.stored)) {
-                infoFile(entry.info.id).delete()
+            if (deleteConfirmed(entry)) {
                 done++
             } else {
                 failed += entry.name
             }
         }
-        if (done > 0) invalidateCache()
         emit(OpProgress.Finished(done, failed))
     }.flowOn(Dispatchers.IO)
 
-    fun empty(): Flow<OpProgress> = purge(list())
+    private fun deleteConfirmed(entry: TrashEntry): Boolean = checked {
+        if (!current(entry)) return@checked false
+        val id = entry.info.id
+        val removed = if (entry.stamp.startsWith("rust:")) {
+            NativeBridge.checkedTrashItem(root.absolutePath, id, entry.stamp) == entry.stamp
+        } else FsUtil.deleteRecursively(File(filesDir, id))
+        if (removed && layout()) infoFile(id).delete()
+        removed
+    } == true
 
     fun purgeOlderThan(maxAgeMillis: Long): Int {
         if (maxAgeMillis <= 0) return 0
         val cutoff = clock() - maxAgeMillis
         var purged = 0
         for (entry in list()) {
-            if (entry.info.deletedAt < cutoff && FsUtil.deleteRecursively(entry.stored)) {
-                infoFile(entry.info.id).delete()
+            if (!entry.pending && entry.info.deletedAt < cutoff &&
+                (entry.info.id.substringBefore('-').toLongOrNull() ?: Long.MAX_VALUE) < cutoff && deleteConfirmed(entry)) {
                 purged++
             }
         }
-        if (purged > 0) invalidateCache()
         return purged
     }
 
     private fun ensureDirs() {
+        if (root.canonicalFile != root.absoluteFile || FsUtil.isSymlink(root)) throw IOException(root.path)
         filesDir.mkdirs()
         infoDir.mkdirs()
+        if (!layout()) throw IOException(root.path)
         val noMedia = File(root, ".nomedia")
         if (!noMedia.exists()) runCatching { noMedia.createNewFile() }
     }
@@ -199,15 +244,15 @@ class RecycleBin(
     private fun infoFile(id: String) = File(infoDir, "$id.json")
 
     private fun writeInfo(info: TrashInfo): Boolean = runCatching {
-        val tmp = File(infoDir, "${info.id}.json.tmp")
-        tmp.outputStream().use {
+        LocalFileAccess.stagedWrite(infoFile(info.id), replace = info.size >= 0) {
             it.write(json.encodeToString(TrashInfo.serializer(), info).toByteArray())
-            it.fd.sync()
         }
-        tmp.renameTo(infoFile(info.id))
+        true
     }.getOrDefault(false)
 
     companion object {
+        private val ID = Regex("[0-9]{1,19}-[a-f0-9]{8}")
+        private val VOLUME = Regex("/storage/[a-fA-F0-9]{4}-[a-fA-F0-9]{4}/.+")
         const val DIR_NAME = ".solina/recycle"
 
         fun forStorage(storageRoot: String) = RecycleBin(File(storageRoot, DIR_NAME))

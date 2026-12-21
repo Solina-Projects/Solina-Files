@@ -126,6 +126,13 @@ object NativeBridge {
         }
     }
 
+    private external fun trashItem(root: String, id: String, expected: String): String?
+
+    internal fun checkedTrashItem(root: String, id: String, expected: String): String? {
+        if (!ensureLoaded()) throw UnsatisfiedLinkError()
+        return trashItem(root, id, expected)
+    }
+
     private external fun renameGroup(paths: Array<String>, direct: Boolean, out: IntArray): Boolean
 
     internal fun tryRenameGroup(paths: Array<String>, direct: Boolean): IntArray? {

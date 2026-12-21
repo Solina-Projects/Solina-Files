@@ -149,4 +149,5 @@
     <string name="files_kind_document">文档</string>
     <string name="files_kind_encrypted">加密文件</string>
     <string name="rename_cycle">循环重命名</string>
+    <string name="trash_unavailable">回收站不可用。未删除任何内容。</string>
 </resources>

@@ -706,6 +706,8 @@ class ExplorerViewModel(
         val items = selectedItems(pane)
         if (items.isEmpty()) return
         val ps = _state.value.pane(pane)
+        // A lost permission must not turn a recycle request into permanent deletion.
+        if (toRecycleBin && !canRecycle(pane)) return postMessage(tr(R.string.trash_unavailable))
         if (RemoteUri.isRemote(ps.path)) {
             runTask(tr(R.string.explorer_task_deleting), { RemoteTransfers.delete(items, sessions) }, sound = UiSound.TRASH) {
                 clearSelection(pane)
@@ -713,7 +715,7 @@ class ExplorerViewModel(
             }
             return
         }
-        val useBin = toRecycleBin && canRecycle(pane)
+        val useBin = toRecycleBin
         runTask(tr(if (useBin) R.string.explorer_task_to_bin else R.string.explorer_task_deleting), {
             if (useBin) recycleBin.moveToTrash(items) else FileOperations.delete(items, access(ps.path, write = true, viaRoot = ps.viaRoot))
         }, sound = UiSound.TRASH) {

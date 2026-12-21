@@ -68,7 +68,7 @@ import ir.solina.files.ui.expressive.HeroShapes
 
 private sealed interface BinDialog {
     data object None : BinDialog
-    data object Empty : BinDialog
+    data class Empty(val entries: List<TrashEntry>) : BinDialog
     data class Purge(val entries: List<TrashEntry>) : BinDialog
 }
 
@@ -112,7 +112,7 @@ fun RecycleBinScreen(
                 actions = {
                     if (ui.entries.isNotEmpty()) {
                         IconButton(onClick = vm::selectAll) { Icon(Icons.Rounded.SelectAll, contentDescription = stringResource(R.string.common_select_all)) }
-                        IconButton(onClick = { dialog = BinDialog.Empty }) {
+                        IconButton(onClick = { dialog = BinDialog.Empty(ui.entries.toList()) }) {
                             Icon(Icons.Rounded.DeleteSweep, contentDescription = stringResource(R.string.trash_empty_bin))
                         }
                     }
@@ -160,15 +160,15 @@ fun RecycleBinScreen(
 
     when (val d = dialog) {
         BinDialog.None -> Unit
-        BinDialog.Empty -> ExpressiveDialog(
+        is BinDialog.Empty -> ExpressiveDialog(
             onDismissRequest = { dialog = BinDialog.None },
             title = stringResource(R.string.trash_empty_bin),
             icon = Icons.Rounded.DeleteForever,
             tone = ArtTone.ERROR,
             shapes = HeroShapes.danger,
-            text = { Text(stringResource(R.string.trash_empty_confirm, ui.entries.size)) },
+            text = { PurgeScope(stringResource(R.string.trash_empty_confirm, d.entries.size), d.entries) },
             confirmButton = {
-                TextButton(onClick = { vm.empty(); dialog = BinDialog.None }) {
+                TextButton(onClick = { vm.empty(d.entries); dialog = BinDialog.None }) {
                     Text(stringResource(R.string.trash_empty), color = MaterialTheme.colorScheme.error)
                 }
             },
@@ -180,7 +180,7 @@ fun RecycleBinScreen(
             icon = Icons.Rounded.DeleteForever,
             tone = ArtTone.ERROR,
             shapes = HeroShapes.danger,
-            text = { Text(stringResource(R.string.trash_purge_confirm, d.entries.size)) },
+            text = { PurgeScope(stringResource(R.string.trash_purge_confirm, d.entries.size), d.entries) },
             confirmButton = {
                 TextButton(onClick = { vm.purge(d.entries); dialog = BinDialog.None }) {
                     Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
@@ -271,4 +271,16 @@ private fun EmptyBin() {
         body = stringResource(R.string.trash_empty_body),
         maxHero = 200.dp,
     )
+}
+
+@Composable
+private fun PurgeScope(message: String, entries: List<TrashEntry>) {
+    Column {
+        Text(message)
+        entries.take(3).forEach {
+            Text(isolated(it.info.originalPath), maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
+                style = MaterialTheme.typography.bodySmall)
+        }
+        if (entries.size > 3) Text("…")
+    }
 }
