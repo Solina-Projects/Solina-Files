@@ -31,6 +31,7 @@ sealed interface OpProgress {
         val completedSources: Set<String> = emptySet(),
         val copies: List<CopyResult> = emptyList(),
         val replacedExisting: Boolean = false,
+        val renameFailures: List<String> = emptyList(),
     ) : OpProgress
 }
 

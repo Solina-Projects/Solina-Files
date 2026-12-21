@@ -126,6 +126,18 @@ object NativeBridge {
         }
     }
 
+    private external fun renameGroup(paths: Array<String>, direct: Boolean, out: IntArray): Boolean
+
+    internal fun tryRenameGroup(paths: Array<String>, direct: Boolean): IntArray? {
+        if (!ensureLoaded()) return null
+        val out = IntArray(paths.size / 3)
+        return try {
+            // A rejected transaction is not a reason to run the same writes twice.
+            check(renameGroup(paths, direct, out))
+            out
+        } catch (_: UnsatisfiedLinkError) { null }
+    }
+
     private external fun moveLocal(
         source: String, target: String, tempName: String, replace: Boolean, progress: java.util.function.LongConsumer,
     ): Int

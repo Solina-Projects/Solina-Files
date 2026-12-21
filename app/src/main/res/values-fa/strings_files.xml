@@ -149,4 +149,5 @@
     <string name="files_kind_font">فونت</string>
     <string name="files_kind_document">سند</string>
     <string name="files_kind_encrypted">فایل رمزگذاری‌شده</string>
+    <string name="rename_cycle">جابه‌جایی چرخه‌ای نام‌ها</string>
 </resources>

@@ -1,3 +1,4 @@
+mod rename;
 mod moving;
 mod copy;
 mod queue;
@@ -797,4 +798,24 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_moveL
         env.call_method(&progress, "accept", "(J)V", &[JValue::Long(count)])
             .map(|_| ()).map_err(|_| io::ErrorKind::Interrupted.into())
     }).unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_renameGroup(
+    mut env: JNIEnv, _this: JObject, paths: JObjectArray, direct: jboolean, out: JIntArray,
+) -> jboolean {
+    let Ok(count) = env.get_array_length(&paths) else { return JNI_FALSE };
+    if count <= 0 || count % 3 != 0 || env.get_array_length(&out).ok() != Some(count / 3) {
+        return JNI_FALSE;
+    }
+    let mut names = Vec::with_capacity(count as usize);
+    for i in 0..count {
+        let Ok(value) = env.get_object_array_element(&paths, i) else { return JNI_FALSE };
+        let name = JString::from(value);
+        let Some(path) = java_string(&mut env, &name) else { return JNI_FALSE };
+        let _ = env.delete_local_ref(name);
+        names.push(std::path::PathBuf::from(path));
+    }
+    let states = rename::run(&names, direct != 0, copy::publish_new);
+    env.set_int_array_region(&out, 0, &states).is_ok() as jboolean
 }

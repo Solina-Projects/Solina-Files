@@ -42,6 +42,11 @@ internal fun OperationHistoryDialog(log: OperationLog, dismiss: () -> Unit) {
                                 color = if (entry.failed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                    if (entry.renameFailures.isNotEmpty()) {
+                        items(entry.renameFailures) { name ->
+                            Text(name, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     if (entry.files.isNotEmpty()) {
                         item {
                             TextButton(onClick = { expanded = if (expanded == entry.time) null else entry.time }) {

@@ -1198,8 +1198,10 @@ class ExplorerViewModel(
     }
 
     suspend fun previewRename(pane: Pane, items: List<FileItem>, rule: RenameRule, order: RenameOrder, descending: Boolean): RenamePlan {
-        val existing = _state.value.pane(pane).items.map { it.name }
+        val ps = _state.value.pane(pane)
         return withContext(Dispatchers.IO) {
+            val live = if (ps.viaRoot) null else try { File(ps.path).list() } catch (_: SecurityException) { null }
+            val existing = live?.asList() ?: ps.items.map { it.name }
             BatchRename.plan(BatchRename.ordered(items, order, descending), rule, existing, renameInfo)
         }
     }
@@ -1208,9 +1210,10 @@ class ExplorerViewModel(
         if (_state.value.isRemote(pane)) return notOnStorage()
         if (!plan.canApply) return
         val ps = _state.value.pane(pane)
+        if (plan.changes.any { it.item.parentPath != ps.path }) return postMessage(tr(R.string.files_rename_failed))
         viewModelScope.launch { settingsRepo.pushRenameHistory(rule) }
         runTask(tr(R.string.explorer_task_renaming), { BatchRename.apply(plan, access(ps.path, write = true, viaRoot = ps.viaRoot)) }, sound = UiSound.SUCCESS) { done ->
-            clearSelection(pane)
+            if (done.failed.isEmpty()) clearSelection(pane) else finishTransfer(pane, done)
             refreshAllRevealing(ps.path, done.created)
         }
     }

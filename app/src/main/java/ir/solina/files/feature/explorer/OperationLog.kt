@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.update
 /** Session only. Never retain paths, server names or vault filenames. */
 data class OperationSummary(val title: String, val completed: Int, val failed: Int, val skipped: Int, val time: Long,
     val files: List<Pair<String, CopyStatus>> = emptyList(),
+    val renameFailures: List<String> = emptyList(),
 )
 
 class OperationLog {
@@ -17,7 +18,7 @@ class OperationLog {
 
     fun record(title: String, result: OpProgress.Finished) {
         val summary = OperationSummary(title, result.okCount, result.failed.size, result.skipped.size, System.currentTimeMillis(),
-            result.copies.map { it.destination.substringAfterLast('/') to it.status })
+            result.copies.map { it.destination.substringAfterLast('/') to it.status }, result.renameFailures)
         entries.update { old ->
             // Keep individual basenames only for the latest local copy.
             val previous = if (summary.files.isEmpty()) old else old.map {

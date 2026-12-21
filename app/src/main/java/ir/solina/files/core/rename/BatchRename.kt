@@ -1,6 +1,8 @@
 package ir.solina.files.core.rename
 
+import ir.solina.files.BuildConfig
 import ir.solina.files.R
+import ir.solina.files.core.nativebridge.NativeBridge
 import ir.solina.files.core.fs.FileAccess
 import ir.solina.files.core.fs.FileOperations
 import ir.solina.files.core.fs.FsUtil
@@ -132,8 +134,9 @@ object BatchRename {
         }
         val changing = first.filter { it.status == RenameStatus.OK }
         val counts = changing.groupingBy { it.newName.lowercase() }.eachCount()
-        val vacated = changing.mapTo(HashSet()) { it.item.name.lowercase() }
-        val occupied = existing.mapTo(HashSet()) { it.lowercase() }.apply { removeAll(vacated) }
+        val vacated = changing.mapTo(HashSet()) { it.item.name }
+        // Removing folded names would hide an unselected case variant on Linux.
+        val occupied = existing.filterNot { it in vacated }.mapTo(HashSet()) { it.lowercase() }
         first.filter { it.status != RenameStatus.OK }.forEach { occupied += it.item.name.lowercase() }
 
         val entries = first.map { p ->
@@ -145,7 +148,13 @@ object BatchRename {
                 else -> p
             }
         }
-        return RenamePlan(entries)
+        val cycles = groups(entries.filter { it.status == RenameStatus.OK })
+            .filter { group -> group.size > 1 && group.map { it.item.name.lowercase() }.toSet() ==
+                group.map { it.newName.lowercase() }.toSet() }
+            .flatten().mapTo(HashSet()) { it.item.path }
+        return RenamePlan(entries.map {
+            if (it.item.path in cycles) it.copy(message = tr(R.string.rename_cycle)) else it
+        })
     }
 
     private fun newName(
@@ -203,62 +212,104 @@ object BatchRename {
         return if (!item.isDirectory && dot > 0) item.name.substring(0, dot) to item.name.substring(dot) else item.name to ""
     }
 
-    fun apply(plan: RenamePlan, access: FileAccess = LocalFileAccess): Flow<OpProgress> = flow {
+    // Changes touching the same name must commit or roll back together.
+    private fun groups(changes: List<RenamePreview>): List<List<RenamePreview>> {
+        val owners = HashMap<String, MutableList<Int>>()
+        changes.forEachIndexed { index, c ->
+            owners.getOrPut(c.item.name.lowercase()) { mutableListOf() }.add(index)
+            owners.getOrPut(c.newName.lowercase()) { mutableListOf() }.add(index)
+        }
+        val seen = BooleanArray(changes.size)
+        val pending = ArrayDeque<Int>()
+        return buildList {
+            for (start in changes.indices) {
+                if (seen[start]) continue
+                val group = mutableListOf<RenamePreview>()
+                pending.add(start)
+                while (pending.isNotEmpty()) {
+                    val i = pending.removeFirst()
+                    if (seen[i]) continue
+                    seen[i] = true
+                    val c = changes[i]
+                    group.add(c)
+                    owners.remove(c.item.name.lowercase())?.let { pending.addAll(it) }
+                    owners.remove(c.newName.lowercase())?.let { pending.addAll(it) }
+                }
+                add(group)
+            }
+        }
+    }
+
+    fun apply(
+        plan: RenamePlan, access: FileAccess = LocalFileAccess, native: Boolean = BuildConfig.NATIVE_RENAME,
+    ): Flow<OpProgress> = flow {
         require(plan.canApply) { "The rename plan has conflicts" }
         val changes = plan.changes
         val total = changes.size
-        val oldNames = changes.mapTo(HashSet()) { it.item.name.lowercase() }
+        require(changes.map { it.item.parentPath }.distinct().size == 1)
+        require(changes.map { it.item.path }.distinct().size == total)
+        require(changes.map { it.newName.lowercase() }.distinct().size == total)
+        require(changes.all { FileOperations.validateName(it.newName) == null && File(it.item.path).name == it.item.name })
         val failed = mutableListOf<String>()
         val created = mutableListOf<String>()
-        var done = 0
-
-        val (viaTemp, direct) = changes.partition { it.newName.lowercase() in oldNames }
-
-        val parked = mutableListOf<Pair<RenamePreview, File>>()
-        for (c in viaTemp) {
-            val src = access.file(c.item.path)
-            val temp = tempSibling(src, access)
-            if (temp == null || !src.renameTo(temp)) {
-                for ((p, t) in parked.asReversed()) t.renameTo(access.file(p.item.path))
-                emit(OpProgress.Finished(0, listOf(tr(R.string.files_rename_rolled_back, c.item.name))))
-                return@flow
+        val completed = mutableSetOf<String>()
+        for (group in groups(changes)) {
+            val processed = created.size + failed.size
+            emit(OpProgress.Running(group.first().item.name, processed.toLong(), total.toLong(), processed, total))
+            val paths = group.map { c ->
+                val source = access.file(c.item.path)
+                val parent = requireNotNull(source.parentFile)
+                listOf(source, access.child(parent, c.newName), access.child(parent, ".solina-rename-${UUID.randomUUID()}"))
             }
-            parked += c to temp
-        }
-
-        for (c in direct) {
-            emit(OpProgress.Running(c.item.name, done.toLong(), total.toLong(), done, total))
-            val src = access.file(c.item.path)
-            val dst = access.child(src.parentFile ?: continue, c.newName)
-            if (!FsUtil.exists(dst, access) && src.renameTo(dst)) {
-                done++
-                created += dst.absolutePath
-            } else {
-                failed += c.item.name
+            val fresh = group.indices.all { i ->
+                val item = group[i].item
+                val file = paths[i][0]
+                FsUtil.exists(file, access) && access.isSymlink(file) == item.isSymlink &&
+                    (item.isSymlink || (file.isDirectory == item.isDirectory &&
+                        file.lastModified() == item.lastModified && (item.isDirectory || file.length() == item.size)))
             }
-        }
-
-        for ((c, temp) in parked) {
-            emit(OpProgress.Running(c.item.name, done.toLong(), total.toLong(), done, total))
-            val dst = access.child(temp.parentFile ?: continue, c.newName)
-            if (!FsUtil.exists(dst, access) && temp.renameTo(dst)) {
-                done++
-                created += dst.absolutePath
-            } else {
-                val home = access.file(c.item.path)
-                val restored = !FsUtil.exists(home, access) && temp.renameTo(home)
-                failed += if (restored) c.item.name else tr(R.string.files_rename_left_as, c.item.name, temp.name)
+            val direct = group.size == 1 && !group.first().item.name.equals(group.first().newName, true)
+            // Do not suspend while any entry is parked.
+            val states = if (!fresh) IntArray(group.size) else {
+                val result = if (native && access === LocalFileAccess) {
+                    NativeBridge.tryRenameGroup(paths.flatMap { row -> row.map { it.absolutePath } }.toTypedArray(), direct)
+                } else null
+                result ?: renameWithAccess(paths, access, direct)
+            }
+            group.forEachIndexed { i, c ->
+                when (states[i]) {
+                    1 -> {
+                        created += paths[i][1].absolutePath
+                        completed += c.item.path
+                    }
+                    2 -> failed += tr(R.string.files_rename_left_as, c.item.name, paths[i][2].name)
+                    else -> failed += c.item.name
+                }
             }
         }
-        emit(OpProgress.Finished(done, failed, created = created))
+        emit(OpProgress.Finished(created.size, failed, created = created, completedSources = completed,
+            renameFailures = failed))
     }.flowOn(Dispatchers.IO)
 
-    private fun tempSibling(src: File, access: FileAccess): File? {
-        val parent = src.parentFile ?: return null
-        repeat(5) {
-            val candidate = access.child(parent, ".solina-rename-${UUID.randomUUID().toString().take(8)}")
-            if (!FsUtil.exists(candidate, access)) return candidate
+    private fun renameWithAccess(paths: List<List<File>>, access: FileAccess, direct: Boolean): IntArray {
+        val states = IntArray(paths.size)
+        val journal = mutableListOf<Triple<Int, Int, Int>>()
+        fun move(i: Int, from: Int, to: Int): Boolean {
+            val row = paths[i]
+            return try {
+                if (states[i] != from || FsUtil.exists(row[to], access) || !row[from].renameTo(row[to])) false
+                else { states[i] = to; true }
+            } catch (_: java.io.IOException) { false }
+            catch (_: SecurityException) { false }
         }
-        return null
+        val phases = if (direct) listOf(0 to 1) else listOf(0 to 2, 2 to 1)
+        for ((from, to) in phases) for (i in paths.indices) {
+            if (!move(i, from, to)) {
+                for ((j, a, b) in journal.asReversed()) move(j, b, a)
+                return states
+            }
+            journal += Triple(i, from, to)
+        }
+        return states
     }
 }

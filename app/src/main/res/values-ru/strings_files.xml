@@ -151,4 +151,5 @@
     <string name="files_kind_font">Шрифт</string>
     <string name="files_kind_document">Документ</string>
     <string name="files_kind_encrypted">Зашифрованный файл</string>
+    <string name="rename_cycle">Циклическое переименование</string>
 </resources>

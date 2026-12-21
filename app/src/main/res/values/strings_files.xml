@@ -151,4 +151,5 @@
     <string name="files_kind_encrypted">Encrypted file</string>
     <string name="files_kind_apk" translatable="false">APK</string>
     <string name="files_kind_pdf" translatable="false">PDF</string>
+    <string name="rename_cycle">Cyclic rename</string>
 </resources>
