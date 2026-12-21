@@ -1,3 +1,4 @@
+mod compare;
 mod explorer_order;
 mod duplicates;
 mod archive_search;
@@ -738,4 +739,16 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_order
         Some(result.into_raw())
     };
     compute().unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_comparePaths(
+    mut env: JNIEnv, _this: JObject, left: JString, right: JString, folders: jboolean, token: jlong,
+) -> jbyteArray {
+    let Some(left) = java_string(&mut env, &left) else { return null_bytes() };
+    let Some(right) = java_string(&mut env, &right) else { return null_bytes() };
+    match compare::run(left.as_ref(), right.as_ref(), folders != 0, token) {
+        Ok(bytes) => to_java(&mut env, &bytes),
+        Err(_) => null_bytes(),
+    }
 }

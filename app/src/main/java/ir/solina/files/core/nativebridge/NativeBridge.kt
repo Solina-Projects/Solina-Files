@@ -126,6 +126,18 @@ object NativeBridge {
         }
     }
 
+    private external fun comparePaths(left: String, right: String, folders: Boolean, token: Long): ByteArray?
+
+    internal suspend fun tryCompare(left: String, right: String, folders: Boolean): ByteArray? {
+        if (!ensureLoaded()) return null
+        var result: ByteArray? = null
+        val ok = scans.run { token ->
+            result = try { comparePaths(left, right, folders, token) } catch (_: UnsatisfiedLinkError) { null }
+            if (result != null) 1 else 0
+        }
+        return if (ok) result else null
+    }
+
     private external fun duplicateSummary(paths: Array<String>, token: Long, out: IntArray, bytes: LongArray): Int
 
     internal suspend fun duplicateIds(paths: Array<String>, bytes: LongArray = LongArray(1)): IntArray? {

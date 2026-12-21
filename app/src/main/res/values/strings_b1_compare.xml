@@ -24,4 +24,8 @@
     <string name="b1_payload_delta_only">%1$s is delta-only and needs the old partition</string>
     <string name="b1_volume_part_missing">Missing volume part: %1$s</string>
     <string name="b1_volume_join_failed">Could not join volume parts for %1$s</string>
+    <string name="compare_unreadable">Unreadable</string>
+    <string name="compare_unreadable_count">Could not compare %1$d paths</string>
+    <string name="compare_type_changed">Different types</string>
+    <string name="compare_empty_folder">Empty folder</string>
 </resources>

@@ -99,13 +99,16 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
                     val diff = FileCompare.textDiff(lt, rt)
                     CompareResult.Text(diff, FileCompare.stats(diff), exact = lt == rt)
                 }
-                else -> CompareResult.Binary(
-                    identical = FileCompare.bytesEqual(left, right),
-                    leftSha = FileCompare.sha256(left),
-                    rightSha = FileCompare.sha256(right),
-                    leftSize = left.length(),
-                    rightSize = right.length(),
-                )
+                else -> {
+                    val binary = FileCompare.binary(left, right)
+                    CompareResult.Binary(
+                        identical = binary.identical,
+                        leftSha = binary.leftSha,
+                        rightSha = binary.rightSha,
+                        leftSize = left.length(),
+                        rightSize = right.length(),
+                    )
+                }
             }
         } finally {
             temps.forEach { it.delete() }
@@ -114,7 +117,7 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun resolve(path: String, rootEnabled: Boolean, temps: MutableList<File>): File {
         val local = File(path)
-        if (local.canRead()) return local
+        if (local.isDirectory || local.canRead()) return local
         val access = if (rootEnabled) RootManager.access() ?: LocalFileAccess else LocalFileAccess
         val dir = File(getApplication<Application>().cacheDir, "compare").apply { mkdirs() }
         val tmp = File(dir, "cmp_" + digest(path))

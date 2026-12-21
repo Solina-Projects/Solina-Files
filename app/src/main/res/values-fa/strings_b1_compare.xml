@@ -24,4 +24,8 @@
     <string name="b1_payload_delta_only">%1$s فقط دلتاست و به پارتیشن قدیمی نیاز دارد</string>
     <string name="b1_volume_part_missing">تکه ولوم پیدا نشد: %1$s</string>
     <string name="b1_volume_join_failed">تکه‌های ولوم برای %1$s به هم وصل نشدند</string>
+    <string name="compare_unreadable">خوانده نشد</string>
+    <string name="compare_unreadable_count">مقایسهٔ %1$d مسیر ممکن نبود</string>
+    <string name="compare_type_changed">نوع متفاوت</string>
+    <string name="compare_empty_folder">پوشهٔ خالی</string>
 </resources>

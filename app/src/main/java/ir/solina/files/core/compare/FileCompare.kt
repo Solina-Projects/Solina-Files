@@ -1,6 +1,10 @@
 package ir.solina.files.core.compare
 
+import ir.solina.files.BuildConfig
 import ir.solina.files.core.archive.ArchiveReader
+import ir.solina.files.core.nativebridge.NativeBridge
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.security.MessageDigest
 import java.util.zip.ZipFile
@@ -12,7 +16,7 @@ data class DiffStats(val added: Int, val removed: Int, val same: Int) {
     val identical: Boolean get() = added == 0 && removed == 0
 }
 
-enum class EntryDiff { ADDED, REMOVED, CHANGED, SAME }
+enum class EntryDiff { ADDED, REMOVED, CHANGED, SAME, UNREADABLE }
 data class ArchiveEntryDiff(val path: String, val diff: EntryDiff, val leftSize: Long, val rightSize: Long)
 
 object FileCompare {
@@ -31,23 +35,43 @@ object FileCompare {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    fun bytesEqual(a: File, b: File): Boolean {
-        if (a.length() != b.length()) return false
-        a.inputStream().buffered().use { ia ->
-            b.inputStream().buffered().use { ib ->
-                val ba = ByteArray(1 shl 16)
-                val bb = ByteArray(1 shl 16)
+    data class Binary(val identical: Boolean, val leftSha: String, val rightSha: String)
+
+    suspend fun binary(a: File, b: File, native: Boolean = BuildConfig.NATIVE_COMPARE): Binary {
+        if (native) {
+            val bytes = NativeBridge.tryCompare(a.absolutePath, b.absolutePath, false)
+            if (bytes != null && bytes.size == 65) {
+                return Binary(bytes[0].toInt() == 1, hex(bytes.copyOfRange(1, 33)), hex(bytes.copyOfRange(33, 65)))
+            }
+        }
+        return stream(a, b, true)
+    }
+
+    private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
+
+    internal suspend fun stream(a: File, b: File, hashes: Boolean): Binary {
+        val left = if (hashes) MessageDigest.getInstance("SHA-256") else null
+        val right = if (hashes) MessageDigest.getInstance("SHA-256") else null
+        var same = true
+        a.inputStream().use { ia ->
+            b.inputStream().use { ib ->
+                val ba = ByteArray(65536)
+                val bb = ByteArray(65536)
                 while (true) {
+                    currentCoroutineContext().ensureActive()
                     val na = fill(ia, ba)
                     val nb = fill(ib, bb)
-                    if (na != nb) return false
-                    if (na == 0) return true
-                    for (i in 0 until na) if (ba[i] != bb[i]) return false
+                    if (na == 0 && nb == 0) break
+                    if (na != nb || (0 until na).any { ba[it] != bb[it] }) {
+                        same = false
+                        if (!hashes) break
+                    }
+                    left?.update(ba, 0, na)
+                    right?.update(bb, 0, nb)
                 }
             }
         }
-        @Suppress("UNREACHABLE_CODE")
-        return true
+        return Binary(same, left?.digest()?.let(::hex).orEmpty(), right?.digest()?.let(::hex).orEmpty())
     }
 
     private fun fill(input: java.io.InputStream, buf: ByteArray): Int {

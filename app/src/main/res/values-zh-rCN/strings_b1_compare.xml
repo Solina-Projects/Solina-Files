@@ -24,4 +24,8 @@
     <string name="b1_payload_delta_only">%1$s 仅为差分，需要旧分区</string>
     <string name="b1_volume_part_missing">缺少分卷：%1$s</string>
     <string name="b1_volume_join_failed">无法合并 %1$s 的分卷</string>
+    <string name="compare_unreadable">无法读取</string>
+    <string name="compare_unreadable_count">无法比较 %1$d 个路径</string>
+    <string name="compare_type_changed">类型不同</string>
+    <string name="compare_empty_folder">空文件夹</string>
 </resources>

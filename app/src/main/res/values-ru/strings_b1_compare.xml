@@ -24,4 +24,8 @@
     <string name="b1_payload_delta_only">%1$s — только дельта, нужен старый раздел</string>
     <string name="b1_volume_part_missing">Отсутствует часть тома: %1$s</string>
     <string name="b1_volume_join_failed">Не удалось соединить части тома %1$s</string>
+    <string name="compare_unreadable">Не удалось прочитать</string>
+    <string name="compare_unreadable_count">Не удалось сравнить путей: %1$d</string>
+    <string name="compare_type_changed">Разные типы</string>
+    <string name="compare_empty_folder">Пустая папка</string>
 </resources>

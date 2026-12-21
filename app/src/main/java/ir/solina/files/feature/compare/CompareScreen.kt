@@ -180,6 +180,7 @@ private fun ArchiveDiffView(r: CompareResult.Archive, identicalLabel: String? = 
     val added = changed.count { it.diff == EntryDiff.ADDED }
     val removed = changed.count { it.diff == EntryDiff.REMOVED }
     val modified = changed.count { it.diff == EntryDiff.CHANGED }
+    val unreadable = changed.count { it.diff == EntryDiff.UNREADABLE }
     Column(Modifier.fillMaxSize()) {
         SummaryRow(
             identical = r.identical,
@@ -190,6 +191,13 @@ private fun ArchiveDiffView(r: CompareResult.Archive, identicalLabel: String? = 
                 "−$removed" to removedColor(),
             ),
         )
+        if (unreadable > 0) {
+            Text(
+                stringResource(R.string.compare_unreadable_count, unreadable),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
         HorizontalDivider()
         LazyColumn(Modifier.fillMaxSize().testTag("archive_diff")) {
             items(changed) { e -> ArchiveEntryRow(e) }
@@ -203,11 +211,15 @@ private fun ArchiveEntryRow(e: ArchiveEntryDiff) {
         EntryDiff.ADDED -> "+" to addedColor()
         EntryDiff.REMOVED -> "−" to removedColor()
         EntryDiff.CHANGED -> "~" to changedColor()
+        EntryDiff.UNREADABLE -> "?" to MaterialTheme.colorScheme.error
         EntryDiff.SAME -> " " to MaterialTheme.colorScheme.onSurface
     }
-    val detail = when (e.diff) {
-        EntryDiff.ADDED -> Formatters.size(e.rightSize)
-        EntryDiff.REMOVED -> Formatters.size(e.leftSize)
+    val detail = when {
+        e.diff == EntryDiff.UNREADABLE -> stringResource(R.string.compare_unreadable)
+        e.diff == EntryDiff.CHANGED && (e.leftSize < 0 || e.rightSize < 0) -> stringResource(R.string.compare_type_changed)
+        e.leftSize < 0 && e.rightSize < 0 -> stringResource(R.string.compare_empty_folder)
+        e.diff == EntryDiff.ADDED -> Formatters.size(e.rightSize)
+        e.diff == EntryDiff.REMOVED -> Formatters.size(e.leftSize)
         else -> stringResource(R.string.compare_size_change, Formatters.size(e.leftSize), Formatters.size(e.rightSize))
     }
     Row(
