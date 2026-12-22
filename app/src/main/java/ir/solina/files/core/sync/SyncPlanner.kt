@@ -51,6 +51,8 @@ data class SyncPlan(
     val localSnapshot: Map<String, SyncEntry>,
     val remoteSnapshot: Map<String, SyncEntry>,
     val items: List<SyncDiffItem>,
+    val history: Map<String, SyncEntry> = emptyMap(),
+    val remotePublication: Boolean = true,
 )
 
 internal object SyncPlanner {
@@ -69,7 +71,7 @@ internal object SyncPlanner {
     private fun folded(path: String): String = Normalizer.normalize(path, Normalizer.Form.NFC).lowercase(Locale.ROOT)
 
     // The optional history is a common verified fingerprint from a previous successful run.
-    // Stage 25 does not invent or persist history; stage 26 will provide it after verification.
+    // The executor advances this baseline only after verification.
     fun calculate(
         local: Map<String, SyncEntry>, remote: Map<String, SyncEntry>, direction: SyncDirection,
         mirror: Boolean, history: Map<String, SyncEntry> = emptyMap(),

@@ -29,9 +29,17 @@ interface RemoteFileSystem : Closeable {
 
     fun upload(from: InputStream, path: String, onBytes: (Long) -> Unit = {})
 
+    /** Create a fresh regular file; never truncate an existing name. */
+    fun uploadForSync(from: InputStream, path: String, onBytes: (Long) -> Unit = {}) {
+        throw IOException(tr(R.string.sync_remote_publish_unsupported))
+    }
+
     fun mkdir(path: String)
 
     fun delete(path: String, recursive: Boolean)
+
+    /** True only when the protocol rename contract rejects an existing destination. */
+    val syncNoReplaceRename: Boolean get() = false
 
     fun rename(from: String, to: String)
 

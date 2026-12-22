@@ -169,7 +169,13 @@ class WebDavFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
         }
     }
 
-    override fun upload(from: InputStream, path: String, onBytes: (Long) -> Unit) {
+    override fun upload(from: InputStream, path: String, onBytes: (Long) -> Unit) =
+        put(from, path, onBytes, false)
+
+    override fun uploadForSync(from: InputStream, path: String, onBytes: (Long) -> Unit) =
+        put(from, path, onBytes, true)
+
+    private fun put(from: InputStream, path: String, onBytes: (Long) -> Unit, createOnly: Boolean) {
         val body = object : RequestBody() {
             override fun contentType() = OCTET
             override fun isOneShot() = true
@@ -185,7 +191,7 @@ class WebDavFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
                 }
             }
         }
-        call(Request.Builder().url(url(path)).put(body).build()).use { r -> if (!r.isSuccessful) fail(r, R.string.remote_op_upload) }
+        call(Request.Builder().url(url(path)).put(body).apply { if (createOnly) header("If-None-Match", "*") }.build()).use { r -> if (!r.isSuccessful) fail(r, R.string.remote_op_upload) }
     }
 
     override fun mkdir(path: String) {
@@ -197,6 +203,8 @@ class WebDavFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
         if (e.isDirectory && !recursive && list(path).isNotEmpty()) throw IOException(tr(R.string.remote_folder_not_empty))
         call(Request.Builder().url(url(path, e.isDirectory)).delete().build()).use { r -> if (!r.isSuccessful) fail(r, R.string.remote_op_delete) }
     }
+
+    override val syncNoReplaceRename: Boolean get() = true
 
     override fun rename(from: String, to: String) {
         val folder = stat(from)?.isDirectory == true

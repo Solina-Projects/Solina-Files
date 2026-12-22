@@ -86,4 +86,15 @@
     <string name="sync_replace_remote">替换服务器文件</string>
     <string name="sync_replace_local">替换设备文件</string>
     <string name="sync_replace_count">将替换 %1$d 个现有文件。</string>
+    <string name="sync_recovery_needed">继续前请恢复中断的同步。</string>
+    <string name="sync_recovery_endpoint">请恢复原始服务器和文件夹设置后再恢复操作。</string>
+    <string name="sync_state_error">无法读取或保存私有同步检查点。将停止后续更改。</string>
+    <string name="sync_remote_publish_unsupported">此服务器无法保证重命名时不覆盖文件。已阻止上传及删除服务器文件；仍可下载。</string>
+    <string name="sync_recover">恢复同步</string>
+    <string name="sync_recovery_body">检查实际文件，仅在安全时还原旧版本或完成已验证的操作。其余更改需要重新预览。</string>
+    <string name="sync_recovery_ack">我已手动恢复</string>
+    <string name="sync_recovery_ack_body">请先自行检查并移走或删除列出的临时文件与备份文件。仅清除相应历史记录，不修改同步文件。需要重新预览。</string>
+    <string name="sync_recovery_artifacts">临时文件或备份仍然存在。请先检查并妥善保存后再确认恢复。</string>
+    <string name="sync_recovered">恢复完成。继续前请重新预览。</string>
+    <string name="sync_done_checkpoint">已复制：%1$d · 文件夹：%2$d · 已删除：%3$d · 失败：%4$d · 未执行：%5$d。%6$s</string>
 </resources>

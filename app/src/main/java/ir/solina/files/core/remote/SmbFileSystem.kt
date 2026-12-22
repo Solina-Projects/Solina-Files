@@ -176,6 +176,16 @@ class SmbFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
         }
     }
 
+    override fun uploadForSync(from: InputStream, path: String, onBytes: (Long) -> Unit) {
+        val (share, inner) = fileIn(path)
+        smb {
+            share.openFile(inner, EnumSet.of(AccessMask.GENERIC_WRITE),
+                EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL), SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_CREATE, EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
+            ).use { f -> f.outputStream.use { out -> copy(from, out, onBytes) } }
+        }
+    }
+
     override fun mkdir(path: String) {
         val (share, inner) = fileIn(path)
         smb { share.mkdir(inner) }
@@ -188,6 +198,8 @@ class SmbFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
             if (dir) share.rmdir(inner, recursive) else share.rm(inner)
         }
     }
+
+    override val syncNoReplaceRename: Boolean get() = true
 
     override fun rename(from: String, to: String) {
         val (fromShare, fromInner) = split(from)

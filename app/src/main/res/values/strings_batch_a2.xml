@@ -86,4 +86,15 @@
     <string name="sync_replace_remote">Replace on server</string>
     <string name="sync_replace_local">Replace on device</string>
     <string name="sync_replace_count">%1$d existing files will be replaced.</string>
+    <string name="sync_recovery_needed">An interrupted sync must be recovered before continuing.</string>
+    <string name="sync_recovery_endpoint">Restore the original server and folder settings to recover this operation.</string>
+    <string name="sync_state_error">Could not read or save the private sync checkpoint. No further changes will be applied.</string>
+    <string name="sync_remote_publish_unsupported">This server cannot guarantee rename without replacement. Uploads and remote file deletions are blocked; downloads remain available.</string>
+    <string name="sync_recover">Recover interrupted sync</string>
+    <string name="sync_recovery_body">Check actual files and restore the old version only when safe, or finish a verified operation. Remaining changes require a new preview.</string>
+    <string name="sync_recovery_ack">I recovered manually</string>
+    <string name="sync_recovery_ack_body">Use only after checking and moving or removing the listed temporary and backup files yourself. This clears the affected history entry without modifying synced files. A new preview is required.</string>
+    <string name="sync_recovery_artifacts">Temporary or backup files still exist. Review and preserve them before acknowledging recovery.</string>
+    <string name="sync_recovered">Recovery completed. Review a new preview before continuing.</string>
+    <string name="sync_done_checkpoint">Copied: %1$d · Folders: %2$d · Deleted: %3$d · Failed: %4$d · Not attempted: %5$d. %6$s</string>
 </resources>

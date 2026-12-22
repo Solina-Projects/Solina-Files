@@ -86,4 +86,15 @@
     <string name="sync_replace_remote">جایگزینی در سرور</string>
     <string name="sync_replace_local">جایگزینی در دستگاه</string>
     <string name="sync_replace_count">%1$d فایل موجود جایگزین می‌شوند.</string>
+    <string name="sync_recovery_needed">پیش از ادامه، همگام‌سازی نیمه‌کاره را بازیابی کنید.</string>
+    <string name="sync_recovery_endpoint">برای بازیابی، تنظیمات اصلی سرور و پوشه‌ها را بازگردانید.</string>
+    <string name="sync_state_error">خواندن یا ذخیرهٔ وضعیت خصوصی همگام‌سازی ناموفق بود. تغییر دیگری انجام نمی‌شود.</string>
+    <string name="sync_remote_publish_unsupported">این سرور تغییر نام بدون جایگزینی را تضمین نمی‌کند. آپلود و حذف فایل سرور مسدود است؛ دانلود فعال می‌ماند.</string>
+    <string name="sync_recover">بازیابی همگام‌سازی</string>
+    <string name="sync_recovery_body">فایل‌ها بررسی می‌شوند؛ نسخهٔ قبلی فقط در صورت ایمن بودن بازگردانده می‌شود یا عملیات تأییدشده تکمیل می‌شود. برای تغییرات باقی‌مانده پیش‌نمایش جدید لازم است.</string>
+    <string name="sync_recovery_ack">بازیابی دستی انجام شد</string>
+    <string name="sync_recovery_ack_body">فقط پس از بررسی و جابه‌جایی یا حذف فایل‌های موقت و پشتیبان مشخص‌شده استفاده کنید. سابقهٔ همان مورد بدون دست‌زدن به فایل‌های اصلی پاک می‌شود و پیش‌نمایش جدید لازم است.</string>
+    <string name="sync_recovery_artifacts">فایل موقت یا پشتیبان هنوز وجود دارد. پیش از تأیید بازیابی آن‌ها را بررسی و حفظ کنید.</string>
+    <string name="sync_recovered">بازیابی انجام شد. پیش از ادامه پیش‌نمایش جدید را بررسی کنید.</string>
+    <string name="sync_done_checkpoint">انتقال: %1$d · پوشه: %2$d · حذف: %3$d · ناموفق: %4$d · اجرا نشده: %5$d. %6$s</string>
 </resources>

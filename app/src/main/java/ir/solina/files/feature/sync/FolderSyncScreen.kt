@@ -75,6 +75,7 @@ import ir.solina.files.core.sync.SyncPair
 import ir.solina.files.core.sync.SyncPlan
 import ir.solina.files.core.sync.SyncEntry
 import ir.solina.files.core.sync.SyncKind
+import ir.solina.files.core.sync.SyncStateStore
 import ir.solina.files.core.util.Formatters
 import ir.solina.files.ui.expressive.ExpressiveEmptyState
 import kotlinx.coroutines.CancellationException
@@ -108,11 +109,27 @@ data class FolderSyncUiState(
     val progressTotal: Int = 0,
     val progressName: String = "",
     val message: String? = null,
+    val recoveryPending: Boolean = false,
+    val recoveryDetails: String? = null,
 )
 
 class FolderSyncViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = FolderSyncRepository(app)
     private val remoteRepo = RemoteConnectionRepository(app)
+    private val stateDir = File(app.noBackupFilesDir, "folder-sync")
+    private fun store(pair: SyncPair, connection: RemoteConnection?) = SyncStateStore(stateDir, pair, connection)
+
+    private suspend fun mayModifyPair(pair: SyncPair): Boolean = try {
+        val connection = _state.value.connections.firstOrNull { it.id == pair.connectionId }
+        if (withContext(Dispatchers.IO) { store(pair, connection).hasPending() }) {
+            _state.update { it.copy(message = tr(R.string.sync_recovery_needed)) }
+            false
+        } else true
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        _state.update { it.copy(message = tr(R.string.sync_failed, e.message ?: "")) }
+        false
+    }
 
     private val _state = MutableStateFlow(FolderSyncUiState())
     val state: StateFlow<FolderSyncUiState> = _state.asStateFlow()
@@ -140,12 +157,16 @@ class FolderSyncViewModel(app: Application) : AndroidViewModel(app) {
 
     fun savePair(pair: SyncPair) = viewModelScope.launch {
         if (_state.value.running) return@launch
+        if (pair.id.isNotBlank() && !mayModifyPair(pair)) return@launch
+        if (_state.value.running) return@launch
         if (_state.value.selectedPairId == pair.id) cancelPreview()
         repo.save(pair)
     }
 
     fun deletePair(id: String) = viewModelScope.launch {
         if (_state.value.running) return@launch
+        val pair = _state.value.pairs.firstOrNull { it.id == id } ?: return@launch
+        if (!mayModifyPair(pair) || _state.value.running) return@launch
         if (_state.value.selectedPairId == id) {
             cancelPreview()
             _state.update { it.copy(selectedPairId = null) }
@@ -157,7 +178,7 @@ class FolderSyncViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.running) return
         generation++
         job?.cancel()
-        _state.update { it.copy(previewing = false, plan = null, previewPair = null, previewConnection = null, resolutions = emptyMap()) }
+        _state.update { it.copy(previewing = false, plan = null, previewPair = null, previewConnection = null, resolutions = emptyMap(), recoveryPending = false, recoveryDetails = null) }
     }
 
     fun selectPair(pair: SyncPair?) {
@@ -180,10 +201,18 @@ class FolderSyncViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(selectedPairId = pair.id, previewing = true, previewPair = pair, previewConnection = connection, message = null) }
         job = viewModelScope.launch {
             try {
+                val storage = store(pair, connection)
+                val pending = withContext(Dispatchers.IO) { storage.hasPending() }
+                if (pending) {
+                    val details = withContext(Dispatchers.IO) { storage.recoveryDetails() }
+                    ensureActive()
+                    if (ticket == generation) _state.update { it.copy(previewing = false, recoveryPending = true, recoveryDetails = details) }
+                    return@launch
+                }
                 val plan = withContext(Dispatchers.IO) {
                     RemoteFileSystems.create(connection).use { fs ->
                         fs.connect()
-                        FolderSyncEngine.plan(File(pair.localPath), fs, pair.remotePath, pair.direction, pair.mirrorDeletes)
+                        FolderSyncEngine.preview(File(pair.localPath), fs, pair.remotePath, pair.direction, pair.mirrorDeletes, storage)
                     }
                 }
                 ensureActive()
@@ -198,6 +227,7 @@ class FolderSyncViewModel(app: Application) : AndroidViewModel(app) {
 
     fun resolve(path: String, action: SyncAction) {
         if (action !in listOf(SyncAction.UPLOAD, SyncAction.DOWNLOAD, SyncAction.SKIP)) return
+        if (action == SyncAction.UPLOAD && _state.value.plan?.remotePublication != true) return
         _state.update {
             if (it.running || it.previewing || it.plan?.items?.any { row -> row.relativePath == path && row.canResolve } != true) it
             else it.copy(resolutions = it.resolutions + (path to action))
@@ -212,21 +242,24 @@ class FolderSyncViewModel(app: Application) : AndroidViewModel(app) {
         if (connection !in current.connections || connection.id != pair.connectionId) return
         if (approved.items.any { it.canResolve && it.relativePath !in resolutions }) return
         val total = approved.items.count { it.chosen(resolutions[it.relativePath]).writes }
-        if (total == 0) return
+        if (total == 0 && approved.matched == 0 && approved.history.isEmpty()) return
         _state.update { it.copy(running = true, progressDone = 0, progressTotal = total, progressName = "", message = null) }
         job = viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
                     RemoteFileSystems.create(connection).use { fs ->
                         fs.connect()
-                        FolderSyncEngine.apply(fs, approved, resolutions) { done, count, name ->
+                        FolderSyncEngine.apply(fs, approved, resolutions, store(pair, connection)) { done, count, name ->
                             _state.update { it.copy(progressDone = done, progressTotal = count, progressName = name) }
                         }
                     }
                 }
+                val details = withContext(Dispatchers.IO) { store(pair, connection).recoveryDetails() }
                 _state.update {
                     it.copy(running = false, plan = null, previewPair = null, previewConnection = null, resolutions = emptyMap(),
-                        message = tr(R.string.sync_done_detail, result.copied, result.directories, result.deleted, result.failed.size))
+                        recoveryPending = result.recoveryPending, recoveryDetails = details,
+                        message = tr(R.string.sync_done_checkpoint, result.copied, result.directories, result.deleted,
+                            result.failed.size, result.remaining, result.failed.firstOrNull().orEmpty()))
                 }
             } catch (e: CancellationException) {
                 _state.update { it.copy(running = false, plan = null, previewPair = null, previewConnection = null, resolutions = emptyMap()) }
@@ -234,6 +267,32 @@ class FolderSyncViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 _state.update { it.copy(running = false, plan = null, previewPair = null, previewConnection = null, resolutions = emptyMap(),
                     message = tr(R.string.sync_failed, e.message ?: "")) }
+            }
+        }
+    }
+
+    fun recover(pair: SyncPair, acknowledge: Boolean) {
+        val current = _state.value
+        if (current.running || current.previewing || current.selectedPairId != pair.id || !current.recoveryPending) return
+        val connection = current.connections.firstOrNull { it.id == pair.connectionId } ?: return
+        _state.update { it.copy(running = true, progressTotal = 0, progressDone = 0, progressName = "", message = null) }
+        job = viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val storage = store(pair, connection)
+                    RemoteFileSystems.create(connection).use { fs ->
+                        fs.connect()
+                        if (acknowledge) FolderSyncEngine.acknowledgeRecovery(File(pair.localPath), fs, pair.remotePath, storage)
+                        else FolderSyncEngine.recover(File(pair.localPath), fs, pair.remotePath, storage)
+                    }
+                }
+                _state.update { it.copy(running = false, recoveryPending = false, recoveryDetails = null,
+                    message = tr(R.string.sync_recovered)) }
+            } catch (e: CancellationException) {
+                _state.update { it.copy(running = false) }
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(running = false, message = tr(R.string.sync_failed, e.message ?: "")) }
             }
         }
     }
@@ -258,6 +317,7 @@ fun FolderSyncScreen(
     var showEditor by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<SyncPair?>(null) }
     var confirming by remember { mutableStateOf(false) }
+    var recoveryConfirm by remember(ui.selectedPairId) { mutableStateOf<Boolean?>(null) }
     var conflictsOnly by remember(ui.plan) { mutableStateOf(false) }
     val plan = ui.plan
     val actions = remember(plan, ui.resolutions) { plan?.items.orEmpty().map { it.chosen(ui.resolutions[it.relativePath]) } }
@@ -391,6 +451,14 @@ fun FolderSyncScreen(
                                         if (ui.progressName.isNotBlank()) " · " + ui.progressName else "",
                                         style = MaterialTheme.typography.bodyMedium)
                                 }
+                                ui.recoveryPending -> {
+                                    Text(stringResource(R.string.sync_recovery_needed), color = MaterialTheme.colorScheme.error)
+                                    ui.recoveryDetails?.let { Text(it, style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content)) }
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = { recoveryConfirm = false }) { Text(stringResource(R.string.sync_recover)) }
+                                        TextButton(onClick = { recoveryConfirm = true }) { Text(stringResource(R.string.sync_recovery_ack)) }
+                                    }
+                                }
                                 plan == null -> {
                                     TextButton(onClick = { vm.preview(selected) }) { Text(stringResource(R.string.sync_preview)) }
                                 }
@@ -403,6 +471,8 @@ fun FolderSyncScreen(
                                     Text(stringResource(R.string.sync_conflict_summary, conflictCount, blockedCount, keptCount),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = if (conflictCount + blockedCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (!plan.remotePublication) Text(stringResource(R.string.sync_remote_publish_unsupported),
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                     if (plan.items.isEmpty()) Text(stringResource(R.string.sync_preview_empty))
                                     if (conflictCount + blockedCount > 0) {
                                         FilterChip(selected = conflictsOnly, onClick = { conflictsOnly = !conflictsOnly },
@@ -411,7 +481,7 @@ fun FolderSyncScreen(
                                     if (unresolved > 0) Text(stringResource(R.string.sync_unresolved, unresolved), color = MaterialTheme.colorScheme.error)
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                         TextButton(onClick = { confirming = true },
-                                            enabled = unresolved == 0 && transfers + deletions + directories > 0) {
+                                            enabled = unresolved == 0 && (transfers + deletions + directories > 0 || plan.matched > 0 || plan.history.isNotEmpty())) {
                                             Text(stringResource(R.string.sync_run))
                                         }
                                     }
@@ -422,7 +492,7 @@ fun FolderSyncScreen(
                     if (!ui.previewing && !ui.running && plan != null) {
                         val visible = if (conflictsOnly) plan.items.filter { it.action in listOf(SyncAction.CONFLICT, SyncAction.BLOCKED) } else plan.items
                         items(visible, key = { "sync-row:" + it.relativePath }) { item ->
-                            DiffRow(item, ui.resolutions[item.relativePath]) { action -> vm.resolve(item.relativePath, action) }
+                            DiffRow(item, ui.resolutions[item.relativePath], plan.remotePublication) { action -> vm.resolve(item.relativePath, action) }
                             HorizontalDivider()
                         }
                         item { Box(Modifier.padding(bottom = 96.dp)) }
@@ -442,6 +512,17 @@ fun FolderSyncScreen(
                 }
             },
             dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
+    recoveryConfirm?.let { acknowledge ->
+        if (selected != null) AlertDialog(
+            onDismissRequest = { recoveryConfirm = null },
+            title = { Text(stringResource(if (acknowledge) R.string.sync_recovery_ack else R.string.sync_recover)) },
+            text = { Text(stringResource(if (acknowledge) R.string.sync_recovery_ack_body else R.string.sync_recovery_body)) },
+            confirmButton = { TextButton(onClick = { recoveryConfirm = null; vm.recover(selected, acknowledge) }) {
+                Text(stringResource(if (acknowledge) R.string.sync_recovery_ack else R.string.sync_recover))
+            } },
+            dismissButton = { TextButton(onClick = { recoveryConfirm = null }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
     if (showEditor) {
@@ -501,7 +582,7 @@ private fun EntryDescription(entry: SyncEntry?): String = when (entry?.kind) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DiffRow(item: SyncDiffItem, resolution: SyncAction?, onResolve: (SyncAction) -> Unit) {
+private fun DiffRow(item: SyncDiffItem, resolution: SyncAction?, remotePublication: Boolean, onResolve: (SyncAction) -> Unit) {
     val action = item.chosen(resolution)
     val danger = item.action in listOf(SyncAction.CONFLICT, SyncAction.BLOCKED)
     val icon = when (if (item.canResolve && resolution != null) action else item.action) {
@@ -522,7 +603,7 @@ private fun DiffRow(item: SyncDiffItem, resolution: SyncAction?, onResolve: (Syn
         Text(stringResource(R.string.sync_side_remote, EntryDescription(item.remote)), style = MaterialTheme.typography.bodySmall)
         if (item.canResolve) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(SyncAction.UPLOAD, SyncAction.DOWNLOAD, SyncAction.SKIP).forEach { choice ->
+                listOf(SyncAction.UPLOAD, SyncAction.DOWNLOAD, SyncAction.SKIP).filter { remotePublication || it != SyncAction.UPLOAD }.forEach { choice ->
                     FilterChip(selected = resolution == choice, onClick = { onResolve(choice) },
                         label = { Text(stringResource(itemActionLabel(item, choice))) })
                 }

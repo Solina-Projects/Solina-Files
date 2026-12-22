@@ -128,6 +128,12 @@ class SftpFileSystem(private val connection: RemoteConnection) : RemoteFileSyste
         }
     }
 
+    override fun uploadForSync(from: InputStream, path: String, onBytes: (Long) -> Unit) {
+        client().open(RemotePaths.normalize(path), EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.EXCL)).use { remote ->
+            remote.RemoteFileOutputStream().use { output -> copy(from, output, onBytes) }
+        }
+    }
+
     override fun mkdir(path: String) = client().mkdir(RemotePaths.normalize(path))
 
     override fun delete(path: String, recursive: Boolean) {
@@ -140,6 +146,8 @@ class SftpFileSystem(private val connection: RemoteConnection) : RemoteFileSyste
             client().rm(p)
         }
     }
+
+    override val syncNoReplaceRename: Boolean get() = true
 
     override fun rename(from: String, to: String) =
         client().rename(RemotePaths.normalize(from), RemotePaths.normalize(to))

@@ -1,6 +1,8 @@
 package ir.solina.files.core.sync
 
 import ir.solina.files.core.nativebridge.NativeBridge
+import ir.solina.files.core.remote.RemoteConnection
+import ir.solina.files.core.remote.RemoteProtocol
 import ir.solina.files.core.remote.RemoteEntry
 import ir.solina.files.core.remote.RemoteFileSystem
 import ir.solina.files.core.remote.RemotePaths
@@ -18,6 +20,11 @@ import java.io.OutputStream
 
 class FolderSyncTest {
     @get:Rule val temp = TemporaryFolder()
+    @get:Rule val stateTemp = TemporaryFolder()
+
+    private fun store(host: String = "fixture") = SyncStateStore(stateTemp.root,
+        SyncPair("pair", "Pair", temp.root.path, "server", "/", SyncDirection.TWO_WAY),
+        RemoteConnection("server", "Server", RemoteProtocol.SFTP, host))
 
     private class Server : RemoteFileSystem {
         val records = linkedMapOf("/" to RemoteEntry("/", "/", true, 0, 0))
@@ -28,6 +35,11 @@ class FolderSyncTest {
         var truncate = false
         var afterRead: (() -> Unit)? = null
         var cancel = false
+        var publishSupported = true
+        var beforeRename: ((String, String) -> Unit)? = null
+        var afterRename: ((String, String) -> Unit)? = null
+        var afterStage: (() -> Unit)? = null
+        var corruptStage = false
 
         fun dir(path: String) {
             records[path] = RemoteEntry(RemotePaths.name(path), path, true, 0, 0)
@@ -60,7 +72,22 @@ class FolderSyncTest {
         }
         override fun mkdir(path: String) { writes++; dir(path) }
         override fun delete(path: String, recursive: Boolean) { writes++; bodies.remove(path); records.remove(path) }
-        override fun rename(from: String, to: String) = error("not used")
+        override val syncNoReplaceRename get() = publishSupported
+        override fun uploadForSync(from: InputStream, path: String, onBytes: (Long) -> Unit) {
+            if (path in records) throw IOException("exists")
+            upload(from, path, onBytes)
+            if (corruptStage) file(path, "corrupt")
+            afterStage?.invoke()
+        }
+        override fun rename(from: String, to: String) {
+            beforeRename?.invoke(from, to)
+            if (to in records) throw IOException("exists")
+            val old = records.remove(from) ?: throw IOException("missing")
+            records[to] = old.copy(path = to, name = RemotePaths.name(to))
+            bodies.remove(from)?.let { bodies[to] = it }
+            writes++
+            afterRename?.invoke(from, to)
+        }
     }
 
     private fun local(path: String, text: String, time: Long = 1_000L): File =
@@ -158,7 +185,7 @@ class FolderSyncTest {
         val old = plan(server)
         server.file("/file", "ccc")
         assertThrows(IOException::class.java) {
-            runBlocking { FolderSyncEngine.apply(server, old, mapOf("file" to SyncAction.UPLOAD)) }
+            runBlocking { FolderSyncEngine.apply(server, old, mapOf("file" to SyncAction.UPLOAD), store()) }
         }
         assertEquals(0, server.writes)
         assertEquals("aaa", temp.root.resolve("file").readText())
@@ -168,14 +195,165 @@ class FolderSyncTest {
         local("file", "aaa")
         val server = Server().apply { file("/file", "bbb"); dir("/new"); file("/new/sub", "new") }
         val preview = plan(server)
-        assertThrows(IllegalArgumentException::class.java) { runBlocking { FolderSyncEngine.apply(server, preview, emptyMap()) } }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { FolderSyncEngine.apply(server, preview, emptyMap(), store()) } }
         assertEquals(0, server.writes)
-        val result = FolderSyncEngine.apply(server, preview, mapOf("file" to SyncAction.DOWNLOAD))
+        val result = FolderSyncEngine.apply(server, preview, mapOf("file" to SyncAction.DOWNLOAD), store())
         assertEquals(2, result.copied)
         assertEquals(1, result.directories)
         assertEquals(emptyList<String>(), result.failed)
         assertEquals("bbb", temp.root.resolve("file").readText())
         assertEquals("new", temp.root.resolve("new/sub").readText())
+        assertEquals(0, server.writes)
+    }
+
+    @Test fun verifiedBaselinePersistsAndDistinguishesEdits() = runBlocking {
+        val local = local("a", "initial")
+        val server = Server().apply { file("/a", "initial") }
+        val state = store()
+        val p = FolderSyncEngine.preview(temp.root, server, "/", SyncDirection.TWO_WAY, false, state)
+        FolderSyncEngine.apply(server, p, emptyMap(), state)
+        assertFalse(store().hasPending())
+        assertEquals(1, store().history().size)
+        local.writeText("edited")
+        val next = FolderSyncEngine.preview(temp.root, server, "/", SyncDirection.TWO_WAY, false, store())
+        assertEquals(SyncAction.UPLOAD, next.action("a"))
+        val result = FolderSyncEngine.apply(server, next, emptyMap(), store())
+        assertEquals(1, result.copied)
+        assertEquals("edited", String(server.bodies.getValue("/a")))
+        server.file("/a", "remote edit")
+        val download = FolderSyncEngine.preview(temp.root, server, "/", SyncDirection.TWO_WAY, false, store())
+        assertEquals(SyncAction.DOWNLOAD, download.action("a"))
+        local.writeText("local edit")
+        assertEquals(SyncAction.CONFLICT, FolderSyncEngine.preview(temp.root, server, "/", SyncDirection.TWO_WAY, false, store()).action("a"))
+        assertTrue(store("other").history().isEmpty())
+    }
+
+    @Test fun changedSourceAfterStagingDoesNotReplaceOldTarget() = runBlocking {
+        val local = local("a", "new")
+        val server = Server().apply { file("/a", "old"); afterStage = { local.writeText("bad"); local.setLastModified(1000L) } }
+        val state = store()
+        val result = FolderSyncEngine.apply(server, plan(server), mapOf("a" to SyncAction.UPLOAD), state)
+        assertEquals(0, result.copied)
+        assertTrue(store().hasPending())
+        assertEquals("old", String(server.bodies.getValue("/a")))
+        assertThrows(IOException::class.java) { runBlocking { FolderSyncEngine.recover(temp.root, server, "/", store("changed")) } }
+        server.afterStage = null
+        FolderSyncEngine.recover(temp.root, server, "/", store())
+        assertFalse(store().hasPending())
+        assertEquals(setOf("/a"), server.bodies.keys)
+        assertEquals("bad", local.readText())
+    }
+
+    @Test fun lostReplyAfterParkingRestoresVerifiedOldVersion() = runBlocking {
+        local("a", "new")
+        val server = Server().apply { file("/a", "old") }
+        server.afterRename = { _, to -> if (to.endsWith(".bak")) throw IOException("lost reply") }
+        val result = FolderSyncEngine.apply(server, plan(server), mapOf("a" to SyncAction.UPLOAD), store())
+        assertTrue(result.recoveryPending)
+        assertFalse("/a" in server.bodies)
+        assertTrue(server.bodies.keys.any { it.endsWith(".bak") })
+        server.afterRename = null
+        FolderSyncEngine.recover(temp.root, server, "/", store())
+        assertEquals("old", String(server.bodies.getValue("/a")))
+        assertFalse(store().hasPending())
+        assertTrue(store().history().isEmpty())
+    }
+
+    @Test fun competingPublicationPreservesBothVersions() = runBlocking {
+        local("a", "new")
+        local("z", "later")
+        val server = Server().apply { file("/a", "old") }
+        server.beforeRename = { from, to -> if (from.endsWith(".part") && to == "/a") server.file("/a", "racer") }
+        val result = FolderSyncEngine.apply(server, plan(server), mapOf("a" to SyncAction.UPLOAD), store())
+        assertTrue(result.recoveryPending)
+        assertEquals(1, result.remaining)
+        assertEquals("racer", String(server.bodies.getValue("/a")))
+        assertFalse("/z" in server.bodies)
+        assertEquals("old", String(server.bodies.entries.single { it.key.endsWith(".bak") }.value))
+        assertThrows(IOException::class.java) { runBlocking { FolderSyncEngine.recover(temp.root, server, "/", store()) } }
+        assertThrows(IOException::class.java) { runBlocking { FolderSyncEngine.acknowledgeRecovery(temp.root, server, "/", store()) } }
+        assertTrue(store().hasPending())
+    }
+
+    @Test fun lostReplyAfterPublishingCompletesWithoutReplay() = runBlocking {
+        local("a", "new")
+        val server = Server().apply { file("/a", "old") }
+        server.afterRename = { _, to -> if (to == "/a") throw IOException("lost reply") }
+        val result = FolderSyncEngine.apply(server, plan(server), mapOf("a" to SyncAction.UPLOAD), store())
+        assertTrue(result.recoveryPending)
+        assertEquals("new", String(server.bodies.getValue("/a")))
+        server.afterRename = null
+        FolderSyncEngine.recover(temp.root, server, "/", store())
+        assertFalse(store().hasPending())
+        assertEquals(setOf("/a"), server.bodies.keys)
+        assertEquals(1, store().history().size)
+    }
+
+    @Test fun corruptStageAndUnsafeProtocolAreNotPublished() = runBlocking {
+        local("a", "new")
+        val server = Server().apply { file("/a", "old"); corruptStage = true }
+        val result = FolderSyncEngine.apply(server, plan(server), mapOf("a" to SyncAction.UPLOAD), store())
+        assertTrue(result.recoveryPending)
+        assertEquals("old", String(server.bodies.getValue("/a")))
+        assertThrows(IOException::class.java) { runBlocking { FolderSyncEngine.recover(temp.root, server, "/", store()) } }
+        val part = server.bodies.keys.single { it.endsWith(".part") }
+        server.delete(part, false)
+        FolderSyncEngine.acknowledgeRecovery(temp.root, server, "/", store())
+        assertFalse(store().hasPending())
+        server.publishSupported = false
+        assertEquals(SyncAction.BLOCKED, plan(server, SyncDirection.UPLOAD).action("a"))
+        assertFalse(plan(server).remotePublication)
+    }
+
+    @Test fun approvedMirrorDeletionUsesBackupAndChecksBaseline() = runBlocking {
+        val server = Server().apply { file("/extra", "old") }
+        val result = FolderSyncEngine.apply(server, plan(server, SyncDirection.UPLOAD, true), emptyMap(), store())
+        assertEquals(1, result.deleted)
+        assertTrue(server.bodies.isEmpty())
+        assertFalse(store().hasPending())
+    }
+
+    @Test fun cancellationPreservesJournalAndBlocksNextPreview() = runBlocking {
+        local("a", "new")
+        val server = Server().apply {
+            file("/a", "old")
+            afterStage = { throw CancellationException("interrupted") }
+        }
+        val preview = plan(server)
+        assertThrows(CancellationException::class.java) {
+            runBlocking { FolderSyncEngine.apply(server, preview, mapOf("a" to SyncAction.UPLOAD), store()) }
+        }
+        assertTrue(store().hasPending())
+        assertThrows(IOException::class.java) {
+            runBlocking { FolderSyncEngine.preview(temp.root, server, "/", SyncDirection.TWO_WAY, false, store()) }
+        }
+        assertEquals("old", String(server.bodies.getValue("/a")))
+        server.afterStage = null
+        FolderSyncEngine.recover(temp.root, server, "/", store())
+        assertFalse(store().hasPending())
+    }
+
+    @Test fun localMirrorDeletionAndHistoryCorruptionFailClosed() = runBlocking {
+        val file = local("extra", "old")
+        val server = Server()
+        val p = plan(server, SyncDirection.DOWNLOAD, true)
+        val result = FolderSyncEngine.apply(server, p, emptyMap(), store())
+        assertEquals(1, result.deleted)
+        assertFalse(file.exists())
+        assertTrue(temp.root.listFiles()!!.isEmpty())
+        store().historyFile.writeBytes(byteArrayOf(1, 2, 3))
+        assertThrows(IOException::class.java) {
+            runBlocking { FolderSyncEngine.preview(temp.root, server, "/", SyncDirection.TWO_WAY, false, store()) }
+        }
+        Unit
+    }
+
+    @Test fun approvalWithObsoleteBaselineIsRejected() = runBlocking {
+        local("a", "same")
+        val server = Server().apply { file("/a", "same") }
+        val old = plan(server)
+        FolderSyncEngine.apply(server, old, emptyMap(), store())
+        assertThrows(IOException::class.java) { runBlocking { FolderSyncEngine.apply(server, old, emptyMap(), store()) } }
         assertEquals(0, server.writes)
     }
 

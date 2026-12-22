@@ -86,4 +86,15 @@
     <string name="sync_replace_remote">Заменить на сервере</string>
     <string name="sync_replace_local">Заменить на устройстве</string>
     <string name="sync_replace_count">Будет заменено файлов: %1$d.</string>
+    <string name="sync_recovery_needed">Перед продолжением восстановите прерванную синхронизацию.</string>
+    <string name="sync_recovery_endpoint">Для восстановления верните исходные настройки сервера и папок.</string>
+    <string name="sync_state_error">Не удалось прочитать или сохранить контрольную точку. Дальнейшие изменения остановлены.</string>
+    <string name="sync_remote_publish_unsupported">Сервер не гарантирует переименование без перезаписи. Отправка и удаление файлов на сервере заблокированы; загрузка доступна.</string>
+    <string name="sync_recover">Восстановить синхронизацию</string>
+    <string name="sync_recovery_body">Проверить файлы и безопасно вернуть старую версию либо завершить подтверждённую операцию. Для остальных изменений нужен новый просмотр.</string>
+    <string name="sync_recovery_ack">Восстановлено вручную</string>
+    <string name="sync_recovery_ack_body">Используйте только после проверки и переноса или удаления указанных временных и резервных файлов. Запись истории будет очищена без изменения файлов. Нужен новый просмотр.</string>
+    <string name="sync_recovery_artifacts">Временные или резервные файлы ещё существуют. Проверьте и сохраните их перед подтверждением.</string>
+    <string name="sync_recovered">Восстановление завершено. Перед продолжением проверьте новый просмотр.</string>
+    <string name="sync_done_checkpoint">Копии: %1$d · Папки: %2$d · Удалено: %3$d · Ошибки: %4$d · Не начато: %5$d. %6$s</string>
 </resources>
