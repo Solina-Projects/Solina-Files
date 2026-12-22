@@ -33,7 +33,8 @@ internal object SevenZHeaderCrypto {
         if (!sig.contentEquals(SIGNATURE)) throw IOException(tr(R.string.archive_7z_not_7z))
         val nextHeaderOffset = start.getLong(12)
         val nextHeaderSize = start.getLong(20)
-        if (nextHeaderSize <= 0 || nextHeaderSize > Int.MAX_VALUE) throw IOException(tr(R.string.archive_7z_header_size))
+        if (nextHeaderSize <= 0 || nextHeaderSize > (16L shl 20) || nextHeaderOffset < 0 ||
+            nextHeaderOffset > channel.size() - START_HEADER_SIZE - nextHeaderSize) throw IOException(tr(R.string.archive_7z_header_size))
 
         val header = ByteBuffer.allocate(nextHeaderSize.toInt())
         channel.position(START_HEADER_SIZE + nextHeaderOffset)

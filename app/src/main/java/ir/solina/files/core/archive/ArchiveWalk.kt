@@ -29,21 +29,38 @@ internal class ArchiveWalk private constructor(
     private val to: FileAccess, private val selection: ArchiveSelection?,
     private val job: Job?, private val progress: (OpProgress.Running) -> Unit,
     private val verify: Boolean = false, private val single: Boolean = false,
+    private val extended: Boolean = false, private val originals: List<File> = listOf(source),
+    private val splitZip: List<File> = emptyList(),
 ) : ArchiveSink {
     companion object {
         const val MAX_ENTRIES = 50_000
         const val MAX_FILE = 4L shl 30
         const val MAX_TOTAL = 8L shl 30
-        fun index(file: File, from: FileAccess, tar: Boolean, native: Boolean = BuildConfig.NATIVE_UNPACK): List<ArchiveEntry> {
-            val walk = ArchiveWalk(file, tar, null, LocalFileAccess, null, null, {})
+        fun extendedIndex(volume: ArchiveVolumes.Resolved, password: CharArray?, native: Boolean = BuildConfig.NATIVE_UNPACK): List<ArchiveEntry> {
+            val walk = ArchiveWalk(volume.file, false, null, LocalFileAccess, null, null, {}, extended = true, originals = volume.originals)
+            walk.readExtended(volume, password, native)
+            return walk.entries
+        }
+
+        fun extended(volume: ArchiveVolumes.Resolved, dest: File?, to: FileAccess, password: CharArray?,
+                     selection: ArchiveSelection?, job: Job?, native: Boolean = BuildConfig.NATIVE_UNPACK,
+                     progress: (OpProgress.Running) -> Unit): Int {
+            val walk = ArchiveWalk(volume.file, false, dest, to, selection, job, progress, verify = dest == null,
+                extended = true, originals = volume.originals)
+            walk.readExtended(volume, password, native)
+            return walk.completed
+        }
+
+        fun index(file: File, from: FileAccess, tar: Boolean, native: Boolean = BuildConfig.NATIVE_UNPACK, splitZip: List<File> = emptyList()): List<ArchiveEntry> {
+            val walk = ArchiveWalk(file, tar, null, LocalFileAccess, null, null, {}, splitZip = splitZip)
             walk.read(from, null, native)
             return walk.entries
         }
 
         fun extract(file: File, from: FileAccess, tar: Boolean, dest: File, to: FileAccess,
                     password: CharArray?, selection: ArchiveSelection?, job: Job?,
-                    native: Boolean = BuildConfig.NATIVE_UNPACK, progress: (OpProgress.Running) -> Unit): Int {
-            val walk = ArchiveWalk(file, tar, dest, to, selection, job, progress)
+                    native: Boolean = BuildConfig.NATIVE_UNPACK, originals: List<File> = listOf(file), splitZip: List<File> = emptyList(), progress: (OpProgress.Running) -> Unit): Int {
+            val walk = ArchiveWalk(file, tar, dest, to, selection, job, progress, originals = originals, splitZip = splitZip)
             walk.read(from, password, native)
             return walk.completed
         }
@@ -56,8 +73,8 @@ internal class ArchiveWalk private constructor(
         }
 
         fun verify(file: File, from: FileAccess, tar: Boolean, single: Boolean, password: CharArray?, job: Job?,
-                   native: Boolean = BuildConfig.NATIVE_UNPACK, progress: (OpProgress.Running) -> Unit): Int {
-            val walk = ArchiveWalk(file, tar, null, LocalFileAccess, null, job, progress, verify = true, single = single)
+                   native: Boolean = BuildConfig.NATIVE_UNPACK, splitZip: List<File> = emptyList(), progress: (OpProgress.Running) -> Unit): Int {
+            val walk = ArchiveWalk(file, tar, null, LocalFileAccess, null, job, progress, verify = true, single = single, splitZip = splitZip)
             val before = file.lastModified() to file.length()
             walk.read(from, password, native)
             if (before != (file.lastModified() to file.length())) walk.reject()
@@ -65,6 +82,7 @@ internal class ArchiveWalk private constructor(
         }
     }
 
+    private val protectedPaths by lazy { (originals + source).map { it.canonicalPath }.toHashSet() }
     private val entries = ArrayList<ArchiveEntry>()
     private val seen = HashSet<String>()
     private var count = 0
@@ -89,7 +107,7 @@ internal class ArchiveWalk private constructor(
             if (dest != null && (!dest.isDirectory || to.isSymlink(dest) || dest.canonicalPath != dest.absolutePath)) reject()
             val name = source.name.lowercase()
             val supportedCodec = listOf(".gz", ".tgz", ".xz", ".txz", ".zst", ".zstd").any { name.endsWith(it) }
-            if (native && from === LocalFileAccess && when {
+            if (native && splitZip.isEmpty() && from === LocalFileAccess && when {
                     single -> supportedCodec
                     tar -> name.endsWith(".tar") || supportedCodec
                     else -> true
@@ -110,8 +128,124 @@ internal class ArchiveWalk private constructor(
         }
     }
 
+    private fun readExtended(volume: ArchiveVolumes.Resolved, password: CharArray?, native: Boolean) {
+        try {
+            if (dest != null && (!dest.isDirectory || to.isSymlink(dest) || dest.canonicalPath != dest.absolutePath)) reject()
+            volume.check()
+            val mode = if (verify) 2 else if (dest != null) 1 else 0
+            val pw = password?.takeIf { it.isNotEmpty() }?.let(::String)
+            if (RarArchive.isRar(source.name)) {
+                if (volume.access !== LocalFileAccess) reject()
+                if (mode == 1) {
+                    val headers = extendedIndex(volume, password, native)
+                    if (pw == null && headers.any { it.encrypted && (selection == null || selection.target(it.path) != null) }) throw PasswordRequiredException(source.name)
+                    val preflight = ArchiveWalk(source, false, null, LocalFileAccess, selection, job, {},
+                        verify = true, extended = true, originals = volume.originals)
+                    val checked = NativeBridge.tryRar(source.absolutePath, pw, 2, preflight)
+                    if (checked != 0) throw RarArchive.failure(checked, source.name)
+                    volume.check()
+                }
+                val code = NativeBridge.tryRar(source.absolutePath, pw, mode, this)
+                if (code != 0) throw RarArchive.failure(code, source.name)
+            } else {
+                val result = if (native && volume.access === LocalFileAccess)
+                    NativeBridge.trySevenZ(source.absolutePath, pw, mode, this) else 0
+                when (result) {
+                    1 -> Unit
+                    0 -> { if (count != 0) reject(); readSevenZ(volume.access, password) }
+                    -2 -> throw PasswordRequiredException(source.name)
+                    -3 -> if (pw == null) throw PasswordRequiredException(source.name) else throw WrongPasswordException(source.name)
+                    -4 -> limit()
+                    else -> reject()
+                }
+            }
+            volume.check()
+        } finally {
+            try { stream?.close() } finally { part?.delete(); SevenZKeys.clear() }
+        }
+    }
+
+    /** Compatibility decoder for codecs not available in Rust and special-access channels. */
+    private fun readSevenZ(from: FileAccess, password: CharArray?) {
+        val boundedAes = org.apache.commons.compress.archivers.sevenz.SolinaAesDecoder.install()
+        if (!boundedAes && password != null) throw IOException(tr(R.string.archive_unsupported, source.name))
+        fun decodingFailure(e: IOException): IOException = when {
+            e is org.apache.commons.compress.PasswordRequiredException -> PasswordRequiredException(source.name)
+            password != null -> WrongPasswordException(source.name)
+            else -> e
+        }
+        fun open(): org.apache.commons.compress.archivers.sevenz.SevenZFile {
+            val channel = from.openReadChannel(source)
+            try {
+                return org.apache.commons.compress.archivers.sevenz.SevenZFile.builder()
+                    .setSeekableByteChannel(channel).setMaxMemoryLimitKiB(65536)
+                    .apply { if (password != null) setPassword(password) }.get()
+            } catch (e: Throwable) {
+                runCatching { channel.close() }
+                throw if (e is IOException) decodingFailure(e) else e
+            }
+        }
+        fun entry(e: org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry): ArchiveEntry {
+            val attrs = e.windowsAttributes
+            if (e.isAntiItem || (e.hasWindowsAttributes && (attrs and 0x400 != 0 ||
+                    (attrs ushr 16 and 0xf000) !in listOf(0, 0x8000, 0x4000)))) reject()
+            return ArchiveEntry(e.name, e.isDirectory, if (e.hasStream()) e.size else 0,
+                time = if (e.hasLastModifiedDate) e.lastModifiedDate.time else 0)
+        }
+        try {
+            val listing = dest == null && !verify
+            val metadata = ArchiveWalk(source, false, null, LocalFileAccess, null, job, {}, extended = true)
+            open().use { seven ->
+                var bytes = 0L
+                for (e in seven.entries) {
+                    val header = entry(e)
+                    if (!listing) {
+                        if (header.size < 0 || header.size > MAX_FILE || header.size > MAX_TOTAL - bytes) limit()
+                        bytes += header.size
+                    }
+                    if (listing) accept(header) else metadata.accept(header)
+                }
+            }
+            if (listing) return
+            val before = source.length() to source.lastModified()
+            fun decode(publish: Boolean) {
+                open().use { seven ->
+                    while (true) {
+                        checkpoint()
+                        val e = try { seven.nextEntry } catch (e: IOException) { throw decodingFailure(e) } ?: break
+                        val header = entry(e)
+                        val take = publish && accept(header)
+                        var left = header.size
+                        val crc = CRC32()
+                        while (true) {
+                            checkpoint()
+                            val n = try { seven.read(buffer) } catch (e: IOException) { throw decodingFailure(e) }
+                            if (n < 0) break
+                            left -= n
+                            if (left < 0) reject()
+                            crc.update(buffer, 0, n)
+                            if (take) write(buffer, n)
+                        }
+                        if (left != 0L || (e.hasCrc && crc.value != e.crcValue)) {
+                            if (password != null) throw WrongPasswordException(source.name)
+                            reject()
+                        }
+                        if (take) finish()
+                    }
+                }
+            }
+            if (dest != null) {
+                decode(false)
+                if (before != (source.length() to source.lastModified())) reject()
+            }
+            decode(true)
+        } catch (_: org.apache.commons.compress.PasswordRequiredException) {
+            throw PasswordRequiredException(source.name)
+        }
+    }
+
     override fun begin(name: String, size: Long, packed: Long, time: Long, flags: Int): Boolean {
-        val millis = if (tar || single || time == 0L) time else calendar.run {
+        val millis = if (tar || single || extended || time == 0L) time else calendar.run {
             clear()
             set(1980 + (time shr 25).toInt(), ((time shr 21).toInt() and 15) - 1,
                 (time shr 16).toInt() and 31, (time shr 11).toInt() and 31,
@@ -136,6 +270,7 @@ internal class ArchiveWalk private constructor(
             return false
         }
         if (verify) {
+            if (selection != null && selection.target(clean) == null) return false
             progress(OpProgress.Running(clean, 0, 0, completed, 0))
             if (entry.isDirectory) { completed++; return false }
             startSize(entry.size)
@@ -146,7 +281,7 @@ internal class ArchiveWalk private constructor(
         val out = to.child(root, mapped)
         if (out.canonicalPath != out.absolutePath || to.isSymlink(out) ||
             !out.absolutePath.startsWith(root.absolutePath.trimEnd('/') + "/") ||
-            out.canonicalPath == source.canonicalPath) reject()
+            out.canonicalPath in protectedPaths) reject()
         progress(OpProgress.Running(clean, 0, 0, completed, 0))
         if (entry.isDirectory) {
             if (!out.isDirectory && !out.mkdirs()) reject()
@@ -223,7 +358,9 @@ internal class ArchiveWalk private constructor(
 
     private fun readZip(from: FileAccess, password: CharArray?) {
         val headers = linkedMapOf<String, ArchiveEntry>()
-        ZipFile.builder().setSeekableByteChannel(from.openReadChannel(source)).get().use { zip ->
+        val channel = if (splitZip.isEmpty()) from.openReadChannel(source)
+            else org.apache.commons.compress.archivers.zip.ZipSplitReadOnlySeekableByteChannel.forFiles(*splitZip.toTypedArray())
+        channel.use { input -> ZipFile.builder().setSeekableByteChannel(input).get().use { zip ->
             var chars = 0L
             for (e in zip.entries.asSequence()) {
                 job?.ensureActive()
@@ -239,8 +376,21 @@ internal class ArchiveWalk private constructor(
                 }
                 return
             }
-        }
+        } }
         if (password == null) throw PasswordRequiredException(source.name)
+        if (splitZip.isNotEmpty()) {
+            net.lingala.zip4j.ZipFile(source, password).use { zip ->
+                for (e in zip.fileHeaders) {
+                    val header = headers.remove(e.fileName) ?: reject()
+                    if (accept(header)) {
+                        val input = try { zip.getInputStream(e) } catch (_: IOException) { throw WrongPasswordException(source.name) }
+                        input.use { pipe(it) } // Zip4j checks CRC or AES authentication at the stream boundary.
+                    }
+                }
+                if (headers.isNotEmpty()) reject()
+            }
+            return
+        }
         var decoded = 0L
         ZipInputStream(from.openInput(source).buffered(), password).use { zip ->
             while (true) {

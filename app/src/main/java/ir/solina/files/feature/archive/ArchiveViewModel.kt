@@ -69,9 +69,10 @@ data class ArchiveUiState(
     val build: ir.solina.files.core.build.BuildRun? = null,
     val message: String? = null,
     val totalEntries: Int = 0,
+    val splitVolume: Boolean = false,
 ) {
     val name: String get() = File(path).name
-    val canUpdate: Boolean get() = ArchiveReader.canUpdate(name)
+    val canUpdate: Boolean get() = ArchiveReader.canUpdate(name) && !splitVolume
     val isApk: Boolean get() = name.lowercase().endsWith(".apk")
     val atRoot: Boolean get() = dir.isEmpty()
 }
@@ -107,8 +108,10 @@ class ArchiveViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
             val file = File(path)
-            val result = runCatching { withContext(Dispatchers.IO) { ArchiveReader.list(file, password) } }
-            result.onSuccess { list ->
+            val result = runCatching { withContext(Dispatchers.IO) {
+                ArchiveReader.list(file, password) to ir.solina.files.core.archive.ArchiveVolumes.isVolume(file)
+            } }
+            result.onSuccess { (list, split) ->
                 tree = ArchiveTree(list)
                 stamp = file.lastModified()
                 val dir = _state.value.dir.takeIf { keepDir && tree.isDirectory(it) } ?: ""
@@ -121,6 +124,7 @@ class ArchiveViewModel(app: Application) : AndroidViewModel(app) {
                         wrongPassword = false,
                         selected = it.selected.filterTo(HashSet()) { s -> tree[s] != null },
                         totalEntries = tree.size,
+                        splitVolume = split,
                     )
                 }
             }.onFailure { e ->

@@ -138,6 +138,17 @@ object NativeBridge {
         createArchive(paths, destination, temporary, format, level, progress)
     } catch (_: UnsatisfiedLinkError) { 0 }
 
+    private external fun walkRar(path: String, password: String?, mode: Int, sink: ArchiveSink): Int
+    internal fun tryRar(path: String, password: String?, mode: Int, sink: ArchiveSink): Int =
+        if (!ensureLoaded()) -1 else try { walkRar(path, password, mode, sink) }
+        catch (_: UnsatisfiedLinkError) { -1 }
+
+    private external fun walkSevenZ(path: String, password: String?, mode: Int, sink: ArchiveSink): Int
+
+    internal fun trySevenZ(path: String, password: String?, mode: Int, sink: ArchiveSink): Int =
+        if (!ensureLoaded()) 0 else try { walkSevenZ(path, password, mode, sink) }
+        catch (_: UnsatisfiedLinkError) { 0 }
+
     private external fun walkArchive(path: String, tar: Boolean, extracting: Boolean, sink: ArchiveSink): Int
 
     internal fun tryArchive(path: String, tar: Boolean, extracting: Boolean, sink: ArchiveSink): Int =

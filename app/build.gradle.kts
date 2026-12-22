@@ -51,6 +51,9 @@ android {
         vectorDrawables { useSupportLibrary = true }
     }
 
+    // Share the real RAR regression fixtures with the native test suite.
+    sourceSets.getByName("androidTest").assets.srcDir(rootProject.file("native/tests/fixtures"))
+
     signingConfigs {
         if (hasReleaseKeystore) {
             create("release") {

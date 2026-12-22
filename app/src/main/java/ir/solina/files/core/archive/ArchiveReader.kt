@@ -4,7 +4,6 @@ import ir.solina.files.R
 import ir.solina.files.core.fs.FileAccess
 import ir.solina.files.core.fs.LocalFileAccess
 import ir.solina.files.core.i18n.tr
-import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import java.io.File
 
 object ArchiveReader {
@@ -39,59 +38,28 @@ object ArchiveReader {
     fun canUpdate(name: String) = isZip(name)
 
     fun list(file: File, password: CharArray? = null, access: FileAccess = LocalFileAccess): List<ArchiveEntry> {
-        // Batch B1: a volume part is listed through its joined single archive.
-        val joined = ArchiveVolumes.resolveJoinedIfPart(file)
-        val isVolume = joined !== file
-        val cacheable = (password == null || password.isEmpty()) && !isVolume
+        val cacheable = (password == null || password.isEmpty()) && !ArchiveVolumes.isVolume(file)
         val key = ListCacheKey(file.absolutePath, file.lastModified(), file.length())
-        if (cacheable) {
-            synchronized(listCache) { listCache[key]?.let { return it } }
-        }
-        val file = joined
-        val name = file.name.lowercase()
-        val entries: List<ArchiveEntry> = when {
-            isZip(name) -> ArchiveWalk.index(file, access, false)
-            name.endsWith(".7z") -> listSevenZ(file, password, access)
-            RarArchive.isRar(name) -> {
-                val readable = RarArchive.readable(file, access)
-                try {
-                    RarArchive.list(readable.path, password, file.name).map { it.toEntry() }
-                } finally {
-                    readable.cleanup()
+        if (cacheable) synchronized(listCache) { listCache[key]?.let { return it } }
+        val entries = ArchiveVolumes.resolve(file, access).use { volume ->
+            val resolved = volume.file
+            val name = resolved.name.lowercase()
+            val result = when {
+                isZip(name) -> ArchiveWalk.index(resolved, volume.access, false, splitZip = volume.splitZip)
+                name.endsWith(".7z") || RarArchive.isRar(name) -> ArchiveWalk.extendedIndex(volume, password)
+                tarballSuffixes.any { name.endsWith(it) } -> ArchiveWalk.index(resolved, volume.access, true)
+                singleSuffixes.any { name.endsWith(it) } -> {
+                    val suffix = singleSuffixes.first { name.endsWith(it) }
+                    listOf(ArchiveEntry(resolved.name.dropLast(suffix.length).ifEmpty { "${resolved.name}.out" }, false, -1, resolved.length(), resolved.lastModified()))
                 }
+                else -> throw IllegalArgumentException(tr(R.string.archive_unsupported, resolved.name))
             }
-            tarballSuffixes.any { name.endsWith(it) } -> ArchiveWalk.index(file, access, true)
-            singleSuffixes.any { name.endsWith(it) } -> {
-                val suffix = singleSuffixes.first { name.endsWith(it) }
-                listOf(ArchiveEntry(file.name.dropLast(suffix.length).ifEmpty { "${file.name}.out" }, false, -1, file.length(), file.lastModified()))
-            }
-            else -> throw IllegalArgumentException(tr(R.string.archive_unsupported, file.name))
+            volume.check()
+            result
         }
         if (cacheable && entries.size <= 5000 && entries.sumOf { it.path.length.toLong() } <= 500000) {
             synchronized(listCache) { listCache[key] = entries }
         }
         return entries
-    }
-
-    private fun listSevenZ(file: File, password: CharArray?, access: FileAccess): List<ArchiveEntry> = try {
-        SevenZFile.builder().setSeekableByteChannel(access.openReadChannel(file))
-            .apply { if (password != null && password.isNotEmpty()) setPassword(password) }
-            .get().use { sevenZ ->
-                sevenZ.entries.map { e ->
-                    ArchiveEntry(
-                        path = e.name,
-                        isDirectory = e.isDirectory,
-                        size = if (e.hasStream()) e.size else 0,
-                        time = if (e.hasLastModifiedDate) e.lastModifiedDate.time else 0,
-                    )
-                }
-            }
-    } catch (e: org.apache.commons.compress.PasswordRequiredException) {
-        throw PasswordRequiredException(file.name)
-    } catch (e: java.io.IOException) {
-        if (password != null && password.isNotEmpty()) throw WrongPasswordException(file.name)
-        throw e
-    } finally {
-        SevenZKeys.clear()
     }
 }

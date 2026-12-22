@@ -11,7 +11,11 @@ object SevenZKeys {
 
     private const val CACHE_SIZE = 8
     private val cache = object : LinkedHashMap<String, ByteArray>(CACHE_SIZE, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?) = size > CACHE_SIZE
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean {
+            if (size <= CACHE_SIZE) return false
+            eldest?.value?.fill(0)
+            return true
+        }
     }
 
     @Volatile

@@ -1,6 +1,7 @@
 mod archive_codec;
 mod pack;
 mod unpack;
+mod seven;
 mod trash;
 mod rename;
 mod moving;
@@ -323,11 +324,12 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_rarLi
 ) -> jobjectArray {
     let null = std::ptr::null_mut();
     let Some(path) = java_string(&mut env, &path) else { return null };
-    let password = if password.is_null() { None } else { java_string(&mut env, &password) };
+    let mut password = if password.is_null() { None } else { java_string(&mut env, &password) };
     let (code, flags, entries) = match rar::list(&path, password.as_deref()) {
         Ok((flags, entries)) => (0, flags, entries),
         Err(code) => (code, 0, Vec::new()),
     };
+    if let Some(ref mut password) = password { password.zeroize(); }
     let _ = env.set_int_array_region(&status, 0, &[code, flags as jint]);
     if code != 0 {
         return null;
@@ -353,12 +355,14 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_rarEx
     sink: JObject<'local>,
 ) -> jint {
     let Some(path) = java_string(&mut env, &path) else { return rar::BAD_PATH };
-    let password = if password.is_null() { None } else { java_string(&mut env, &password) };
+    let mut password = if password.is_null() { None } else { java_string(&mut env, &password) };
     let mut jni_sink = match JniSink::new(&mut env, &sink) {
         Some(s) => s,
         None => return rar::SINK_ERROR,
     };
-    rar::extract(&path, password.as_deref(), &mut jni_sink)
+    let result = rar::extract(&path, password.as_deref(), &mut jni_sink);
+    if let Some(ref mut password) = password { password.zeroize(); }
+    result
 }
 
 struct JniSink<'a, 'local> {
@@ -842,12 +846,19 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_walkA
 ) -> jint {
     let Some(path) = java_string(&mut env, &path) else { return -1 };
     let Ok(buffer) = env.new_byte_array(65536) else { return -1 };
-    let result = unpack::walk(&path, tar != 0, extracting != 0, |event| {
+    let result = unpack::walk(&path, tar != 0, extracting != 0, |event|
+        archive_event(&mut env, &sink, &buffer, event));
+    match result { Ok(()) => 1, Err(e) if e.kind()==io::ErrorKind::Unsupported => 0, Err(_) => -1 }
+}
+
+fn archive_event(
+    env: &mut JNIEnv, sink: &JObject, buffer: &JByteArray, event: unpack::Event<'_>,
+) -> Option<bool> {
         use unpack::Event::*;
         match event {
             Header(name, size, packed, time, flags) => {
                 let s = env.new_string(name).ok()?;
-                let answer = env.call_method(&sink,"begin","(Ljava/lang/String;JJJI)Z",
+                let answer = env.call_method(sink,"begin","(Ljava/lang/String;JJJI)Z",
                     &[JValue::Object(&s),JValue::Long(size),JValue::Long(packed),JValue::Long(time),JValue::Int(flags)]).ok()?.z().ok()?;
                 env.delete_local_ref(s).ok()?;
                 Some(answer)
@@ -855,15 +866,38 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_walkA
             Data(bytes) => {
                 // Java bytes have identical layout and signed representation.
                 let signed = unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast::<i8>(), bytes.len()) };
-                env.set_byte_array_region(&buffer,0,signed).ok()?;
-                env.call_method(&sink,"write","([BI)V",&[JValue::Object(&buffer),JValue::Int(bytes.len() as i32)]).ok()?;
+                env.set_byte_array_region(buffer,0,signed).ok()?;
+                env.call_method(sink,"write","([BI)V",&[JValue::Object(buffer),JValue::Int(bytes.len() as i32)]).ok()?;
                 Some(true)
             }
-            End => { env.call_method(&sink,"finish","()V",&[]).ok()?; Some(true) }
-            Check => { env.call_method(&sink,"checkpoint","()V",&[]).ok()?; Some(true) }
+            End => { env.call_method(sink,"finish","()V",&[]).ok()?; Some(true) }
+            Check => { env.call_method(sink,"checkpoint","()V",&[]).ok()?; Some(true) }
         }
-    });
-    match result { Ok(()) => 1, Err(e) if e.kind()==io::ErrorKind::Unsupported => 0, Err(_) => -1 }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_walkRar(
+    mut env: JNIEnv, _this: JObject, path: JString, password: JString, mode: jint, sink: JObject,
+) -> jint {
+    let Some(path) = java_string(&mut env, &path) else { return rar::BAD_PATH };
+    let mut password = if password.is_null() { None } else { java_string(&mut env, &password) };
+    let Ok(buffer) = env.new_byte_array(65536) else { return rar::SINK_ERROR };
+    let result = rar::walk(&path, password.as_deref(), mode, |event| archive_event(&mut env, &sink, &buffer, event));
+    if let Some(ref mut password) = password { password.zeroize(); }
+    result
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_walkSevenZ(
+    mut env: JNIEnv, _this: JObject, path: JString, password: JString, mode: jint, sink: JObject,
+) -> jint {
+    let Some(path) = java_string(&mut env, &path) else { return -1 };
+    let mut password = if password.is_null() { None } else { java_string(&mut env, &password) };
+    let Ok(buffer) = env.new_byte_array(65536) else { return -1 };
+    let result = seven::walk(&path, password.as_deref(), mode, |event|
+        archive_event(&mut env, &sink, &buffer, event));
+    if let Some(ref mut password) = password { password.zeroize(); }
+    result
 }
 
 #[no_mangle]
