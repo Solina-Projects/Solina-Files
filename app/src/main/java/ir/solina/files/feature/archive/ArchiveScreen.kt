@@ -233,6 +233,13 @@ fun ArchiveScreen(
                                 if (s.isApk) {
                                     DropdownMenuItem(text = { Text(stringResource(R.string.common_sign_apk)) }, onClick = { menu = false; actions.onSignApk(s.path) })
                                 }
+                                if (ArchiveManager.supportsTest(s.name)) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.archive_test_integrity)) },
+                                        enabled = !s.loading && s.task == null,
+                                        onClick = { menu = false; vm.testIntegrity() },
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.archive_show_in_files)) },
                                     onClick = { menu = false; actions.onLocate(File(s.path).parent ?: "/", s.path) },
@@ -256,7 +263,7 @@ fun ArchiveScreen(
         }
     }
 
-    s.task?.let { TaskOverlay(it) }
+    s.task?.let { TaskOverlay(it, cancel = vm::cancelIntegrityTest, cancelOnly = s.testingIntegrity) }
     s.build?.let { ir.solina.files.feature.build.BuildDialog(it, onClose = vm::closeBuild) }
 
     s.encodeError?.takeIf { s.build == null }?.let { err ->
@@ -327,7 +334,8 @@ fun ArchiveScreen(
             onDismiss = {
                 dialog = ArchiveDialog.None
                 pendingOpen = null
-                if (s.passwordNeeded && s.totalEntries == 0) actions.onBack()
+                vm.dismissIntegrityPassword()
+                if (vm.state.value.passwordNeeded && s.totalEntries == 0) actions.onBack()
             },
         )
         ArchiveDialog.LeaveApk -> AlertDialog(

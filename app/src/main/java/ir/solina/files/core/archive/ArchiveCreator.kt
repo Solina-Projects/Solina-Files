@@ -2,6 +2,8 @@ package ir.solina.files.core.archive
 
 import androidx.annotation.StringRes
 import ir.solina.files.R
+import ir.solina.files.BuildConfig
+import ir.solina.files.core.nativebridge.NativeBridge
 
 import ir.solina.files.core.fs.FileAccess
 import ir.solina.files.core.fs.FsUtil
@@ -10,6 +12,10 @@ import ir.solina.files.core.fs.OpProgress
 import ir.solina.files.core.i18n.tr
 import ir.solina.files.core.model.FileItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +43,8 @@ import org.tukaani.xz.XZOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.io.InputStream
+import java.util.UUID
 import java.nio.ByteBuffer
 import java.nio.channels.SeekableByteChannel
 import net.lingala.zip4j.model.enums.CompressionLevel as Zip4jLevel
@@ -49,16 +57,34 @@ enum class ArchiveFormat(val label: String, val extension: String, val supportsP
     TAR_BZ2("TAR.BZ2", ".tar.bz2", supportsPassword = false, supportsLevel = true),
     TAR_XZ("TAR.XZ", ".tar.xz", supportsPassword = false, supportsLevel = true),
     TAR_ZST("TAR.ZST", ".tar.zst", supportsPassword = false, supportsLevel = true),
+    GZIP("GZIP", ".gz", supportsPassword = false, supportsLevel = true),
+    XZ("XZ", ".xz", supportsPassword = false, supportsLevel = true),
+    ZSTANDARD("Zstandard", ".zst", supportsPassword = false, supportsLevel = true),
     ;
+
+    val singleFile: Boolean get() = this == GZIP || this == XZ || this == ZSTANDARD
+
+    internal val nativeId: Int get() = when (this) {
+        ZIP -> 0
+        TAR -> 1
+        TAR_GZ -> 2
+        TAR_XZ -> 3
+        TAR_ZST -> 4
+        GZIP -> 5
+        XZ -> 6
+        ZSTANDARD -> 7
+        else -> -1
+    }
 
     fun defaultName(item: FileItem): String {
         val dot = item.name.lastIndexOf('.')
-        val base = if (!item.isDirectory && dot > 0) item.name.substring(0, dot) else item.name
+        val base = if (!singleFile && !item.isDirectory && dot > 0) item.name.substring(0, dot) else item.name
         return base + extension
     }
 
     fun fileName(name: String): String {
         val trimmed = name.trim()
+        if (singleFile) return if (trimmed.endsWith(extension, ignoreCase = true)) trimmed else trimmed + extension
         val known = entries.map { it.extension }.sortedByDescending { it.length }
             .firstOrNull { trimmed.endsWith(it, ignoreCase = true) && trimmed.length > it.length }
         return (if (known != null) trimmed.dropLast(known.length) else trimmed) + extension
@@ -120,7 +146,12 @@ object ArchiveCreator {
         emit(OpProgress.Finished(created.size, failed, created = created))
     }.flowOn(Dispatchers.IO)
 
-    internal data class Work(val file: File?, val entryName: String, val isDir: Boolean)
+    internal data class Work(val file: File?, val entryName: String, val isDir: Boolean) {
+        val size: Long = if (isDir) 0 else file?.length() ?: -1
+        val modified: Long = file?.lastModified() ?: -1
+        fun unchanged(access: FileAccess): Boolean = file != null && !access.isSymlink(file) &&
+            file.isDirectory == isDir && (isDir || (file.isFile && file.length() == size)) && file.lastModified() == modified
+    }
 
     private suspend fun FlowCollector<OpProgress>.write(
         items: List<FileItem>,
@@ -130,21 +161,101 @@ object ArchiveCreator {
         to: FileAccess,
     ): Int {
         val work = mutableListOf<Work>()
+        val job = currentCoroutineContext()[Job]
         for (item in items) {
             val f = from.file(item.path)
-            collectWork(f, f.name, from, work)
+            collectWork(f, f.name, from, work, job)
         }
-        try {
-            when (options.format) {
-                ArchiveFormat.ZIP -> if (options.encrypted) zipAes(work, dest, options, from, to) else zip(work, dest, options, from, to)
-                ArchiveFormat.SEVEN_Z -> sevenZ(work, dest, options, from, to)
-                else -> tar(work, dest, options, from, to)
+        if (work.isEmpty() || (options.format.singleFile && (work.size != 1 || work.single().isDir))) {
+            throw IOException(tr(R.string.archive_single_file_required))
+        }
+        if (work.map { it.entryName.trimEnd('/') }.toSet().size != work.size ||
+            work.sumOf { it.entryName.length.toLong() } > 4_000_000L ||
+            work.any { it.isDir && it.file?.let { dir -> dest.canonicalPath.startsWith(dir.canonicalPath.trimEnd('/') + "/") } == true }) {
+            throw IOException(tr(R.string.archive_unsafe_or_damaged))
+        }
+        var bytes = 0L
+        for (w in work) if (!w.isDir) {
+            val size = w.size
+            if (size < 0 || size > ArchiveWalk.MAX_FILE || size > ArchiveWalk.MAX_TOTAL - bytes) {
+                throw IOException(tr(R.string.archive_unpack_limit))
             }
-        } catch (e: Throwable) {
-            runCatching { FsUtil.deleteRecursively(dest, to) }
-            throw e
+            bytes += size
+        }
+        val parent = dest.parentFile ?: throw IOException(dest.path)
+        val partName = ".solina-${UUID.randomUUID()}.part"
+        if (BuildConfig.NATIVE_PACK && from === LocalFileAccess && to === LocalFileAccess &&
+            !options.encrypted && options.format.nativeId >= 0) {
+            val result = createNative(work, dest, partName, options)
+            if (result == 1) return work.size
+            if (result != 0) throw IOException(tr(R.string.archive_create_failed_safe))
+        }
+        // Compatibility codecs use a sibling too. Never delete the final
+        // destination on failure (it may have appeared since the initial check).
+        val part = to.child(parent, partName)
+        if (!part.createNewFile()) throw IOException(tr(R.string.archive_create_failed_safe))
+        try {
+            when {
+                options.format == ArchiveFormat.ZIP -> if (options.encrypted) zipAes(work, part, options, from, to) else zip(work, part, options, from, to)
+                options.format == ArchiveFormat.SEVEN_Z -> sevenZ(work, part, options, from, to)
+                options.format.singleFile -> single(work.single(), part, options, from, to)
+                else -> tar(work, part, options, from, to)
+            }
+            currentCoroutineContext().ensureActive()
+            if (work.any { !it.unchanged(from) }) throw IOException(tr(R.string.archive_create_failed_safe))
+            if (to === LocalFileAccess) java.io.RandomAccessFile(part, "rw").use { it.fd.sync() }
+            if (FsUtil.exists(dest, to) || !part.renameTo(dest)) throw IOException(tr(R.string.archive_create_failed_safe))
+        } finally {
+            part.delete()
         }
         return work.size
+    }
+
+    private suspend fun FlowCollector<OpProgress>.createNative(
+        work: List<Work>, dest: File, part: String, options: ArchiveOptions,
+    ): Int = coroutineScope {
+        val events = Channel<OpProgress>(Channel.CONFLATED)
+        val worker = async(Dispatchers.IO) {
+            val job = coroutineContext[Job]
+            var last = -1
+            try {
+                NativeBridge.tryCreateArchive(
+                    work.flatMap { listOf(requireNotNull(it.file).absolutePath, it.entryName) }.toTypedArray(),
+                    dest.absolutePath, part, options.format.nativeId, options.level.ordinal,
+                ) { index ->
+                    job?.ensureActive()
+                    if (index != last && index in work.indices) {
+                        last = index
+                        events.trySend(OpProgress.Running(work[index].entryName, index.toLong(), work.size.toLong(), index, work.size))
+                    }
+                }
+            } finally { events.close() }
+        }
+        for (event in events) emit(event)
+        worker.await()
+    }
+
+    private suspend fun copy(input: InputStream, output: OutputStream) {
+        val buffer = ByteArray(BUFFER)
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val n = input.read(buffer)
+            if (n < 0) return
+            output.write(buffer, 0, n)
+        }
+    }
+
+    private suspend fun FlowCollector<OpProgress>.single(w: Work, dest: File, o: ArchiveOptions, from: FileAccess, to: FileAccess) {
+        progress(0, 1, w)
+        to.openOutput(dest).buffered().use { raw ->
+            val output = when (o.format) {
+                ArchiveFormat.GZIP -> GzipCompressorOutputStream(raw, GzipParameters().apply { compressionLevel = deflateLevel(o.level) })
+                ArchiveFormat.XZ -> XZOutputStream(raw, lzma2Options(o.level))
+                ArchiveFormat.ZSTANDARD -> ZstdCompressorOutputStream.builder().setOutputStream(raw).setLevel(zstdLevel(o.level)).get()
+                else -> error("Single-file compression format")
+            }
+            output.use { compressed -> from.openInput(requireNotNull(w.file)).use { copy(it, compressed) } }
+        }
     }
 
     private suspend fun FlowCollector<OpProgress>.progress(i: Int, total: Int, w: Work) {
@@ -153,8 +264,9 @@ object ArchiveCreator {
     }
 
     private suspend fun FlowCollector<OpProgress>.zip(work: List<Work>, dest: File, o: ArchiveOptions, from: FileAccess, to: FileAccess) {
-        ZipArchiveOutputStream(to.openOutput(dest).buffered()).use { zos ->
+        ZipArchiveOutputStream(to.openWriteChannel(dest)).use { zos ->
             zos.setLevel(deflateLevel(o.level))
+            if (o.level == CompressionLevel.STORE) zos.setMethod(java.util.zip.ZipEntry.STORED)
             work.forEachIndexed { i, w ->
                 progress(i, work.size, w)
                 if (w.isDir) {
@@ -162,7 +274,7 @@ object ArchiveCreator {
                     zos.closeArchiveEntry()
                 } else if (w.file != null) {
                     zos.putArchiveEntry(ZipArchiveEntry(w.file, w.entryName))
-                    from.openInput(w.file).use { it.copyTo(zos, BUFFER) }
+                    from.openInput(w.file).use { copy(it, zos) }
                     zos.closeArchiveEntry()
                 }
             }
@@ -185,7 +297,7 @@ object ArchiveCreator {
                     w.file?.let { lastModifiedFileTime = it.lastModified() }
                 }
                 zos.putNextEntry(params)
-                if (!w.isDir && w.file != null) from.openInput(w.file).use { it.copyTo(zos, BUFFER) }
+                if (!w.isDir && w.file != null) from.openInput(w.file).use { copy(it, zos) }
                 zos.closeEntry()
             }
         }
@@ -204,7 +316,15 @@ object ArchiveCreator {
                         out.putArchiveEntry(out.createArchiveEntry(w.file ?: File(w.entryName), w.entryName.trimEnd('/')).apply { isDirectory = true })
                     } else if (w.file != null) {
                         out.putArchiveEntry(out.createArchiveEntry(w.file, w.entryName))
-                        from.openInput(w.file).use { out.write(it) }
+                        from.openInput(w.file).use { input ->
+                            val buf = ByteArray(BUFFER)
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                            }
+                        }
                     }
                     out.closeArchiveEntry()
                 }
@@ -237,7 +357,7 @@ object ArchiveCreator {
                     tar.putArchiveEntry(TarArchiveEntry(w.entryName.trimEnd('/') + "/"))
                 } else if (w.file != null) {
                     tar.putArchiveEntry(TarArchiveEntry(w.file, w.entryName))
-                    from.openInput(w.file).use { it.copyTo(tar, BUFFER) }
+                    from.openInput(w.file).use { copy(it, tar) }
                 }
                 tar.closeArchiveEntry()
             }
@@ -245,15 +365,19 @@ object ArchiveCreator {
         }
     }
 
-    internal fun collectWork(file: File, entryBase: String, access: FileAccess, out: MutableList<Work>) {
-        if (file.isDirectory && !access.isSymlink(file)) {
-            val children = file.listFiles()
-            if (children.isNullOrEmpty()) {
-                out += Work(file, "$entryBase/", isDir = true)
-            } else {
-                for (child in children.sortedBy { it.name }) collectWork(child, "$entryBase/${child.name}", access, out)
-            }
-        } else if (!access.isSymlink(file) || file.isFile) {
+    internal fun collectWork(file: File, entryBase: String, access: FileAccess, out: MutableList<Work>, job: Job? = null) {
+        job?.ensureActive()
+        if (out.size >= ArchiveWalk.MAX_ENTRIES || entryBase.length > 4096 || entryBase.count { it == '/' } > 64 ||
+            entryBase.split('/').any { it.isEmpty() || it == "." || it == ".." } ||
+            '\\' in entryBase || '\u0000' in entryBase || entryBase.getOrNull(1) == ':' ||
+            access.isSymlink(file) || (!file.isFile && !file.isDirectory)) {
+            throw IOException(tr(R.string.archive_unsafe_or_damaged))
+        }
+        if (file.isDirectory) {
+            out += Work(file, "$entryBase/", isDir = true)
+            val children = file.listFiles() ?: throw IOException(file.path)
+            for (child in children.sortedBy { it.name }) collectWork(child, "$entryBase/${child.name}", access, out, job)
+        } else {
             out += Work(file, entryBase, isDir = false)
         }
     }

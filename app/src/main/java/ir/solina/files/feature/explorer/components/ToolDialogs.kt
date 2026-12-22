@@ -160,6 +160,7 @@ fun CreateArchiveDialog(
     var password by remember { mutableStateOf("") }
     var encryptNames by remember { mutableStateOf(false) }
     var independent by remember { mutableStateOf(false) }
+    val singleAllowed = items.isNotEmpty() && items.none { it.isDirectory } && (items.size == 1 || independent)
     val fileName = format.fileName(name)
     val nameError = if (independent) null else FileOperations.validateName(fileName).takeIf { name.isNotBlank() }
     val canEncryptNames = format == ArchiveFormat.SEVEN_Z && password.isNotEmpty()
@@ -182,7 +183,14 @@ fun CreateArchiveDialog(
                 Text(stringResource(R.string.explorer_format), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ArchiveFormat.entries.forEach { f ->
-                        FilterChip(selected = format == f, onClick = { format = f }, label = { Text(f.label) })
+                        FilterChip(selected = format == f, enabled = !f.singleFile || singleAllowed, onClick = {
+                            if (items.size == 1 && (format.singleFile != f.singleFile)) {
+                                val item = items.single()
+                                val prior = format.defaultName(item).removeSuffix(format.extension)
+                                if (name == prior) name = f.defaultName(item).removeSuffix(f.extension)
+                            }
+                            format = f
+                        }, label = { Text(f.label) })
                     }
                 }
                 Text(stringResource(R.string.explorer_level), style = MaterialTheme.typography.labelLarge)
@@ -209,7 +217,7 @@ fun CreateArchiveDialog(
                     },
                 )
                 CheckRow(stringResource(R.string.explorer_encrypt_names), encryptNames && canEncryptNames, enabled = canEncryptNames) { encryptNames = it }
-                if (items.size > 1) CheckRow(stringResource(R.string.explorer_compress_each), independent) { independent = it }
+                if (items.size > 1) CheckRow(stringResource(R.string.explorer_compress_each), independent) { independent = it; if (!it && format.singleFile) format = ArchiveFormat.ZIP }
             }
         },
         confirmButton = {
@@ -223,7 +231,7 @@ fun CreateArchiveDialog(
                     )
                     onConfirm(name.trim(), options, independent)
                 },
-                enabled = independent || (name.isNotBlank() && nameError == null),
+                enabled = (!format.singleFile || singleAllowed) && (independent || (name.isNotBlank() && nameError == null)),
             ) { Text(stringResource(R.string.explorer_compress)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },

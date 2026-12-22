@@ -153,6 +153,12 @@
     <string name="files_kind_encrypted">Зашифрованный файл</string>
     <string name="rename_cycle">Циклическое переименование</string>
     <string name="trash_unavailable">Корзина недоступна. Ничего не удалено.</string>
+    <string name="archive_single_file_required">Этот формат сжатия требует один обычный файл</string>
+    <string name="archive_create_failed_safe">Не удалось безопасно завершить создание архива</string>
+    <string name="archive_test_integrity">Проверить целостность архива</string>
+    <string name="archive_testing_integrity">Проверка целостности архива</string>
+    <string name="archive_integrity_ok">Архив читается, доступные контрольные суммы совпадают</string>
+    <string name="archive_integrity_failed">Ошибка проверки целостности архива: %1$s</string>
     <string name="archive_unsafe_or_damaged">Опасная или повреждённая запись архива</string>
     <string name="archive_unpack_limit">Превышен лимит записей, размера или свободного места</string>
 </resources>

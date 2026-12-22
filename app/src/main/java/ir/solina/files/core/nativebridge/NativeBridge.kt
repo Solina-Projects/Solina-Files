@@ -126,6 +126,18 @@ object NativeBridge {
         }
     }
 
+    private external fun createArchive(
+        paths: Array<String>, destination: String, temporary: String, format: Int, level: Int,
+        progress: java.util.function.IntConsumer,
+    ): Int
+
+    internal fun tryCreateArchive(
+        paths: Array<String>, destination: String, temporary: String, format: Int, level: Int,
+        progress: java.util.function.IntConsumer,
+    ): Int = if (!ensureLoaded()) 0 else try {
+        createArchive(paths, destination, temporary, format, level, progress)
+    } catch (_: UnsatisfiedLinkError) { 0 }
+
     private external fun walkArchive(path: String, tar: Boolean, extracting: Boolean, sink: ArchiveSink): Int
 
     internal fun tryArchive(path: String, tar: Boolean, extracting: Boolean, sink: ArchiveSink): Int =

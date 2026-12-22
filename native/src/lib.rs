@@ -1,3 +1,5 @@
+mod archive_codec;
+mod pack;
 mod unpack;
 mod trash;
 mod rename;
@@ -858,7 +860,37 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_walkA
                 Some(true)
             }
             End => { env.call_method(&sink,"finish","()V",&[]).ok()?; Some(true) }
+            Check => { env.call_method(&sink,"checkpoint","()V",&[]).ok()?; Some(true) }
         }
     });
     match result { Ok(()) => 1, Err(e) if e.kind()==io::ErrorKind::Unsupported => 0, Err(_) => -1 }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_createArchive(
+    mut env: JNIEnv, _this: JObject, paths: JObjectArray, dest: JString, temporary: JString,
+    format: jint, level: jint, progress: JObject,
+) -> jint {
+    let Some(dest) = java_string(&mut env, &dest) else { return -1 };
+    let Some(temporary) = java_string(&mut env, &temporary) else { return -1 };
+    let Ok(count) = env.get_array_length(&paths) else { return -1 };
+    if count <= 0 || count % 2 != 0 || count > 100000 || level < 0 { return -1; }
+    let mut manifest = Vec::with_capacity((count / 2) as usize);
+    let mut next = |i| -> Option<String> {
+        let obj = JString::from(env.get_object_array_element(&paths, i).ok()?);
+        let value = java_string(&mut env, &obj)?;
+        env.delete_local_ref(obj).ok()?;
+        Some(value)
+    };
+    for i in (0..count).step_by(2) {
+        let (Some(path), Some(name)) = (next(i), next(i+1)) else { return -1 };
+        manifest.push((path, name));
+    }
+    match pack::create(manifest, dest.as_ref(), &temporary, format, level as usize, |i| {
+        env.call_method(&progress, "accept", "(I)V", &[JValue::Int(i as i32)])
+            .map(|_| ()).map_err(|_| io::ErrorKind::Interrupted.into())
+    }) {
+        Ok(()) => 1,
+        Err(_) => -1,
+    }
 }

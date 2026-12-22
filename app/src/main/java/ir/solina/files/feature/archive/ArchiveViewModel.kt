@@ -28,6 +28,7 @@ import ir.solina.files.feature.explorer.TaskState
 import ir.solina.files.feature.explorer.taskState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,6 +65,7 @@ data class ArchiveUiState(
     val apkChanged: Boolean = false,
     val encodeError: EncodeError? = null,
     val task: TaskState? = null,
+    val testingIntegrity: Boolean = false,
     val build: ir.solina.files.core.build.BuildRun? = null,
     val message: String? = null,
     val totalEntries: Int = 0,
@@ -82,6 +84,8 @@ class ArchiveViewModel(app: Application) : AndroidViewModel(app) {
     private var tree = ArchiveTree(emptyList())
     private var password: CharArray? = null
     private var stamp = 0L
+    private var integrityJob: Job? = null
+    private var retryIntegrity = false
     private val opened = LinkedHashMap<String, OpenedEntry>()
 
     private val cacheRoot: File get() = File(getApplication<Application>().cacheDir, "archive/" + digest(_state.value.path))
@@ -132,7 +136,11 @@ class ArchiveViewModel(app: Application) : AndroidViewModel(app) {
     fun submitPassword(value: CharArray) {
         password?.fill('\u0000')
         password = value
-        if (tree.size == 0 || _state.value.passwordNeeded) reload(keepDir = true)
+        if (retryIntegrity) {
+            retryIntegrity = false
+            _state.update { it.copy(passwordNeeded = false, wrongPassword = false) }
+            testIntegrity()
+        } else if (tree.size == 0 || _state.value.passwordNeeded) reload(keepDir = true)
     }
 
     fun enter(dir: String) {
@@ -301,6 +309,44 @@ class ArchiveViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 _state.update { it.copy(task = null, message = tr(R.string.archive_extract_failed, e.message ?: e.javaClass.simpleName)) }
+            }
+        }
+    }
+
+    fun dismissIntegrityPassword() {
+        if (retryIntegrity) {
+            retryIntegrity = false
+            _state.update { it.copy(passwordNeeded = false, wrongPassword = false) }
+        }
+    }
+
+    fun cancelIntegrityTest() { integrityJob?.cancel() }
+
+    fun testIntegrity() {
+        val s = _state.value
+        if (s.loading || s.task != null || !ArchiveManager.supportsTest(s.name)) return
+        val key = password?.copyOf()
+        integrityJob = viewModelScope.launch {
+            val title = tr(R.string.archive_testing_integrity)
+            _state.update { it.copy(task = TaskState(title, indeterminate = true), testingIntegrity = true) }
+            try {
+                ArchiveManager.test(s.path, password = key).collect { p ->
+                    if (p is OpProgress.Running) _state.update { it.copy(task = taskState(title, p)) }
+                }
+                _state.update { it.copy(message = tr(R.string.archive_integrity_ok)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: PasswordRequiredException) {
+                retryIntegrity = true
+                _state.update { it.copy(passwordNeeded = true, wrongPassword = false) }
+            } catch (e: WrongPasswordException) {
+                retryIntegrity = true
+                _state.update { it.copy(passwordNeeded = true, wrongPassword = true) }
+            } catch (e: Exception) {
+                _state.update { it.copy(message = tr(R.string.archive_integrity_failed, e.message ?: e.javaClass.simpleName)) }
+            } finally {
+                key?.fill('\u0000')
+                _state.update { it.copy(task = null, testingIntegrity = false) }
             }
         }
     }

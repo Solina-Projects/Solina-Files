@@ -153,6 +153,12 @@
     <string name="files_kind_pdf" translatable="false">PDF</string>
     <string name="rename_cycle">Cyclic rename</string>
     <string name="trash_unavailable">Recycle bin unavailable. Nothing was deleted.</string>
+    <string name="archive_single_file_required">This compression format requires one regular file</string>
+    <string name="archive_create_failed_safe">Could not safely finish the archive</string>
+    <string name="archive_test_integrity">Test archive integrity</string>
+    <string name="archive_testing_integrity">Testing archive integrity</string>
+    <string name="archive_integrity_ok">Archive is readable and available checksums passed</string>
+    <string name="archive_integrity_failed">Archive integrity test failed: %1$s</string>
     <string name="archive_unsafe_or_damaged">Unsafe or damaged archive entry</string>
     <string name="archive_unpack_limit">Archive exceeds the entry, size or free space limit</string>
 </resources>

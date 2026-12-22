@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun TaskOverlay(task: TaskState, paused: Boolean = false, toggle: () -> Unit = {}, cancel: () -> Unit = {}) {
+fun TaskOverlay(task: TaskState, paused: Boolean = false, toggle: () -> Unit = {}, cancel: () -> Unit = {}, cancelOnly: Boolean = false) {
     val motion = MaterialTheme.motionScheme
     AlertDialog(
         onDismissRequest = {  },
@@ -50,7 +50,7 @@ fun TaskOverlay(task: TaskState, paused: Boolean = false, toggle: () -> Unit = {
             }
         },
         dismissButton = {
-            if (task.controllable) androidx.compose.material3.TextButton(onClick = cancel) { Text(stringResource(R.string.common_cancel)) }
+            if (task.controllable || cancelOnly) androidx.compose.material3.TextButton(onClick = cancel) { Text(stringResource(R.string.common_cancel)) }
         },
         title = { Text(task.title) },
         text = {

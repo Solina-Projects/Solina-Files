@@ -23,11 +23,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import org.apache.commons.compress.archivers.sevenz.SolinaAesDecoder
-import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
-import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
-import org.apache.commons.compress.compressors.lz4.FramedLZ4CompressorInputStream
-import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
-import org.apache.commons.compress.compressors.zstandard.ZstdCompressorInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -40,7 +35,7 @@ object ArchiveManager {
     }
 
     private val tarballSuffixes = listOf(".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz", ".tar.zst", ".tar.zstd", ".tar.lz4", ".tar")
-    private val zipSuffixes = listOf(".zip", ".jar", ".apk", ".apks", ".xapk", ".apkm", ".war")
+    private val zipSuffixes = listOf(".zip", ".jar", ".apk", ".apks", ".xapk", ".apkm", ".war", ".aar")
     private val singleSuffixes = listOf(".gz", ".bz2", ".xz", ".zst", ".zstd", ".lz4")
 
     fun isExtractable(name: String): Boolean {
@@ -73,7 +68,7 @@ object ArchiveManager {
         val file = ArchiveVolumes.resolveJoinedIfPart(from.file(archivePath))
         val name = file.name.lowercase()
         val dest = to.file(destDir)
-        val bounded = zipSuffixes.any { name.endsWith(it) } || tarballSuffixes.any { name.endsWith(it) }
+        val bounded = zipSuffixes.any { name.endsWith(it) } || tarballSuffixes.any { name.endsWith(it) } || singleSuffixes.any { name.endsWith(it) }
         if (bounded && (to.isSymlink(dest) || dest.canonicalPath != dest.absolutePath)) throw IOException(tr(R.string.archive_path_traversal, dest.name))
         val createdDest = !FsUtil.exists(dest, to)
         if (!dest.isDirectory && !dest.mkdirs()) throw IOException(tr(R.string.archive_cannot_create, dest.name))
@@ -85,7 +80,7 @@ object ArchiveManager {
                 name.endsWith(".7z") -> extractSevenZ(file, from, out, pw)
                 RarArchive.isRar(name) -> extractRar(file, from, out, pw)
                 tarballSuffixes.any { name.endsWith(it) } -> unpack(file, true, dest, from, to, pw, selection)
-                singleSuffixes.any { name.endsWith(it) } -> extractSingle(file, name, from, out)
+                singleSuffixes.any { name.endsWith(it) } -> unpack(file, false, dest, from, to, pw, selection, single = true)
                 else -> throw IllegalArgumentException(tr(R.string.archive_unsupported, file.name))
             }
         } catch (e: Throwable) {
@@ -180,13 +175,14 @@ object ArchiveManager {
 
     private suspend fun FlowCollector<OpProgress>.unpack(
         file: File, tar: Boolean, dest: File, from: FileAccess, to: FileAccess,
-        password: CharArray?, selection: ArchiveSelection?,
+        password: CharArray?, selection: ArchiveSelection?, single: Boolean = false,
     ): Int = coroutineScope {
         val events = Channel<OpProgress>(Channel.CONFLATED)
         val worker = async(Dispatchers.IO) {
             val job = coroutineContext[Job]
             try {
-                ArchiveWalk.extract(file, from, tar, dest, to, password, selection, job) { events.trySend(it) }
+                if (single) ArchiveWalk.single(file, from, dest, to, selection, job) { events.trySend(it) }
+                else ArchiveWalk.extract(file, from, tar, dest, to, password, selection, job) { events.trySend(it) }
             } finally { events.close() }
         }
         for (event in events) emit(event)
@@ -281,22 +277,34 @@ object ArchiveManager {
             count
         }
 
-    private suspend fun FlowCollector<OpProgress>.extractSingle(file: File, name: String, from: FileAccess, out: Output): Int {
-        val suffix = singleSuffixes.first { name.endsWith(it) }
-        val outName = file.name.dropLast(suffix.length).ifEmpty { "${file.name}.out" }
-        emit(OpProgress.Running(outName, 0, 1, 0, 1))
-        from.openInput(file).buffered().use { raw ->
-            compressorFor(name, raw).use { input -> out.write(outName, input) }
-        }
-        return 1
+    fun supportsTest(name: String): Boolean {
+        val n = name.lowercase()
+        return zipSuffixes.any { n.endsWith(it) } ||
+            tarballSuffixes.any { n.endsWith(it) } || singleSuffixes.any { n.endsWith(it) }
     }
 
-    private fun compressorFor(name: String, input: InputStream): InputStream = when {
-        name.endsWith(".gz") || name.endsWith(".tgz") -> GzipCompressorInputStream(input)
-        name.endsWith(".bz2") || name.endsWith(".tbz2") -> BZip2CompressorInputStream(input)
-        name.endsWith(".xz") || name.endsWith(".txz") -> XZCompressorInputStream(input)
-        name.endsWith(".zst") || name.endsWith(".zstd") -> ZstdCompressorInputStream(input)
-        name.endsWith(".lz4") -> FramedLZ4CompressorInputStream(input)
-        else -> input
-    }
+    /** Test without extracting or trusting the listing cache. */
+    fun test(
+        archivePath: String, from: FileAccess = LocalFileAccess, password: CharArray? = null,
+    ): Flow<OpProgress> = flow {
+        val file = from.file(archivePath)
+        if (ArchiveVolumes.isVolume(file)) throw IOException(tr(R.string.archive_unsupported, file.name))
+        val name = file.name.lowercase()
+        val tar = tarballSuffixes.any { name.endsWith(it) }
+        val single = !tar && singleSuffixes.any { name.endsWith(it) }
+        if (!tar && !single && !zipSuffixes.any { name.endsWith(it) }) {
+            throw IOException(tr(R.string.archive_unsupported, file.name))
+        }
+        val count = coroutineScope {
+            val events = Channel<OpProgress>(Channel.CONFLATED)
+            val worker = async(Dispatchers.IO) {
+                try {
+                    ArchiveWalk.verify(file, from, tar, single, password?.takeIf { it.isNotEmpty() }, coroutineContext[Job]) { events.trySend(it) }
+                } finally { events.close() }
+            }
+            for (event in events) emit(event)
+            worker.await()
+        }
+        emit(OpProgress.Finished(count, emptyList()))
+    }.flowOn(Dispatchers.IO)
 }
