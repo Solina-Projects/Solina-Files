@@ -306,4 +306,6 @@
     <string name="termux_couldnt_run">Termux не смог выполнить команду</string>
     <string name="termux_no_result">Termux не прислал результат</string>
     <string name="termux_unreachable">Не удалось связаться с Termux</string>
+    <string name="remote_stream_invalid">Недопустимый или неполный поток сетевых данных.</string>
+    <string name="remote_unsafe_listing">Сервер вернул небезопасный или неполный список каталога.</string>
 </resources>

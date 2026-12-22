@@ -7,6 +7,7 @@ import ir.solina.files.core.i18n.tr
 import ir.solina.files.core.remote.RemoteEntry
 import ir.solina.files.core.remote.RemoteFileSystem
 import ir.solina.files.core.remote.RemotePaths
+import ir.solina.files.core.remote.RemoteStreamPump
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -63,11 +64,8 @@ object FolderSyncEngine {
             job?.ensureActive()
             if (entry.kind != SyncKind.FILE) entry else {
                 val absolute = RemotePaths.join(base, path)
-                val sink = DigestSink(entry.size, job)
-                // Use the protocol's download contract (FTP also checks its final reply).
-                // Bytes are hashed in memory, never saved to a file.
-                fs.download(absolute, sink)
-                entry.copy(sha256 = sink.finish(path))
+                val receipt = fs.downloadChecked(absolute, RemoteStreamPump.discard, entry.size) { job?.ensureActive() }
+                entry.copy(sha256 = requireNotNull(receipt.sha256))
             }
         }
         // Do not mistake a failed or incomplete enumeration for an empty source.
@@ -252,10 +250,9 @@ object FolderSyncEngine {
     private fun remoteFingerprint(fs: RemoteFileSystem, path: String, job: Job?): SyncEntry? {
         val meta = remoteMetadata(fs, path) ?: return null
         if (meta.kind != SyncKind.FILE) return meta
-        val sink = DigestSink(meta.size, job)
-        fs.download(path, sink)
+        val receipt = fs.downloadChecked(path, RemoteStreamPump.discard, meta.size) { job?.ensureActive() }
         if (remoteMetadata(fs, path) != meta) changed(path)
-        return meta.copy(sha256 = sink.finish(path))
+        return meta.copy(sha256 = requireNotNull(receipt.sha256))
     }
 
     /** A single operation, on one side, with its sibling part and backup. */
@@ -301,7 +298,8 @@ object FolderSyncEngine {
                 val file = safeChild(root, part)
                 if (!safeDirectory(requireNotNull(file.parentFile)) || !file.createNewFile()) invalid(part)
                 FileOutputStream(file).use { output ->
-                    fs.download(RemotePaths.join(base, rel), output) { job?.ensureActive() }
+                    val receipt = fs.downloadChecked(RemotePaths.join(base, rel), output, expected.size) { job?.ensureActive() }
+                    if (receipt.sha256 != expected.sha256) changed(rel)
                     output.fd.sync()
                 }
                 // Best effort, as for the previous local download path.

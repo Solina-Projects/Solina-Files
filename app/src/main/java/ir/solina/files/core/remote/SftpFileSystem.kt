@@ -6,6 +6,8 @@ import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.sftp.OpenMode
 import net.schmizz.sshj.sftp.RemoteFile
 import net.schmizz.sshj.sftp.SFTPClient
+import net.schmizz.sshj.sftp.SFTPException
+import net.schmizz.sshj.sftp.Response
 import net.schmizz.sshj.transport.verification.HostKeyVerifier
 import net.schmizz.sshj.userauth.UserAuthException
 import java.io.FilterInputStream
@@ -17,6 +19,7 @@ import java.security.PublicKey
 import java.util.EnumSet
 
 class SftpFileSystem(private val connection: RemoteConnection) : RemoteFileSystem {
+    override val exactFileSizes: Boolean get() = true
 
     private var sshClient: SSHClient? = null
     private var sftp: SFTPClient? = null
@@ -70,27 +73,27 @@ class SftpFileSystem(private val connection: RemoteConnection) : RemoteFileSyste
     override val isConnected: Boolean get() = sftp != null && sshClient?.isConnected == true
 
     override fun list(path: String): List<RemoteEntry> {
-        val dir = RemotePaths.normalize(path)
-        return client().ls(dir)
+        val dir = RemotePaths.commandPath(path)
+        return RemotePaths.checkedListing(dir, client().ls(dir)
             .filter { it.name != "." && it.name != ".." }
             .map { info ->
                 val attrs = info.attributes
                 RemoteEntry(
                     name = info.name,
-                    path = RemotePaths.join(dir, info.name),
+                    path = RemotePaths.checkedChild(dir, info.name),
                     isDirectory = info.isDirectory,
                     size = attrs.size.coerceAtLeast(0),
                     modified = attrs.mtime * 1000L,
                     isSymlink = info.attributes.type == net.schmizz.sshj.sftp.FileMode.Type.SYMLINK,
                     isSpecial = info.attributes.type !in listOf(net.schmizz.sshj.sftp.FileMode.Type.REGULAR, net.schmizz.sshj.sftp.FileMode.Type.DIRECTORY, net.schmizz.sshj.sftp.FileMode.Type.SYMLINK),
                 )
-            }
+            })
     }
 
     override fun stat(path: String): RemoteEntry? {
-        val p = RemotePaths.normalize(path)
+        val p = RemotePaths.commandPath(path)
         if (p == "/") return RemoteEntry("/", "/", isDirectory = true, size = 0, modified = 0)
-        return runCatching {
+        return try {
             val a = client().lstat(p)
             RemoteEntry(
                 name = RemotePaths.name(p),
@@ -101,43 +104,50 @@ class SftpFileSystem(private val connection: RemoteConnection) : RemoteFileSyste
                 isSymlink = a.type == net.schmizz.sshj.sftp.FileMode.Type.SYMLINK,
                 isSpecial = a.type !in listOf(net.schmizz.sshj.sftp.FileMode.Type.REGULAR, net.schmizz.sshj.sftp.FileMode.Type.DIRECTORY, net.schmizz.sshj.sftp.FileMode.Type.SYMLINK),
             )
-        }.getOrNull()
+        } catch (e: SFTPException) {
+            if (e.statusCode in setOf(Response.StatusCode.NO_SUCH_FILE, Response.StatusCode.NO_SUCH_PATH)) null else throw e
+        }
     }
 
     override fun openInput(path: String): InputStream {
-        val remote: RemoteFile = client().open(RemotePaths.normalize(path), EnumSet.of(OpenMode.READ))
+        val remote: RemoteFile = client().open(RemotePaths.commandPath(path), EnumSet.of(OpenMode.READ))
         val stream = remote.RemoteFileInputStream()
         return object : FilterInputStream(stream) {
             override fun close() {
-                super.close()
-                silently { remote.close() }
+                try { super.close() } finally { remote.close() }
             }
         }
     }
 
-    override fun download(path: String, into: OutputStream, onBytes: (Long) -> Unit) {
-        client().open(RemotePaths.normalize(path), EnumSet.of(OpenMode.READ)).use { remote ->
-            remote.RemoteFileInputStream().use { input -> copy(input, into, onBytes) }
+    private fun receive(path: String, into: OutputStream, expected: Long, hashing: Boolean, onBytes: (Long) -> Unit): RemoteReceipt =
+        client().open(RemotePaths.commandPath(path), EnumSet.of(OpenMode.READ)).use { remote ->
+            remote.RemoteFileInputStream().use { input -> RemoteStreamPump.copy(input, into, expected, hashing, onBytes = onBytes) }
         }
+
+    override fun download(path: String, into: OutputStream, onBytes: (Long) -> Unit) {
+        receive(path, into, -1, false, onBytes)
     }
+
+    override fun downloadChecked(path: String, into: OutputStream, expected: Long, onBytes: (Long) -> Unit): RemoteReceipt =
+        receive(path, into, expected, true, onBytes)
 
     override fun upload(from: InputStream, path: String, onBytes: (Long) -> Unit) {
         val modes = EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.TRUNC)
-        client().open(RemotePaths.normalize(path), modes).use { remote ->
-            remote.RemoteFileOutputStream().use { output -> copy(from, output, onBytes) }
+        client().open(RemotePaths.commandPath(path), modes).use { remote ->
+            remote.RemoteFileOutputStream().use { output -> RemoteStreamPump.copy(from, output, onBytes = onBytes) }
         }
     }
 
     override fun uploadForSync(from: InputStream, path: String, onBytes: (Long) -> Unit) {
-        client().open(RemotePaths.normalize(path), EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.EXCL)).use { remote ->
-            remote.RemoteFileOutputStream().use { output -> copy(from, output, onBytes) }
+        client().open(RemotePaths.commandPath(path), EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.EXCL)).use { remote ->
+            remote.RemoteFileOutputStream().use { output -> RemoteStreamPump.copy(from, output, onBytes = onBytes) }
         }
     }
 
-    override fun mkdir(path: String) = client().mkdir(RemotePaths.normalize(path))
+    override fun mkdir(path: String) = client().mkdir(RemotePaths.commandPath(path))
 
     override fun delete(path: String, recursive: Boolean) {
-        val p = RemotePaths.normalize(path)
+        val p = RemotePaths.commandPath(path)
         val entry = stat(p)
         if (entry?.isDirectory == true) {
             if (recursive) list(p).forEach { delete(it.path, recursive = true) }
@@ -150,7 +160,7 @@ class SftpFileSystem(private val connection: RemoteConnection) : RemoteFileSyste
     override val syncNoReplaceRename: Boolean get() = true
 
     override fun rename(from: String, to: String) =
-        client().rename(RemotePaths.normalize(from), RemotePaths.normalize(to))
+        client().rename(RemotePaths.commandPath(from), RemotePaths.commandPath(to))
 
     override fun close() {
         silently { sftp?.close() }
@@ -158,18 +168,6 @@ class SftpFileSystem(private val connection: RemoteConnection) : RemoteFileSyste
     }
 
     private fun client(): SFTPClient = sftp ?: error(tr(R.string.remote_not_connected))
-
-    private fun copy(input: InputStream, output: OutputStream, onBytes: (Long) -> Unit) {
-        val buf = ByteArray(1 shl 16)
-        var total = 0L
-        while (true) {
-            val n = input.read(buf)
-            if (n < 0) break
-            output.write(buf, 0, n)
-            total += n
-            onBytes(total)
-        }
-    }
 
     private fun sha256(bytes: ByteArray): String =
         java.util.Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes))

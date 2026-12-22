@@ -9,12 +9,18 @@ import org.apache.commons.net.ftp.FTPFileFilters
 import org.apache.commons.net.ftp.FTPReply
 import org.apache.commons.net.ftp.FTPSClient
 import java.io.FilterInputStream
-import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.Closeable
+import java.security.KeyStore
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
+import java.time.Duration
+
 
 class FtpFileSystem(private val connection: RemoteConnection) : RemoteFileSystem {
+    override val exactFileSizes: Boolean get() = true
 
     private val client: FTPClient = if (connection.protocol == RemoteProtocol.FTPS) {
         FTPSClient(false)
@@ -24,6 +30,15 @@ class FtpFileSystem(private val connection: RemoteConnection) : RemoteFileSystem
 
     override fun connect() {
         client.connectTimeout = 15_000
+        client.defaultTimeout = 30_000
+        client.setDataTimeout(Duration.ofSeconds(60))
+        client.setIpAddressFromPasvResponse(false)
+        if (client is FTPSClient) {
+            val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+                .apply { init(null as KeyStore?) }.trustManagers.filterIsInstance<X509TrustManager>().first()
+            client.setTrustManager(trust)
+            client.setEndpointCheckingEnabled(true)
+        }
         client.controlEncoding = "UTF-8"
         client.autodetectUTF8 = true
         try {
@@ -57,20 +72,19 @@ class FtpFileSystem(private val connection: RemoteConnection) : RemoteFileSystem
             client.execPROT("P")
         }
         client.enterLocalPassiveMode()
-        client.setFileType(FTP.BINARY_FILE_TYPE)
+        if (!client.setFileType(FTP.BINARY_FILE_TYPE)) {
+            silently { client.disconnect() }
+            throw IOException(tr(R.string.remote_stream_invalid))
+        }
     }
 
     override fun list(path: String): List<RemoteEntry> {
-        val dir = RemotePaths.normalize(path)
-        val files = client.listFiles(dir) ?: emptyArray()
-        checkReply(dir)
-        return files
-            .filter { it != null && it.name != "." && it.name != ".." }
-            .map { it.toEntry(RemotePaths.join(dir, it.name)) }
+        val dir = RemotePaths.commandPath(path)
+        return listForSync(dir)
     }
 
     override fun listForSync(path: String): List<RemoteEntry> {
-        val dir = RemotePaths.normalize(path)
+        val dir = RemotePaths.commandPath(path)
         // Prefer machine-readable listings. Preserve unparsed rows rather than
         // dropping them, and request hidden files on legacy LIST servers.
         val entries = if (client.hasFeature("MLST")) {
@@ -84,68 +98,85 @@ class FtpFileSystem(private val connection: RemoteConnection) : RemoteFileSystem
         }
         if (!FTPReply.isPositiveCompletion(client.replyCode)) throw IOException(tr(R.string.remote_list_failed_reply, dir, client.replyString?.trim()))
         if (entries.any { it == null || !it.isValid }) throw IOException(tr(R.string.sync_preview_unreadable, dir))
-        return entries.filter { it.name != "." && it.name != ".." }.map { it.toEntry(RemotePaths.join(dir, it.name)) }
+        return RemotePaths.checkedListing(dir,
+            entries.filter { it.name != "." && it.name != ".." }.map { it.toEntry(RemotePaths.checkedChild(dir, it.name)) })
     }
 
     override fun stat(path: String): RemoteEntry? {
-        val p = RemotePaths.normalize(path)
+        val p = RemotePaths.commandPath(path)
         if (p == "/") return RemoteEntry("/", "/", isDirectory = true, size = 0, modified = 0)
-        runCatching { client.mlistFile(p) }.getOrNull()?.let { return it.toEntry(p) }
-        val name = RemotePaths.name(p)
-        return runCatching { client.listFiles(RemotePaths.parent(p)) }.getOrNull()
-            ?.firstOrNull { it != null && it.name == name }
-            ?.toEntry(p)
+        if (client.hasFeature("MLST")) {
+            client.mlistFile(p)?.let {
+                if (!it.isValid) throw IOException(tr(R.string.remote_unsafe_listing))
+                return it.toEntry(p).copy(name = RemotePaths.name(p))
+            }
+        }
+        return listForSync(RemotePaths.parent(p)).firstOrNull { it.path == p }
     }
 
     override fun openInput(path: String): InputStream {
-        val p = RemotePaths.normalize(path)
-        val stream = client.retrieveFileStream(p)
-            ?: throw IOException(tr(R.string.remote_open_failed_reply, p, client.replyString?.trim()))
+        val stream = client.retrieveFileStream(RemotePaths.commandPath(path))
+            ?: throw IOException(tr(R.string.remote_open_failed_reply, path, client.replyString?.trim()))
         return object : FilterInputStream(stream) {
             private var completed = false
             override fun close() {
-                super.close()
-                if (!completed) {
-                    completed = true
-                    silently { client.completePendingCommand() }
+                if (completed) return
+                completed = true
+                try {
+                    super.close()
+                    finishData()
+                } catch (e: Throwable) {
+                    silently { client.disconnect() }
+                    throw e
                 }
             }
         }
     }
 
-    override fun download(path: String, into: OutputStream, onBytes: (Long) -> Unit) {
-        val counting = object : FilterOutputStream(into) {
-            var count = 0L
-            override fun write(b: Int) { super.write(b); onBytes(++count) }
-            override fun write(b: ByteArray, off: Int, len: Int) {
-                out.write(b, off, len); count += len; onBytes(count)
-            }
-        }
-        if (!client.retrieveFile(RemotePaths.normalize(path), counting)) {
-            throw IOException(tr(R.string.remote_download_failed_reply, client.replyString?.trim()))
-        }
+    private fun finishData() {
+        if (!client.completePendingCommand())
+            throw IOException(tr(R.string.remote_stream_invalid))
     }
 
+    // Data-channel EOF is not completion. Close the data stream, then require
+    // FTP's positive final control reply. On cancellation/error discard the
+    // connection; a stale reply must never be consumed by the next command.
+    private inline fun <S : Closeable, T> transfer(stream: S, block: (S) -> T): T = try {
+        val value = stream.use(block)
+        finishData()
+        value
+    } catch (e: Throwable) {
+        silently { client.disconnect() }
+        throw e
+    }
+
+    private fun receive(path: String, into: OutputStream, expected: Long, hashing: Boolean, onBytes: (Long) -> Unit): RemoteReceipt {
+        val stream = client.retrieveFileStream(RemotePaths.commandPath(path))
+            ?: throw IOException(tr(R.string.remote_download_failed_reply, client.replyString?.trim()))
+        return transfer(stream) { RemoteStreamPump.copy(it, into, expected, hashing, onBytes = onBytes) }
+    }
+
+    override fun download(path: String, into: OutputStream, onBytes: (Long) -> Unit) {
+        receive(path, into, -1, false, onBytes)
+    }
+
+    override fun downloadChecked(path: String, into: OutputStream, expected: Long, onBytes: (Long) -> Unit): RemoteReceipt =
+        receive(path, into, expected, true, onBytes)
+
     override fun upload(from: InputStream, path: String, onBytes: (Long) -> Unit) {
-        val counting = object : FilterInputStream(from) {
-            var count = 0L
-            override fun read(): Int = super.read().also { if (it >= 0) onBytes(++count) }
-            override fun read(b: ByteArray, off: Int, len: Int): Int =
-                super.read(b, off, len).also { if (it > 0) { count += it; onBytes(count) } }
-        }
-        if (!client.storeFile(RemotePaths.normalize(path), counting)) {
-            throw IOException(tr(R.string.remote_upload_failed_reply, client.replyString?.trim()))
-        }
+        val stream = client.storeFileStream(RemotePaths.commandPath(path))
+            ?: throw IOException(tr(R.string.remote_upload_failed_reply, client.replyString?.trim()))
+        transfer(stream) { RemoteStreamPump.copy(from, it, onBytes = onBytes) }
     }
 
     override fun mkdir(path: String) {
-        if (!client.makeDirectory(RemotePaths.normalize(path))) {
+        if (!client.makeDirectory(RemotePaths.commandPath(path))) {
             throw IOException(tr(R.string.remote_mkdir_failed_reply, client.replyString?.trim()))
         }
     }
 
     override fun delete(path: String, recursive: Boolean) {
-        val p = RemotePaths.normalize(path)
+        val p = RemotePaths.commandPath(path)
         val entry = stat(p)
         if (entry?.isDirectory == true) {
             if (recursive) list(p).forEach { delete(it.path, recursive = true) }
@@ -156,7 +187,7 @@ class FtpFileSystem(private val connection: RemoteConnection) : RemoteFileSystem
     }
 
     override fun rename(from: String, to: String) {
-        if (!client.rename(RemotePaths.normalize(from), RemotePaths.normalize(to))) {
+        if (!client.rename(RemotePaths.commandPath(from), RemotePaths.commandPath(to))) {
             throw IOException(tr(R.string.remote_rename_failed_reply, client.replyString?.trim()))
         }
     }
@@ -166,12 +197,6 @@ class FtpFileSystem(private val connection: RemoteConnection) : RemoteFileSystem
     override fun close() {
         silently { if (client.isConnected) client.logout() }
         silently { if (client.isConnected) client.disconnect() }
-    }
-
-    private fun checkReply(dir: String) {
-        if (!FTPReply.isPositiveCompletion(client.replyCode) && client.replyCode != 0) {
-            throw IOException(tr(R.string.remote_list_failed_reply, dir, client.replyString?.trim()))
-        }
     }
 
     private fun FTPFile.toEntry(fullPath: String) = RemoteEntry(

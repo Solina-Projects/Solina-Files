@@ -297,4 +297,6 @@
     <string name="termux_couldnt_run">Termux 无法运行该命令</string>
     <string name="termux_no_result">Termux 未返回结果</string>
     <string name="termux_unreachable">无法连接 Termux</string>
+    <string name="remote_stream_invalid">网络数据流无效或不完整。</string>
+    <string name="remote_unsafe_listing">服务器返回了不安全或不完整的目录列表。</string>
 </resources>

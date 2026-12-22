@@ -300,4 +300,6 @@
     <string name="termux_couldnt_run">\u200FTermux نتوانست فرمان را اجرا کند</string>
     <string name="termux_no_result">\u200FTermux نتیجه‌ای نفرستاد</string>
     <string name="termux_unreachable">ارتباط با Termux برقرار نشد</string>
+    <string name="remote_stream_invalid">جریان دادهٔ شبکه نامعتبر یا ناقص است.</string>
+    <string name="remote_unsafe_listing">سرور فهرست پوشهٔ ناامن یا ناقصی برگرداند.</string>
 </resources>

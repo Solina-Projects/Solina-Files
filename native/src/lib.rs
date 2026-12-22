@@ -9,6 +9,7 @@ mod copy;
 mod queue;
 mod compare;
 mod sync_plan;
+mod remote_stream;
 mod explorer_order;
 mod duplicates;
 mod archive_search;
@@ -780,6 +781,69 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_compa
         Ok(bytes) => to_java(&mut env, &bytes),
         Err(_) => null_bytes(),
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_remoteStreamVersion(
+    _env: JNIEnv, _this: JObject,
+) -> jint { 1 }
+
+// Receipt format: signed LE byte count followed by optional SHA-256 (32 bytes).
+// No Java exception is cleared: a throwing stream/progress callback must reach
+// the original caller and must never trigger a second copy.
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_remoteStreamCopy(
+    mut env: JNIEnv, _this: JObject, input: JObject, output: JObject,
+    expected: jlong, hashing: jboolean, progress: JObject,
+) -> jbyteArray {
+    use remote_stream::{Counter, ReadStep, CHUNK};
+    let result = (|| -> Option<Vec<u8>> {
+        let mut count = Counter::new(expected).ok()?;
+        let buffer = env.new_byte_array(CHUNK as jint).ok()?;
+        let input_class = env.get_object_class(&input).ok()?;
+        let output_class = env.get_object_class(&output).ok()?;
+        let progress_class = env.get_object_class(&progress).ok()?;
+        let read = env.get_method_id(&input_class, "read", "([BII)I").ok()?;
+        let write = env.get_method_id(&output_class, "write", "([BII)V").ok()?;
+        let report = env.get_method_id(&progress_class, "accept", "(J)V").ok()?;
+        let mut hasher = (hashing != 0).then(sha2::Sha256::new);
+        let mut bytes = if hasher.is_some() { vec![0i8; CHUNK] } else { Vec::new() };
+        // SAFETY: cached IDs are resolved on the actual receiver classes, with
+        // exactly the argument/return types used below; all local refs live
+        // throughout the call. JNI reports pending exceptions as errors.
+        unsafe {
+            env.call_method_unchecked(&progress, report, ReturnType::Primitive(Primitive::Void),
+                &[JValue::Long(0).as_jni()]).ok()?;
+            loop {
+                let n = env.call_method_unchecked(&input, read, ReturnType::Primitive(Primitive::Int),
+                    &[JValue::Object(&buffer).as_jni(), JValue::Int(0).as_jni(), JValue::Int(CHUNK as jint).as_jni()]).ok()?.i().ok()?;
+                match count.accept(n).ok()? {
+                    ReadStep::End => break,
+                    ReadStep::Again => {
+                        env.call_method_unchecked(&progress, report, ReturnType::Primitive(Primitive::Void),
+                            &[JValue::Long(count.total()).as_jni()]).ok()?;
+                    }
+                    ReadStep::Bytes(n) => {
+                        if let Some(ref mut digest) = hasher {
+                            env.get_byte_array_region(&buffer, 0, &mut bytes[..n]).ok()?;
+                            // Java signed bytes have exactly the same bit representation.
+                            digest.update(std::slice::from_raw_parts(bytes.as_ptr().cast::<u8>(), n));
+                        }
+                        env.call_method_unchecked(&output, write, ReturnType::Primitive(Primitive::Void),
+                            &[JValue::Object(&buffer).as_jni(), JValue::Int(0).as_jni(), JValue::Int(n as jint).as_jni()]).ok()?;
+                        env.call_method_unchecked(&progress, report, ReturnType::Primitive(Primitive::Void),
+                            &[JValue::Long(count.total()).as_jni()]).ok()?;
+                    }
+                }
+            }
+        }
+        let mut receipt = count.total().to_le_bytes().to_vec();
+        if let Some(digest) = hasher { receipt.extend_from_slice(&digest.finalize()); }
+        Some(receipt)
+    })();
+    // Never call JNI allocation while a Java exception is pending.
+    if env.exception_check().unwrap_or(true) { return null_bytes(); }
+    result.and_then(|r| env.byte_array_from_slice(&r).ok()).map(|r| r.into_raw()).unwrap_or_else(null_bytes)
 }
 
 #[no_mangle]

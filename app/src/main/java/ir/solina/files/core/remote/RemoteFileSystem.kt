@@ -14,6 +14,9 @@ class RemoteAuthException(message: String) : IOException(message)
 class RemoteConnectException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 interface RemoteFileSystem : Closeable {
+    /** Network adapter listings provide a concrete content length. */
+    val exactFileSizes: Boolean get() = false
+
     fun connect()
 
     fun list(path: String): List<RemoteEntry>
@@ -26,6 +29,10 @@ interface RemoteFileSystem : Closeable {
     fun openInput(path: String): InputStream
 
     fun download(path: String, into: OutputStream, onBytes: (Long) -> Unit = {})
+
+    /** Exact length (if known) and SHA-256, only after protocol completion. */
+    fun downloadChecked(path: String, into: OutputStream, expected: Long, onBytes: (Long) -> Unit = {}): RemoteReceipt =
+        RemoteStreamPump.verifiedOutput(into, expected) { download(path, it, onBytes) }
 
     fun upload(from: InputStream, path: String, onBytes: (Long) -> Unit = {})
 

@@ -48,7 +48,7 @@ object RemoteTransfers {
             totalBytes += b
             totalFiles += f
         }
-        val progress = Progress(totalBytes, totalFiles) { trySend(it) }
+        val progress = Progress(totalBytes, totalFiles, { ensureActive() }) { trySend(it) }
         val created = ArrayList<String>()
         val failed = ArrayList<String>()
         val skipped = ArrayList<String>()
@@ -148,7 +148,7 @@ object RemoteTransfers {
         val tmp = File(tempDir, "transfer-${System.nanoTime()}").apply { mkdirs() }
         try {
             val local = File(tmp, s.name)
-            sessions.use(s.id) { fs -> download(fs, s.path, s.isDirectory, s.size, local, Progress.SILENT) }
+            sessions.use(s.id) { fs -> download(fs, s.path, s.isDirectory, s.size, local, progress.silent()) }
             val created = sessions.use(to.connectionId) { fs ->
                 val target = remoteTarget(fs, to.dir, s.name, s.isDirectory, conflict) ?: return@use null
                 upload(fs, local, target, progress)
@@ -196,18 +196,27 @@ object RemoteTransfers {
     }
 
     private fun download(fs: RemoteFileSystem, path: String, isDirectory: Boolean, size: Long, target: File, progress: Progress) {
+        progress.check()
+        if (fs.exactFileSizes) {
+            val current = fs.stat(path) ?: throw IOException(tr(R.string.remote_stream_invalid))
+            if (current.isDirectory != isDirectory || current.isSpecial || current.isSymlink ||
+                (!isDirectory && current.size != size)) throw IOException(tr(R.string.remote_stream_invalid))
+        }
         if (isDirectory) {
+            if (FsUtil.isSymlink(target)) throw IOException(target.path)
             if (!target.isDirectory && !target.mkdirs()) throw IOException(target.path)
-            fs.list(path).forEach { e -> download(fs, e.path, e.isDirectory, e.size, File(target, e.name), progress) }
+            val children = fs.list(path)
+            RemotePaths.checkedListing(path, children).forEach { e ->
+                if (e.isSymlink || e.isSpecial) throw IOException(e.path)
+                download(fs, e.path, e.isDirectory, e.size, File(target, e.name), progress)
+            }
         } else {
             target.parentFile?.mkdirs()
             ir.solina.files.core.fs.LocalFileAccess.stagedWrite(target) { out ->
-                var received = 0L
-                fs.download(path, out) { n ->
-                    received = n
+                fs.downloadChecked(path, out, if (fs.exactFileSizes || size > 0) size else -1) { n ->
                     progress.bytes(target.name, n)
                 }
-                if (size > 0 && received != size) throw IOException(target.path)
+                progress.check()
             }
             progress.fileDone(target.name, size)
         }
@@ -219,13 +228,14 @@ object RemoteTransfers {
         } else {
             s.file.length() to 1
         }
-        is Source.Remote -> if (s.isDirectory) sessions.use(s.id) { fs -> measureRemote(fs, s.path) } else s.size.coerceAtLeast(0) to 1
+        is Source.Remote -> if (s.isDirectory) sessions.read(s.id) { fs -> measureRemote(fs, s.path) } else s.size.coerceAtLeast(0) to 1
     }
 
     private fun measureRemote(fs: RemoteFileSystem, path: String): Pair<Long, Int> {
         var bytes = 0L
         var files = 0
-        for (e in fs.list(path)) {
+        for (e in RemotePaths.checkedListing(path, fs.list(path))) {
+            if (e.isSymlink || e.isSpecial) throw IOException(e.path)
             if (e.isDirectory) {
                 val (b, f) = measureRemote(fs, e.path)
                 bytes += b
@@ -257,26 +267,28 @@ object RemoteTransfers {
         }
     }
 
-    private class Progress(private val totalBytes: Long, private val totalFiles: Int, private val emit: (OpProgress) -> Unit) {
+    private class Progress(private val totalBytes: Long, private val totalFiles: Int, private val active: () -> Unit, private val emit: (OpProgress) -> Unit) {
         private var doneBytes = 0L
         private var doneFiles = 0
         private var lastReported = 0L
 
+        fun check() = active()
+        fun silent() = Progress(0, 0, active) { }
+
         fun bytes(name: String, inFile: Long) {
+            check()
             if (inFile - lastReported < 256 * 1024) return
             lastReported = inFile
             emit(OpProgress.Running(name, doneBytes + inFile, totalBytes, doneFiles, totalFiles))
         }
 
         fun fileDone(name: String, size: Long) {
+            check()
             doneBytes += size.coerceAtLeast(0)
             doneFiles++
             lastReported = 0
             emit(OpProgress.Running(name, doneBytes, totalBytes, doneFiles, totalFiles))
         }
 
-        companion object {
-            val SILENT = Progress(0, 0) { }
-        }
     }
 }

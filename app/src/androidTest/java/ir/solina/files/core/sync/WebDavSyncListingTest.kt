@@ -11,6 +11,17 @@ class WebDavSyncListingTest {
     private fun parse(vararg responses: String) = WebDavFileSystem.parseMultistatus(
         ("<d:multistatus xmlns:d=\"DAV:\">" + responses.joinToString("") + "</d:multistatus>").byteInputStream(), strict = true)
 
+    @Test fun unsafeOrDuplicateHrefsAreRejected() {
+        for (href in listOf("/%2fother", "/%5Cother", "/a%00b", "/a%0db", "/a//b", "/%C0%AF", "https://other.invalid/file")) {
+            assertThrows(IOException::class.java) { parse(response(href)) }
+        }
+        assertThrows(IOException::class.java) { parse(response("/file"), response("/file")) }
+        assertThrows(IOException::class.java) {
+            WebDavFileSystem.parseMultistatus(
+                """<!DOCTYPE d:multistatus [<!ENTITY x SYSTEM "file:///etc/passwd">]><d:multistatus xmlns:d="DAV:">&x;</d:multistatus>""".byteInputStream(), strict = true)
+        }
+    }
+
     @Test fun strictListingRequiresCompleteEntries() {
         val list = parse(response("/", props = "<d:resourcetype><d:collection/></d:resourcetype>"), response("/file"))
         assertTrue(list.first().isDirectory)

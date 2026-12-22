@@ -56,6 +56,36 @@ data class RemoteEntry(
 )
 
 object RemotePaths {
+    /** A server-provided name is one component, never an absolute or relative path. */
+    fun validChild(name: String): Boolean = name.isNotEmpty() && name.length <= 4096 &&
+        name !in listOf(".", "..") && name.none { it == '/' || it == '\\' || it == '\u0000' || it == '\r' || it == '\n' }
+
+    fun checkedChild(dir: String, name: String): String {
+        if (!validChild(name)) throw java.io.IOException(ir.solina.files.core.i18n.tr(R.string.remote_unsafe_listing))
+        return join(dir, name)
+    }
+
+    /** Reject command delimiters before ever passing a path to a protocol client. */
+    fun commandPath(path: String): String {
+        if (path.any { it == '\u0000' || it == '\r' || it == '\n' })
+            throw java.io.IOException(ir.solina.files.core.i18n.tr(R.string.remote_unsafe_listing))
+        return normalize(path)
+    }
+
+    fun checkedListing(dir: String, entries: List<RemoteEntry>): List<RemoteEntry> {
+        val base = normalize(dir)
+        val seen = HashSet<String>()
+        var chars = 0L
+        if (entries.size > 50_000) throw java.io.IOException(ir.solina.files.core.i18n.tr(R.string.remote_unsafe_listing))
+        for (entry in entries) {
+            chars += entry.path.length
+            if (chars > 4_000_000L || !validChild(entry.name) || entry.path != checkedChild(base, entry.name) ||
+                !seen.add(entry.path) || entry.size < 0)
+                throw java.io.IOException(ir.solina.files.core.i18n.tr(R.string.remote_unsafe_listing))
+        }
+        return entries
+    }
+
     fun normalize(path: String): String {
         val parts = path.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." }
         val stack = ArrayDeque<String>()

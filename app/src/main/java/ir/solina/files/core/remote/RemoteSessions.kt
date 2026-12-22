@@ -2,6 +2,7 @@ package ir.solina.files.core.remote
 
 import ir.solina.files.R
 import ir.solina.files.core.i18n.tr
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
@@ -22,17 +23,41 @@ class RemoteSessions(
 
     suspend fun name(connectionId: String): String? = session(connectionId)?.connection?.let { it.name.ifBlank { it.host } }
 
-    suspend fun <T> use(connectionId: String, block: suspend (RemoteFileSystem) -> T): T {
+    /** A block performing a write, a local download, or a delete is never replayed. */
+    suspend fun <T> use(connectionId: String, block: suspend (RemoteFileSystem) -> T): T =
+        execute(connectionId, retryRead = false, block)
+
+    /** Only callers with no side effects may explicitly opt into one reconnect. */
+    suspend fun <T> read(connectionId: String, block: suspend (RemoteFileSystem) -> T): T =
+        execute(connectionId, retryRead = true, block)
+
+    private suspend fun <T> execute(connectionId: String, retryRead: Boolean, block: suspend (RemoteFileSystem) -> T): T {
         val session = session(connectionId) ?: throw IOException(tr(R.string.remote_storage_gone))
         return session.lock.withLock {
-            val fs = session.fs?.takeIf { it.isConnected } ?: connect(session)
-            try {
-                block(fs)
-            } catch (e: IOException) {
-                if (!dropped(fs, e)) throw e
+            var fs = session.fs?.takeIf { it.isConnected } ?: run {
+                session.fs?.let { runCatching { it.close() } }
+                session.fs = null
+                connect(session)
+            }
+            fun invalidate() {
                 runCatching { fs.close() }
                 session.fs = null
-                block(connect(session))
+            }
+            try {
+                block(fs)
+            } catch (e: CancellationException) {
+                invalidate()
+                throw e
+            } catch (e: IOException) {
+                val dropped = dropped(fs, e)
+                if (!retryRead || dropped) invalidate()
+                if (!retryRead || !dropped) throw e
+                fs = connect(session)
+                try { block(fs) }
+                catch (second: Exception) { invalidate(); throw second }
+            } catch (e: Exception) {
+                if (!retryRead) invalidate()
+                throw e
             }
         }
     }

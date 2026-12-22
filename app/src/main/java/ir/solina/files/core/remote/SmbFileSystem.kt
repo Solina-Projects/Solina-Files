@@ -25,6 +25,7 @@ import java.util.EnumSet
 import java.util.concurrent.TimeUnit
 
 class SmbFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
+    override val exactFileSizes: Boolean get() = true
 
     private var client: SMBClient? = null
     private var connection: Connection? = null
@@ -59,7 +60,7 @@ class SmbFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
     private fun session() = session ?: throw IOException(tr(R.string.remote_not_connected))
 
     private fun split(path: String): Pair<String?, String> {
-        val parts = RemotePaths.normalize(path).removePrefix("/").split('/').filter { it.isNotEmpty() }
+        val parts = RemotePaths.commandPath(path).removePrefix("/").split('/').filter { it.isNotEmpty() }
         if (parts.isEmpty()) return null to ""
         return parts.first() to parts.drop(1).joinToString("\\")
     }
@@ -76,7 +77,7 @@ class SmbFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
 
     private fun translate(e: SMBApiException): IOException = when (e.status) {
         NtStatus.STATUS_ACCESS_DENIED -> IOException(tr(R.string.remote_access_denied))
-        NtStatus.STATUS_OBJECT_NAME_NOT_FOUND, NtStatus.STATUS_OBJECT_PATH_NOT_FOUND -> IOException(tr(R.string.remote_not_found))
+        NtStatus.STATUS_NO_SUCH_FILE, NtStatus.STATUS_OBJECT_NAME_NOT_FOUND, NtStatus.STATUS_OBJECT_PATH_NOT_FOUND -> IOException(tr(R.string.remote_not_found))
         NtStatus.STATUS_OBJECT_NAME_COLLISION -> IOException(tr(R.string.remote_already_exists))
         NtStatus.STATUS_DIRECTORY_NOT_EMPTY -> IOException(tr(R.string.remote_folder_not_empty))
         NtStatus.STATUS_SHARING_VIOLATION -> IOException(tr(R.string.remote_file_in_use))
@@ -92,34 +93,34 @@ class SmbFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
     override fun list(path: String): List<RemoteEntry> {
         val (shareName, inner) = split(path)
         if (shareName == null) return listShares()
-        val base = RemotePaths.normalize(path)
+        val base = RemotePaths.commandPath(path)
         return smb {
-            share(shareName).list(inner).filter { it.fileName != "." && it.fileName != ".." }.map { f ->
+            RemotePaths.checkedListing(base, share(shareName).list(inner).filter { it.fileName != "." && it.fileName != ".." }.map { f ->
                 RemoteEntry(
                     name = f.fileName,
-                    path = RemotePaths.join(base, f.fileName),
+                    path = RemotePaths.checkedChild(base, f.fileName),
                     isDirectory = f.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L,
                     size = f.endOfFile,
                     modified = f.lastWriteTime.toEpochMillis(),
                     isSymlink = f.fileAttributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L,
                 )
-            }
+            })
         }
     }
 
     private fun listShares(): List<RemoteEntry> = try {
         val transport = SMBTransportFactories.SRVSVC.getTransport(session())
-        ServerService(transport).shares1
+        RemotePaths.checkedListing("/", ServerService(transport).shares1
             .filter { it.type == 0 && !it.netName.endsWith("$") }
-            .map { RemoteEntry(it.netName, "/" + it.netName, isDirectory = true, size = 0, modified = 0) }
-            .sortedBy { it.name.lowercase() }
+            .map { RemoteEntry(it.netName, RemotePaths.checkedChild("/", it.netName), isDirectory = true, size = 0, modified = 0) }
+            .sortedBy { it.name.lowercase() })
     } catch (e: Exception) {
         throw IOException(tr(R.string.remote_list_shares_failed, e.message ?: e.javaClass.simpleName), e)
     }
 
     override fun stat(path: String): RemoteEntry? {
         val (shareName, inner) = split(path)
-        val norm = RemotePaths.normalize(path)
+        val norm = RemotePaths.commandPath(path)
         if (shareName == null) return RemoteEntry("/", "/", true, 0, 0)
         return try {
             if (inner.isEmpty()) {
@@ -134,7 +135,7 @@ class SmbFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
                 )
             }
         } catch (e: SMBApiException) {
-            if (e.status == NtStatus.STATUS_OBJECT_NAME_NOT_FOUND || e.status == NtStatus.STATUS_OBJECT_PATH_NOT_FOUND) null else throw translate(e)
+            if (e.status in setOf(NtStatus.STATUS_NO_SUCH_FILE, NtStatus.STATUS_OBJECT_NAME_NOT_FOUND, NtStatus.STATUS_OBJECT_PATH_NOT_FOUND)) null else throw translate(e)
         } catch (_: NoShareException) {
             null
         }
@@ -159,8 +160,11 @@ class SmbFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
     }
 
     override fun download(path: String, into: OutputStream, onBytes: (Long) -> Unit) {
-        openInput(path).use { input -> copy(input, into, onBytes) }
+        openInput(path).use { input -> RemoteStreamPump.copy(input, into, onBytes = onBytes) }
     }
+
+    override fun downloadChecked(path: String, into: OutputStream, expected: Long, onBytes: (Long) -> Unit): RemoteReceipt =
+        openInput(path).use { input -> RemoteStreamPump.copy(input, into, expected, true, onBytes = onBytes) }
 
     override fun upload(from: InputStream, path: String, onBytes: (Long) -> Unit) {
         val (share, inner) = fileIn(path)
@@ -172,7 +176,7 @@ class SmbFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
                 SMB2ShareAccess.ALL,
                 SMB2CreateDisposition.FILE_OVERWRITE_IF,
                 EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE),
-            ).use { f -> f.outputStream.use { out -> copy(from, out, onBytes) } }
+            ).use { f -> f.outputStream.use { out -> RemoteStreamPump.copy(from, out, onBytes = onBytes) } }
         }
     }
 
@@ -182,7 +186,7 @@ class SmbFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
             share.openFile(inner, EnumSet.of(AccessMask.GENERIC_WRITE),
                 EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL), SMB2ShareAccess.ALL,
                 SMB2CreateDisposition.FILE_CREATE, EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
-            ).use { f -> f.outputStream.use { out -> copy(from, out, onBytes) } }
+            ).use { f -> f.outputStream.use { out -> RemoteStreamPump.copy(from, out, onBytes = onBytes) } }
         }
     }
 
@@ -222,18 +226,6 @@ class SmbFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
         session = null
         connection = null
         client = null
-    }
-
-    private fun copy(input: InputStream, out: OutputStream, onBytes: (Long) -> Unit) {
-        val buf = ByteArray(64 * 1024)
-        var total = 0L
-        while (true) {
-            val n = input.read(buf)
-            if (n < 0) break
-            out.write(buf, 0, n)
-            total += n
-            onBytes(total)
-        }
     }
 
     private class NoShareException(name: String) : IOException(tr(R.string.remote_no_share, name))

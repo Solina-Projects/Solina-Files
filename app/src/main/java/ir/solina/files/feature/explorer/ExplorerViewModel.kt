@@ -409,7 +409,7 @@ class ExplorerViewModel(
     private suspend fun conflictsAt(path: String, viaRoot: Boolean, names: List<String>): List<String> = withContext(Dispatchers.IO) {
         if (RemoteUri.isRemote(path)) {
             val taken = runCatching {
-                sessions.use(RemoteUri.id(path)) { fs -> fs.list(RemoteUri.path(path)).mapTo(HashSet()) { it.name } }
+                sessions.read(RemoteUri.id(path)) { fs -> fs.list(RemoteUri.path(path)).mapTo(HashSet()) { it.name } }
             }.getOrDefault(emptySet())
             return@withContext names.filter { it in taken }
         }
@@ -1550,7 +1550,7 @@ class ExplorerViewModel(
 
     private suspend fun listRemote(uri: String): List<FileItem> = withContext(Dispatchers.IO) {
         val (id, path) = RemoteUri.parse(uri) ?: throw IOException(tr(R.string.explorer_not_network))
-        sessions.use(id) { fs ->
+        sessions.read(id) { fs ->
             fs.list(path).map { e ->
                 FileItem(e.name, RemoteUri.of(id, e.path), e.isDirectory, e.size, e.modified, e.name.startsWith("."), canRead = true, isSymlink = e.isSymlink)
             }

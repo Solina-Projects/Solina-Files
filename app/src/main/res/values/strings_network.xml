@@ -300,4 +300,6 @@
     <string name="termux_couldnt_run">Termux couldn\'t run the command</string>
     <string name="termux_no_result">Termux sent no result</string>
     <string name="termux_unreachable">Couldn\'t reach Termux</string>
+    <string name="remote_stream_invalid">Invalid or incomplete network data stream.</string>
+    <string name="remote_unsafe_listing">The server returned an unsafe or incomplete directory listing.</string>
 </resources>

@@ -199,6 +199,24 @@ object NativeBridge {
     internal fun trySaveQueueRecord(path: String, data: ByteArray): Boolean? =
         if (!ensureLoaded()) null else try { saveQueueRecord(path, data) } catch (_: UnsatisfiedLinkError) { null }
 
+    private external fun remoteStreamVersion(): Int
+    private external fun remoteStreamCopy(
+        input: java.io.InputStream, output: java.io.OutputStream, expected: Long,
+        hashing: Boolean, progress: java.util.function.LongConsumer,
+    ): ByteArray?
+
+    // Probe before opening/consuming any stream. Never catch a linkage or
+    // callback exception from the actual copy and replay partially written bytes.
+    internal fun supportsRemoteStream(): Boolean = if (!ensureLoaded()) false else try {
+        remoteStreamVersion() == 1
+    } catch (_: UnsatisfiedLinkError) { false }
+
+    internal fun copyRemoteStream(
+        input: java.io.InputStream, output: java.io.OutputStream, expected: Long,
+        hashing: Boolean, progress: java.util.function.LongConsumer,
+    ): ByteArray = remoteStreamCopy(input, output, expected, hashing, progress)
+        ?: throw IOException(tr(R.string.remote_stream_invalid))
+
     private external fun planSync(facts: IntArray, direction: Int, mirror: Boolean): ByteArray?
     internal fun tryPlanSync(facts: IntArray, direction: Int, mirror: Boolean): ByteArray? =
         if (!ensureLoaded()) null else try { planSync(facts, direction, mirror) }
