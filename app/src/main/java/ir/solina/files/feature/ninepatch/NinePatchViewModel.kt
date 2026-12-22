@@ -11,11 +11,15 @@ import ir.solina.files.core.fs.FsUtil
 import ir.solina.files.core.fs.LocalFileAccess
 import ir.solina.files.core.i18n.tr
 import ir.solina.files.core.image.PngChunks
+import ir.solina.files.core.image.PngLimitException
 import ir.solina.files.core.ninepatch.Insets
 import ir.solina.files.core.ninepatch.NinePatch
 import ir.solina.files.core.ninepatch.NinePatchException
 import ir.solina.files.core.root.RootManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,45 +54,58 @@ class NinePatchViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<NinePatchUiState> = _state.asStateFlow()
     private var access: FileAccess = LocalFileAccess
     private var saved: NinePatch? = null
+    private var loadJob: Job? = null
 
     fun load(path: String, rootEnabled: Boolean) {
         val current = _state.value
         if (current.path == path && !current.loading && current.dirty) return
+        loadJob?.cancel()
         _state.value = NinePatchUiState(path = path)
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     val local = File(path)
                     val a = if (local.canRead() && (local.canWrite() || !rootEnabled)) LocalFileAccess else RootManager.access() ?: LocalFileAccess
-                    access = a
-                    val bytes = a.openInput(a.file(path)).use { it.readBytes() }
-                    read(bytes)
+                    val bytes = a.openInput(a.file(path)).use { PngChunks.readBounded(it) }
+                    a to read(bytes)
                 }
             }
-            saved = result.getOrNull()?.patch
+            ensureActive()
+            result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            result.getOrNull()?.let { (a, state) -> access = a; saved = state.patch }
             _state.value = result.fold(
-                onSuccess = { it.copy(path = path) },
-                onFailure = { e -> NinePatchUiState(path = path, loading = false, error = e.message ?: e.javaClass.simpleName) },
+                onSuccess = { (_, state) -> state.copy(path = path) },
+                onFailure = { e -> NinePatchUiState(path = path, loading = false,
+                    error = if (e is PngLimitException) tr(R.string.cmedia_preview_failed) else e.message ?: e.javaClass.simpleName) },
             )
         }
     }
 
     private fun read(bytes: ByteArray): NinePatchUiState {
-        val chunks = runCatching { PngChunks.read(bytes) }.getOrElse { throw NinePatchException(tr(R.string.ninepatch_not_png)) }
-        val opts = BitmapFactory.Options().apply { inPremultiplied = false }
+        val metadata = runCatching { PngChunks.metadata(bytes) }.getOrElse {
+            if (it is PngLimitException) throw it
+            throw NinePatchException(tr(R.string.ninepatch_not_png))
+        }
+        val chunks = metadata.chunks
+        val opts = BitmapFactory.Options().apply { inPremultiplied = false; inScaled = false }
         val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: throw NinePatchException(tr(R.string.ninepatch_cant_decode))
-        val px = IntArray(bmp.width * bmp.height).also { bmp.getPixels(it, 0, bmp.width, 0, 0, bmp.width, bmp.height) }
+        val w = metadata.width
+        val h = metadata.height
+        val px = try {
+            if (bmp.width != w || bmp.height != h) throw NinePatchException(tr(R.string.ninepatch_cant_decode))
+            IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) }
+        } finally { bmp.recycle() }
         val npTc = chunks.firstOrNull { it.type == "npTc" }?.data
         if (npTc != null) {
-            val patch = NinePatch.fromCompiled(px, bmp.width, bmp.height, npTc, chunks.firstOrNull { it.type == "npLb" }?.data)
+            val patch = NinePatch.fromCompiled(px, w, h, npTc, chunks.firstOrNull { it.type == "npLb" }?.data)
             return NinePatchUiState(loading = false, patch = patch, form = NinePatchForm.COMPILED)
         }
         return try {
-            NinePatchUiState(loading = false, patch = NinePatch.fromSource(px, bmp.width, bmp.height), form = NinePatchForm.SOURCE)
+            NinePatchUiState(loading = false, patch = NinePatch.fromSource(px, w, h), form = NinePatchForm.SOURCE)
         } catch (e: NinePatchException) {
             val message = e.message.orEmpty()
             val error = if (e.x >= 0) tr(R.string.ninepatch_error_at_pixel, message, e.x, e.y) else message
-            NinePatchUiState(loading = false, error = error, raw = NinePatchUiState.Raw(px, bmp.width, bmp.height))
+            NinePatchUiState(loading = false, error = error, raw = NinePatchUiState.Raw(px, w, h))
         }
     }
 
@@ -179,7 +196,12 @@ class NinePatchViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         fun encode(p: NinePatch, form: NinePatchForm): ByteArray = when (form) {
-            NinePatchForm.SOURCE -> PngChunks.encode(p.toSource(), p.width + 2, p.height + 2)
+            NinePatchForm.SOURCE -> {
+                val w = p.width + 2
+                val h = p.height + 2
+                require(w <= PngChunks.MAX_SIDE && h <= PngChunks.MAX_SIDE && w.toLong() * h <= PngChunks.MAX_PIXELS)
+                PngChunks.encode(p.toSource(), w, h)
+            }
             NinePatchForm.COMPILED -> PngChunks.encode(
                 p.pixels, p.width, p.height,
                 listOfNotNull(PngChunks.Chunk("npTc", p.npTc()), p.npLb()?.let { PngChunks.Chunk("npLb", it) }),

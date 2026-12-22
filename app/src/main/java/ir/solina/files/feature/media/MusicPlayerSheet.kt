@@ -2,7 +2,6 @@ package ir.solina.files.feature.media
 
 import ir.solina.files.core.i18n.separator
 import android.content.ComponentName
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +27,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,6 +62,7 @@ import androidx.media3.ui.compose.material3.indicator.PositionText
 import androidx.media3.ui.compose.material3.indicator.ProgressSlider
 import ir.solina.files.R
 import ir.solina.files.core.media.MediaSiblings
+import ir.solina.files.core.image.BoundedImages
 import ir.solina.files.core.util.FileKind
 import ir.solina.files.ui.rememberSheetState
 import kotlinx.coroutines.Dispatchers
@@ -90,7 +91,13 @@ fun rememberMediaController(): MediaController? {
 fun MusicPlayerSheet(path: String, showHidden: Boolean, onDismiss: () -> Unit) {
     val controller = rememberMediaController()
     var metadata by remember { mutableStateOf(MediaMetadata.EMPTY) }
-    var artwork by remember { mutableStateOf<ImageBitmap?>(null) }
+    val artwork by produceState<ImageBitmap?>(null, metadata.artworkData) {
+        value = null
+        val bytes = metadata.artworkData ?: return@produceState
+        value = withContext(Dispatchers.IO) {
+            runCatching { BoundedImages.decode(bytes, 768, 768L * 768)?.asImageBitmap() }.getOrNull()
+        }
+    }
 
     LaunchedEffect(controller, path) {
         val c = controller ?: return@LaunchedEffect
@@ -105,9 +112,6 @@ fun MusicPlayerSheet(path: String, showHidden: Boolean, onDismiss: () -> Unit) {
         val listener = object : Player.Listener {
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
                 metadata = mediaMetadata
-                artwork = mediaMetadata.artworkData?.let { bytes ->
-                    runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
-                }
             }
         }
         c?.addListener(listener)

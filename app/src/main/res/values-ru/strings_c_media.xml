@@ -66,4 +66,6 @@
     <string name="cmedia_db_note">Микрофон телефона не калиброван, поэтому значение приблизительное.</string>
     <string name="cmedia_db_need_permission">Для шумомера нужен доступ к микрофону.</string>
     <string name="cmedia_db_denied">Доступ к микрофону не предоставлен.</string>
+    <string name="cmedia_preview_failed">Изображение не читается или превышает безопасные пределы предпросмотра.</string>
+    <string name="cmedia_edit_sampled">Большое изображение: размер копии до поворота и обрезки — %1$d × %2$d пикселей.</string>
 </resources>

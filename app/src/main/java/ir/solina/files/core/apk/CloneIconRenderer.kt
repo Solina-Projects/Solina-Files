@@ -1,27 +1,21 @@
 package ir.solina.files.core.apk
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import ir.solina.files.R
 import ir.solina.files.core.i18n.tr
+import ir.solina.files.core.image.BoundedImages
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 
 object CloneIconRenderer {
     private const val MAX_SIDE = 1024
 
-    fun decode(bytes: ByteArray): Bitmap {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException(tr(R.string.apk_error_not_picture))
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
-        val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: throw IOException(tr(R.string.apk_error_not_picture))
-    }
+    fun decode(bytes: ByteArray): Bitmap =
+        BoundedImages.decode(bytes, MAX_SIDE, MAX_SIDE.toLong() * MAX_SIDE)
+            ?: throw IOException(tr(R.string.apk_error_not_picture))
 
     fun render(picture: Bitmap): CloneIcon {
         val square = centerSquare(picture)

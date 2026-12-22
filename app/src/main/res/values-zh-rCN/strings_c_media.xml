@@ -66,4 +66,6 @@
     <string name="cmedia_db_note">手机麦克风未经校准，数值为近似值。</string>
     <string name="cmedia_db_need_permission">分贝仪需要麦克风权限。</string>
     <string name="cmedia_db_denied">未授予麦克风权限。</string>
+    <string name="cmedia_preview_failed">无法读取图片，或图片超出安全预览限制。</string>
+    <string name="cmedia_edit_sampled">大图：编辑副本在旋转或裁剪前使用 %1$d × %2$d 像素。</string>
 </resources>

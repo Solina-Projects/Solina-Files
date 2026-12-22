@@ -182,7 +182,7 @@ private fun Header(item: FileItem, kind: FileKind, local: Boolean, onCustomize: 
         ) {
             Icon(kind.icon, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(28.dp))
             if (local && (kind == FileKind.IMAGE || kind == FileKind.VIDEO)) {
-                val model = remember(item.path) { item.path.toPath() }
+                val model = thumbnailModel(item, kind)
                 AsyncImage(model = model, contentDescription = null, modifier = Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)))
             }
         }

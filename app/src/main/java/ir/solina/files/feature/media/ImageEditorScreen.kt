@@ -76,7 +76,10 @@ import java.io.File
 fun ImageEditorScreen(path: String, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val file = remember(path) { File(path) }
-    var source by remember { mutableStateOf<Bitmap?>(null) }
+    var source by remember(path) { mutableStateOf<Bitmap?>(null) }
+    var previewSource by remember(path) { mutableStateOf<Bitmap?>(null) }
+    var originalSize by remember(path) { mutableStateOf<Pair<Int, Int>?>(null) }
+    val previewDispatcher = remember { Dispatchers.Default.limitedParallelism(1) }
     var edit by remember { mutableStateOf(ImageEdit()) }
     var exif by remember { mutableStateOf<ExifInfo?>(null) }
     var showExif by remember { mutableStateOf(false) }
@@ -84,21 +87,31 @@ fun ImageEditorScreen(path: String, onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     val saveFailed = stringResource(R.string.cmedia_save_failed)
     val saving = stringResource(R.string.cmedia_saving)
+    val previewFailed = stringResource(R.string.cmedia_preview_failed)
     val savedTo = stringResource(R.string.cmedia_saved_to, "%1\$s")
 
     LaunchedEffect(path) {
-        val loaded = withContext(Dispatchers.IO) { ImageEditorCore.loadBitmap(file) }
-        val info = withContext(Dispatchers.IO) { ImageEditorCore.readExif(file) }
-        source = loaded
-        exif = info
+        val (loaded, reduced) = withContext(Dispatchers.IO) {
+            val info = runCatching { ImageEditorCore.loadForEdit(file) }.getOrNull()
+            val reduced = info?.bitmap?.let { runCatching { ImageEditorCore.previewSource(it) }.getOrNull() }
+            if (info != null && reduced == null) { info.bitmap.recycle(); null to null }
+            else info to reduced
+        }
+        source = loaded?.bitmap
+        previewSource = reduced
+        originalSize = loaded?.let { it.originalWidth to it.originalHeight }
+        if (loaded == null) status = previewFailed
+        exif = withContext(Dispatchers.IO) { ImageEditorCore.readExif(file) }
     }
 
-    val preview by produceState<ImageBitmap?>(null, source, edit) {
-        val src = source
+    val preview by produceState<ImageBitmap?>(null, previewSource, edit) {
+        val src = previewSource
         value = if (src == null) {
             null
         } else {
-            withContext(Dispatchers.Default) { ImageEditorCore.applyEdit(src, edit).asImageBitmap() }
+            withContext(previewDispatcher) {
+                runCatching { ImageEditorCore.applyEdit(src, edit).asImageBitmap() }.getOrNull()
+            }.also { if (it == null) status = previewFailed }
         }
     }
 
@@ -126,8 +139,11 @@ fun ImageEditorScreen(path: String, onBack: () -> Unit) {
                             status = saving
                             scope.launch {
                                 val out = withContext(Dispatchers.IO) {
-                                    val edited = ImageEditorCore.applyEdit(src, currentEdit)
-                                    ImageEditorCore.saveEdited(file, edited)
+                                    runCatching {
+                                        val edited = ImageEditorCore.applyEdit(src, currentEdit)
+                                        try { ImageEditorCore.saveEdited(file, edited) }
+                                        finally { if (edited !== src) edited.recycle() }
+                                    }.getOrNull()
                                 }
                                 busy = false
                                 status = if (out != null) savedTo.format(out.name) else saveFailed
@@ -162,6 +178,12 @@ fun ImageEditorScreen(path: String, onBack: () -> Unit) {
                         .height(320.dp)
                         .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 )
+            }
+            val stored = source
+            val original = originalSize
+            if (stored != null && original != null && (stored.width != original.first || stored.height != original.second)) {
+                Text(stringResource(R.string.cmedia_edit_sampled, stored.width, stored.height),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

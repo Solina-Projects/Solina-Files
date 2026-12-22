@@ -3,6 +3,7 @@ package ir.solina.files
 import android.app.Application
 import android.os.Build
 import coil3.ImageLoader
+import coil3.bitmapFactoryMaxParallelism
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.gif.AnimatedImageDecoder
@@ -10,6 +11,7 @@ import coil3.gif.GifDecoder
 import coil3.svg.SvgDecoder
 import coil3.video.VideoFrameDecoder
 import ir.solina.files.core.media.ApkIconFetcher
+import ir.solina.files.core.image.VideoThumbnailFetcher
 import ir.solina.files.core.media.ApkIconKeyer
 import ir.solina.files.core.remote.RemoteCredentialCrypto
 import ir.solina.files.core.remote.SafFileSystem
@@ -56,7 +58,9 @@ class SolinaFilesApp : Application(), SingletonImageLoader.Factory {
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
+            .bitmapFactoryMaxParallelism(2)
             .components {
+                add(VideoThumbnailFetcher.Factory())
                 add(VideoFrameDecoder.Factory())
                 if (Build.VERSION.SDK_INT >= 28) add(AnimatedImageDecoder.Factory()) else add(GifDecoder.Factory())
                 add(SvgDecoder.Factory())

@@ -66,4 +66,6 @@
     <string name="cmedia_db_note">The phone microphone is not calibrated, so the number is approximate.</string>
     <string name="cmedia_db_need_permission">The sound meter needs microphone access.</string>
     <string name="cmedia_db_denied">Microphone access was not given.</string>
+    <string name="cmedia_preview_failed">The image is unreadable or exceeds the safe preview limits.</string>
+    <string name="cmedia_edit_sampled">Large image: the edited copy uses %1$d × %2$d pixels before rotation/crop.</string>
 </resources>

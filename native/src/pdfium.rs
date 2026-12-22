@@ -671,9 +671,13 @@ pub extern "system" fn Java_ir_solina_files_core_pdf_view_Pdfium_nRender<'local>
     size_y: jint,
     flags: jint,
 ) -> jint {
-    if width <= 0 || height <= 0 || size_x <= 0 || size_y <= 0 {
-        return -1;
-    }
+    // Bound the native target independently from the Java caller. Tile
+    // geometry can describe a larger virtual page, not a larger bitmap.
+    if width <= 0 || height <= 0 || width > 4096 || height > 4096
+        || i64::from(width) * i64::from(height) > 4 * 1024 * 1024
+        || size_x <= 0 || size_y <= 0 || size_x > 1_000_000 || size_y > 1_000_000
+        || i64::from(start_x).abs() > 1_000_000 || i64::from(start_y).abs() > 1_000_000
+    { return -1; }
     let Ok(addr) = env.get_direct_buffer_address(&buffer) else {
         return -1;
     };

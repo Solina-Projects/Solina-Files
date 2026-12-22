@@ -199,6 +199,17 @@ object NativeBridge {
     internal fun trySaveQueueRecord(path: String, data: ByteArray): Boolean? =
         if (!ensureLoaded()) null else try { saveQueueRecord(path, data) } catch (_: UnsatisfiedLinkError) { null }
 
+    private external fun previewSample(width: Int, height: Int, maxSide: Int, maxPixels: Long): Int
+    private external fun encodePreviewPng(argb: IntArray, width: Int, height: Int, extras: ByteArray): ByteArray?
+
+    internal fun tryPreviewSample(width: Int, height: Int, maxSide: Int, maxPixels: Long): Int? =
+        if (!ensureLoaded()) null else try { previewSample(width, height, maxSide, maxPixels) }
+        catch (_: UnsatisfiedLinkError) { null }
+
+    internal fun tryEncodePreviewPng(argb: IntArray, width: Int, height: Int, extras: ByteArray): ByteArray? =
+        if (!ensureLoaded()) null else try { encodePreviewPng(argb, width, height, extras) }
+        catch (_: UnsatisfiedLinkError) { null }
+
     private external fun remoteStreamVersion(): Int
     private external fun remoteStreamCopy(
         input: java.io.InputStream, output: java.io.OutputStream, expected: Long,

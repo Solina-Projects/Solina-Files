@@ -66,4 +66,6 @@
     <string name="cmedia_db_note">میکروفون گوشی کالیبره نشده؛ عدد تقریبی است.</string>
     <string name="cmedia_db_need_permission">برای صداسنج دسترسی میکروفون لازم است.</string>
     <string name="cmedia_db_denied">دسترسی میکروفون داده نشد.</string>
+    <string name="cmedia_preview_failed">تصویر خوانده نمی‌شود یا از محدودیت ایمن پیش‌نمایش بزرگ‌تر است.</string>
+    <string name="cmedia_edit_sampled">تصویر بزرگ: نسخهٔ ویرایش‌شده پیش از چرخش و برش، %1$d × %2$d پیکسل خواهد بود.</string>
 </resources>

@@ -69,7 +69,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.decode.BitmapFactoryDecoder
+import kotlinx.coroutines.sync.Semaphore
 import coil3.request.ImageRequest
+import coil3.request.maxBitmapSize
+import coil3.size.Size
+import ir.solina.files.core.image.ImageLimits
+import ir.solina.files.core.image.VideoThumbnail
 import ir.solina.files.R
 import ir.solina.files.core.media.ApkIcon
 import ir.solina.files.core.model.FileItem
@@ -413,7 +418,7 @@ fun FileTile(
                 picture -> {
                     KindIcon(item, kind, 48.dp, shape)
                     AsyncImage(
-                        model = thumbnailModel(item),
+                        model = thumbnailModel(item, kind),
                         contentDescription = item.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium),
@@ -516,8 +521,12 @@ private fun trailingInfo(item: FileItem, list: ListPrefs, singlePane: Boolean, f
     else -> Formatters.size(item.size, list.sizeUnits) to null
 }
 
+// Animated formats use a static frame and share one decoder gate, not a
+// per-row semaphore that would allow unlimited concurrent decodes.
+private val staticThumbDecoder by lazy { BitmapFactoryDecoder.Factory(Semaphore(1)) }
+
 @Composable
-private fun thumbnailModel(item: FileItem): ImageRequest {
+internal fun thumbnailModel(item: FileItem, kind: FileKind): ImageRequest {
     val context = LocalContext.current
     // Include file metadata in both Coil cache keys. A file can be replaced
     // in place while retaining its path; path-only keys would then keep the
@@ -525,14 +534,15 @@ private fun thumbnailModel(item: FileItem): ImageRequest {
     val cacheKey = remember(item.path, item.lastModified, item.size) {
         "${item.path}:${item.lastModified}:${item.size}"
     }
-    return remember(context, cacheKey, item.extension) {
+    return remember(context, cacheKey, item.extension, kind) {
         ImageRequest.Builder(context)
-            .data(item.path.toPath())
-            .memoryCacheKey(cacheKey)
+            .data(if (kind == FileKind.VIDEO) VideoThumbnail(item.path) else item.path.toPath())
+            .maxBitmapSize(Size(ImageLimits.THUMB_SIDE, ImageLimits.THUMB_SIDE))
+            .memoryCacheKey("thumb-v2:$cacheKey")
             .diskCacheKey(cacheKey)
             .apply {
                 if (item.extension == "gif" || item.extension == "webp") {
-                    decoderFactory(BitmapFactoryDecoder.Factory())
+                    decoderFactory(staticThumbDecoder)
                 }
             }
             .build()
@@ -575,7 +585,7 @@ private fun Leading(item: FileItem, kind: FileKind, selected: Boolean, showThumb
                 ) {
                     KindIcon(item, kind, iconSize, shape)
                     AsyncImage(
-                        model = thumbnailModel(item),
+                        model = thumbnailModel(item, kind),
                         contentDescription = item.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(iconSize).clip(shape),

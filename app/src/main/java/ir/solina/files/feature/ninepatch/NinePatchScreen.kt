@@ -52,6 +52,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -177,17 +180,23 @@ fun NinePatchScreen(path: String, rootEnabled: Boolean, onBack: () -> Unit, vm: 
                     }
                 }
                 Text(stringResource(mode.hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val image = remember(p.pixels, p.width, p.height) {
-                    Bitmap.createBitmap(p.pixels, p.width, p.height, Bitmap.Config.ARGB_8888).asImageBitmap()
+                val image by produceState<ImageBitmap?>(null, p.pixels, p.width, p.height) {
+                    value = null
+                    value = withContext(Dispatchers.Default) {
+                        Bitmap.createBitmap(p.pixels, p.width, p.height, Bitmap.Config.ARGB_8888).asImageBitmap()
+                    }
                 }
-                Editor(
-                    p, image, mode,
-                    onStretch = { vertical, from, to, on -> vm.setStretch(vertical, from, to, on) },
-                    onContent = { vertical, from, to -> vm.setContent(vertical, from, to) },
-                )
-                Text(summary(p), style = MaterialTheme.typography.labelLarge, modifier = Modifier.testTag("np_summary"))
-                Text(stringResource(R.string.ninepatch_preview), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                Previews(p, image)
+                val loaded = image
+                if (loaded == null) LoadingIndicator() else {
+                    Editor(
+                        p, loaded, mode,
+                        onStretch = { vertical, from, to, on -> vm.setStretch(vertical, from, to, on) },
+                        onContent = { vertical, from, to -> vm.setContent(vertical, from, to) },
+                    )
+                    Text(summary(p), style = MaterialTheme.typography.labelLarge, modifier = Modifier.testTag("np_summary"))
+                    Text(stringResource(R.string.ninepatch_preview), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    Previews(p, loaded)
+                }
             }
         }
     }

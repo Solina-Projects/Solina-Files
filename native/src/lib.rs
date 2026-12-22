@@ -10,6 +10,7 @@ mod queue;
 mod compare;
 mod sync_plan;
 mod remote_stream;
+mod image_preview;
 mod explorer_order;
 mod duplicates;
 mod archive_search;
@@ -781,6 +782,32 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_compa
         Ok(bytes) => to_java(&mut env, &bytes),
         Err(_) => null_bytes(),
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_previewSample(
+    _env: JNIEnv, _this: JObject, width: jint, height: jint, side: jint, pixels: jlong,
+) -> jint {
+    image_preview::sample_size(width, height, side, pixels)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_encodePreviewPng(
+    env: JNIEnv, _this: JObject, argb: JIntArray, width: jint, height: jint, extras: JByteArray,
+) -> jbyteArray {
+    let result = (|| -> Option<Vec<u8>> {
+        let count = image_preview::png_pixels(width, height)?;
+        if (env.get_array_length(&argb).ok()? as usize) < count
+            || env.get_array_length(&extras).ok()? as usize > image_preview::MAX_EXTRA { return None; }
+        let metadata = env.convert_byte_array(&extras).ok()?;
+        image_preview::encode_png(width, height, &metadata, |y, row| {
+            env.get_int_array_region(&argb, y * width, row)
+                .map_err(|_| io::Error::from(io::ErrorKind::InvalidData))
+        }).ok()
+    })();
+    if env.exception_check().unwrap_or(true) { return null_bytes(); }
+    result.and_then(|bytes| env.byte_array_from_slice(&bytes).ok())
+        .map(|bytes| bytes.into_raw()).unwrap_or_else(null_bytes)
 }
 
 #[no_mangle]

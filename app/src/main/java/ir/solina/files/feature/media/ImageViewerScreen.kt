@@ -2,6 +2,7 @@ package ir.solina.files.feature.media
 
 import ir.solina.files.ui.isolated
 import android.graphics.BitmapFactory
+import ir.solina.files.core.image.BoundedImages
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -215,7 +216,7 @@ private class Picture(val width: Int, val height: Int, val bitmap: ImageBitmap?)
             runCatching { BitmapFactory.decodeFile(file.path, bounds) }
             val (w, h) = bounds.outWidth to bounds.outHeight
             val header = runCatching { ImageZoom.header(file) }.getOrDefault(ByteArray(0))
-            val bitmap = if (ImageZoom.drawsDirectly(header, w, h)) runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull() else null
+            val bitmap = if (ImageZoom.drawsDirectly(header, w, h)) runCatching { BoundedImages.decode(file, maxOf(w, h), ImageZoom.DIRECT_MAX_PIXELS) }.getOrNull() else null
             return Picture(w, h, bitmap?.asImageBitmap())
         }
     }

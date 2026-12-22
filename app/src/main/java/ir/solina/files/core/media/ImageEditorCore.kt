@@ -1,7 +1,6 @@
 package ir.solina.files.core.media
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
@@ -11,7 +10,8 @@ import android.graphics.RectF
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.FileOutputStream
-import kotlin.math.max
+import ir.solina.files.core.image.BoundedImages
+import ir.solina.files.core.image.ImageLimits
 
 // Batch C: image editor + EXIF editing core. Android framework only, plus the
 // androidx.exifinterface dependency the app already ships. No new dependency.
@@ -56,17 +56,12 @@ data class ImageEdit(
 
 object ImageEditorCore {
 
-    fun loadBitmap(file: File, maxDim: Int = 4096): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, bounds)
-        val w = bounds.outWidth
-        val h = bounds.outHeight
-        if (w <= 0 || h <= 0) return null
-        var sample = 1
-        while (max(w, h) / sample > maxDim) sample *= 2
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        return BitmapFactory.decodeFile(file.path, opts)
-    }
+    internal fun loadForEdit(file: File, maxDim: Int = 4096): BoundedImages.Decoded? =
+        BoundedImages.decodeFile(file, maxDim, ImageLimits.EDIT_PIXELS)
+
+    fun loadBitmap(file: File, maxDim: Int = 4096): Bitmap? = loadForEdit(file, maxDim)?.bitmap
+
+    fun previewSource(source: Bitmap): Bitmap = BoundedImages.preview(source)
 
     fun readExif(file: File): ExifInfo? {
         return runCatching {
@@ -140,7 +135,7 @@ object ImageEditorCore {
     }
 
     // Applies crop, rotate, flip, brightness, contrast and one color filter.
-    // The caller owns the source bitmap; the returned bitmap is a new one.
+    // The caller owns the source bitmap; an identity edit may return that same bitmap.
     fun applyEdit(source: Bitmap, edit: ImageEdit): Bitmap {
         var current = source
         val cropRect = centeredCropRect(edit.crop.aspect, current.width, current.height)
@@ -160,7 +155,9 @@ object ImageEditorCore {
         val scaleY = if (edit.flipVertical) -1f else 1f
         if (scaleX < 0f || scaleY < 0f) matrix.postScale(scaleX, scaleY)
         if (!matrix.isIdentity) {
-            current = Bitmap.createBitmap(current, 0, 0, current.width, current.height, matrix, true)
+            val previous = current
+            current = Bitmap.createBitmap(previous, 0, 0, previous.width, previous.height, matrix, true)
+            if (previous !== source && current !== previous) previous.recycle()
         }
         val colorMatrix = buildColorMatrix(edit)
         if (colorMatrix != null) {

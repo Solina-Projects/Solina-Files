@@ -13,6 +13,7 @@ import ir.solina.files.R
 import ir.solina.files.core.data.SettingsRepository
 import ir.solina.files.core.docs.DocxWriter
 import ir.solina.files.core.i18n.tr
+import ir.solina.files.core.image.ImageLimits
 import ir.solina.files.core.pdf.view.OutlineItem
 import ir.solina.files.core.pdf.view.PageText
 import ir.solina.files.core.pdf.view.PdfDocument
@@ -109,10 +110,6 @@ class PdfReaderViewModel(app: Application) : AndroidViewModel(app) {
 
     val marks = MutableStateFlow<List<Int>>(emptyList())
 
-    companion object {
-        private const val MAX_LONG_IMAGE_HEIGHT = 16384
-    }
-
     fun open(source: ReaderSource, rootEnabled: Boolean, password: String? = null) {
         if (document != null) return
         this.source = source
@@ -190,7 +187,7 @@ class PdfReaderViewModel(app: Application) : AndroidViewModel(app) {
     private fun memoryBudget(): Long {
         val am = getApplication<Application>().getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val mb = am.memoryClass.toLong()
-        return (mb / 3).coerceIn(48, 192) shl 20
+        return (mb / 4).coerceIn(12, 96) shl 20
     }
 
     suspend fun text(page: Int): PageText {
@@ -323,51 +320,49 @@ class PdfReaderViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun exportLongImage(width: Int = 1080, onProgress: (Int) -> Unit): Bitmap? {
         val d = document ?: return null
         val count = d.pageCount
-        if (count == 0) return null
-        return withContext(Dispatchers.Default) {
-            val pageWidth = width.coerceIn(320, 1600)
-            val heights = IntArray(count)
-            var total = 0
-            for (p in 0 until count) {
-                val h = (pageWidth * d.pageHeight(p) / d.pageWidth(p)).toInt().coerceAtLeast(1)
-                heights[p] = h
-                total += h
-            }
-            var scale = 1f
-            if (total > MAX_LONG_IMAGE_HEIGHT) {
-                scale = MAX_LONG_IMAGE_HEIGHT.toFloat() / total
-                total = MAX_LONG_IMAGE_HEIGHT
-            }
-            val w = (pageWidth * scale).toInt().coerceAtLeast(1)
-            val out = Bitmap.createBitmap(w, total, Bitmap.Config.ARGB_8888)
-            val canvas = android.graphics.Canvas(out)
-            canvas.drawColor(android.graphics.Color.WHITE)
-            var y = 0
-            for (p in 0 until count) {
-                val ph = (heights[p] * scale).toInt().coerceAtLeast(1)
-                val bitmap = pageBitmap(p, w) ?: return@withContext null
-                val scaled = if (bitmap.height != ph) Bitmap.createScaledBitmap(bitmap, w, ph, true) else bitmap
-                canvas.drawBitmap(scaled, 0f, y.toFloat(), null)
-                if (scaled !== bitmap) scaled.recycle()
-                bitmap.recycle()
-                y += ph
-                onProgress(p + 1)
-            }
-            out
+        if (count !in 1..ImageLimits.MAX_LONG_SIDE) return null
+        return withContext(Pdfium.dispatcher) {
+            val aspects = DoubleArray(count) { d.pageHeight(it).toDouble() / d.pageWidth(it) }
+            val (w, heights) = ImageLimits.longLayout(aspects, width.coerceIn(320, 1600)) ?: return@withContext null
+            val out = Bitmap.createBitmap(w, heights.sum(), Bitmap.Config.ARGB_8888)
+            var done = false
+            try {
+                val buffer = java.nio.ByteBuffer.allocateDirect(w * heights.max() * 4)
+                val canvas = android.graphics.Canvas(out)
+                canvas.drawColor(android.graphics.Color.WHITE)
+                var y = 0
+                for (p in 0 until count) {
+                    ensureActive()
+                    val bitmap = renderBitmap(d, p, w, heights[p], buffer) ?: return@withContext null
+                    try { canvas.drawBitmap(bitmap, 0f, y.toFloat(), null) } finally { bitmap.recycle() }
+                    y += heights[p]
+                    onProgress(p + 1)
+                }
+                ensureActive()
+                done = true
+                out
+            } finally { if (!done) out.recycle() }
         }
     }
 
     suspend fun pageBitmap(page: Int, width: Int): Bitmap? {
         val d = document ?: return null
+        if (page !in 0 until d.pageCount) return null
         return withContext(Pdfium.dispatcher) {
-            val pw = d.pageWidth(page)
-            val ph = d.pageHeight(page)
-            val w = width.coerceIn(16, 4096)
-            val h = (w * ph / pw).toInt().coerceIn(16, 8192)
+            val target = width.coerceIn(16, ImageLimits.PDF_SIDE).toDouble()
+            val (w, h) = ImageLimits.fit(target, target * d.pageHeight(page) / d.pageWidth(page),
+                ImageLimits.PDF_SIDE, ImageLimits.PDF_PIXELS) ?: return@withContext null
             val buffer = java.nio.ByteBuffer.allocateDirect(w * h * 4)
-            if (d.render(page, buffer, w, h, 0, 0, w, h) != PdfDocument.RenderResult.DONE) return@withContext null
-            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(buffer) }
+            renderBitmap(d, page, w, h, buffer)
         }
+    }
+
+    private fun renderBitmap(d: PdfDocument, page: Int, w: Int, h: Int, buffer: java.nio.ByteBuffer): Bitmap? {
+        if (!ImageLimits.fits(w, h, ImageLimits.PDF_SIDE, ImageLimits.PDF_PIXELS)) return null
+        buffer.clear()
+        if (d.render(page, buffer, w, h, 0, 0, w, h) != PdfDocument.RenderResult.DONE) return null
+        buffer.limit(w * h * 4)
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(buffer) }
     }
 
     override fun onCleared() {

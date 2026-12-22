@@ -2,7 +2,7 @@ package ir.solina.files.core.ocr
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import ir.solina.files.core.image.BoundedImages
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.mlkit.vision.common.InputImage
@@ -49,16 +49,6 @@ object Ocr {
     // Decode an image file down to a size ML Kit handles comfortably.
     // Full-resolution camera photos would only waste memory and time.
     suspend fun decodeForRecognition(file: File, maxSide: Int = 2048): Bitmap? = withContext(Dispatchers.IO) {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, bounds)
-        val (w, h) = bounds.outWidth to bounds.outHeight
-        if (w <= 0 || h <= 0) return@withContext null
-        val ratio = maxOf(w, h) / maxSide
-        val sample = if (ratio <= 1) 1 else Integer.highestOneBit(ratio)
-        val opts = BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        BitmapFactory.decodeFile(file.path, opts)
+        BoundedImages.decode(file, maxSide, 4L * 1024 * 1024)
     }
 }
