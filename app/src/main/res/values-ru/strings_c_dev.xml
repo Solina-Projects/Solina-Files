@@ -33,7 +33,7 @@
     <string name="c2_dl_title">Загрузки</string>
     <string name="c2_dl_url">Ссылка для загрузки</string>
     <string name="c2_dl_add">Скачать</string>
-    <string name="c2_dl_hint">Файлы сохраняются в Downloads/SolinaFiles. Прерванную загрузку можно продолжить.</string>
+    <string name="c2_dl_hint">До двух загрузок одновременно. Неполные файлы остаются приватными до проверки и сохранения в Downloads/SolinaFiles.</string>
     <string name="c2_dl_empty">Загрузок пока нет</string>
     <string name="c2_dl_open">Открыть</string>
     <string name="c2_dl_retry">Повторить</string>
@@ -62,4 +62,21 @@
     <string name="c2_drawer_terminal">Терминал</string>
     <string name="c2_drawer_downloads">Загрузки</string>
     <string name="c2_drawer_browser">Браузер</string>
+    <string name="c2_dl_restart">Начать заново</string>
+    <string name="c2_dl_restart_body">Удалить неполные приватные данные и скачать новую копию? Уже опубликованные файлы сохранятся.</string>
+    <string name="c2_dl_restart_reason">Не удалось подтвердить источник или сохранённую часть. Начните загрузку заново.</string>
+    <string name="c2_dl_legacy_partial">Старую неполную загрузку нельзя безопасно проверить. При повторной загрузке старый файл сохранится.</string>
+    <string name="c2_dl_pause">Пауза</string>
+    <string name="c2_dl_paused">Приостановлено</string>
+    <string name="c2_dl_resume">Продолжить</string>
+    <string name="c2_dl_waiting_network">Ожидание сети</string>
+    <string name="c2_dl_reconnecting">Повторное подключение (%1$d/%2$d)</string>
+    <string name="c2_dl_finalizing">Проверка и сохранение файла…</string>
+    <string name="c2_dl_interrupted">Загрузка прервана. Продолжите с проверенной точки.</string>
+    <string name="c2_dl_http_error">Ответ сервера: HTTP %1$d</string>
+    <string name="c2_dl_network_error">Сеть недоступна. Продолжите после подключения.</string>
+    <string name="c2_dl_storage_error">Не удалось сохранить или проверить загрузку. Проверьте хранилище и повторите.</string>
+    <string name="c2_dl_remove_title">Удалить запись о загрузке?</string>
+    <string name="c2_dl_remove_body">Неполные приватные данные будут удалены. Готовые и ранее опубликованные файлы останутся.</string>
+    <string name="c2_dl_unverifiable">Сервер не предоставил проверяемый конец файла. Неполные данные сохранены.</string>
 </resources>

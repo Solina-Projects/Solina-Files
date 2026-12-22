@@ -33,7 +33,7 @@
     <string name="c2_dl_title">Downloads</string>
     <string name="c2_dl_url">Download link</string>
     <string name="c2_dl_add">Download</string>
-    <string name="c2_dl_hint">Files are saved in Downloads/SolinaFiles. An interrupted download can be resumed.</string>
+    <string name="c2_dl_hint">Up to two downloads at once. Incomplete files stay private until verified and saved in Downloads/SolinaFiles.</string>
     <string name="c2_dl_empty">No downloads yet</string>
     <string name="c2_dl_open">Open</string>
     <string name="c2_dl_retry">Retry</string>
@@ -62,4 +62,21 @@
     <string name="c2_drawer_terminal">Terminal</string>
     <string name="c2_drawer_downloads">Downloads</string>
     <string name="c2_drawer_browser">Browser</string>
+    <string name="c2_dl_restart">Start over</string>
+    <string name="c2_dl_restart_body">Discard the private partial data and download a new copy? Previously public files are kept.</string>
+    <string name="c2_dl_restart_reason">The source or saved partial data cannot be verified. Start over to download a fresh copy.</string>
+    <string name="c2_dl_legacy_partial">This old partial download cannot be verified safely. Starting over keeps the old public file.</string>
+    <string name="c2_dl_pause">Pause</string>
+    <string name="c2_dl_paused">Paused</string>
+    <string name="c2_dl_resume">Continue</string>
+    <string name="c2_dl_waiting_network">Waiting for network</string>
+    <string name="c2_dl_reconnecting">Reconnecting (%1$d/%2$d)</string>
+    <string name="c2_dl_finalizing">Verifying and saving file…</string>
+    <string name="c2_dl_interrupted">Interrupted. Continue from the verified checkpoint.</string>
+    <string name="c2_dl_http_error">Server response: HTTP %1$d</string>
+    <string name="c2_dl_network_error">Network unavailable. Continue when connected.</string>
+    <string name="c2_dl_storage_error">Could not save or verify the download. Check storage and retry.</string>
+    <string name="c2_dl_remove_title">Remove download entry?</string>
+    <string name="c2_dl_remove_body">Private partial data is removed. Completed or previously public files remain in storage.</string>
+    <string name="c2_dl_unverifiable">The server did not provide a verifiable end of the file. The partial data was kept.</string>
 </resources>

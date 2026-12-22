@@ -21,6 +21,7 @@ class DownloadsViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         DownloadEngine.init(app)
+        if (!DownloadEngine.storageReady) _message.value = tr(R.string.c2_dl_storage_error)
     }
 
     fun add(url: String) {
@@ -30,7 +31,11 @@ class DownloadsViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val item = DownloadEngine.enqueue(getApplication(), clean)
-        _message.value = if (item == null) tr(R.string.c2_dl_bad_url) else tr(R.string.c2_dl_started)
+        _message.value = when {
+            !DownloadEngine.storageReady -> tr(R.string.c2_dl_storage_error)
+            item == null -> tr(R.string.c2_dl_bad_url)
+            else -> tr(R.string.c2_dl_started)
+        }
     }
 
     fun cancel(item: DownloadItem) = DownloadEngine.cancel(item)
@@ -38,6 +43,11 @@ class DownloadsViewModel(app: Application) : AndroidViewModel(app) {
     fun retry(item: DownloadItem) {
         _message.value = null
         DownloadEngine.retry(item)
+    }
+
+    fun restart(item: DownloadItem) {
+        _message.value = null
+        DownloadEngine.restart(item)
     }
 
     fun remove(item: DownloadItem) {

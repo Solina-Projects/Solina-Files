@@ -33,7 +33,7 @@
     <string name="c2_dl_title">دانلودها</string>
     <string name="c2_dl_url">پیوند دانلود</string>
     <string name="c2_dl_add">دانلود</string>
-    <string name="c2_dl_hint">فایل‌ها در Downloads/SolinaFiles ذخیره می‌شوند. دانلود ناتمام را می‌شود ادامه داد.</string>
+    <string name="c2_dl_hint">حداکثر دو دانلود هم‌زمان. فایل‌های ناتمام تا تأیید و ذخیره در Downloads/SolinaFiles خصوصی می‌مانند.</string>
     <string name="c2_dl_empty">هنوز دانلودی نیست</string>
     <string name="c2_dl_open">باز کردن</string>
     <string name="c2_dl_retry">تلاش دوباره</string>
@@ -62,4 +62,21 @@
     <string name="c2_drawer_terminal">ترمینال</string>
     <string name="c2_drawer_downloads">دانلودها</string>
     <string name="c2_drawer_browser">مرورگر</string>
+    <string name="c2_dl_restart">شروع از ابتدا</string>
+    <string name="c2_dl_restart_body">دادهٔ خصوصی ناتمام پاک و نسخه‌ای تازه دانلود شود؟ فایل‌های عمومی قبلی حفظ می‌شوند.</string>
+    <string name="c2_dl_restart_reason">هویت منبع یا دادهٔ ذخیره‌شده قابل تأیید نیست. برای دانلود نسخهٔ تازه از ابتدا شروع کنید.</string>
+    <string name="c2_dl_legacy_partial">دانلود ناتمام قدیمی قابل تأیید ایمن نیست. شروع از ابتدا فایل عمومی قبلی را حفظ می‌کند.</string>
+    <string name="c2_dl_pause">توقف موقت</string>
+    <string name="c2_dl_paused">متوقف شده</string>
+    <string name="c2_dl_resume">ادامهٔ دانلود</string>
+    <string name="c2_dl_waiting_network">در انتظار اتصال</string>
+    <string name="c2_dl_reconnecting">اتصال دوباره (%1$d از %2$d)</string>
+    <string name="c2_dl_finalizing">در حال بررسی و ذخیرهٔ فایل…</string>
+    <string name="c2_dl_interrupted">دانلود قطع شد. از آخرین بخش تأییدشده ادامه دهید.</string>
+    <string name="c2_dl_http_error">پاسخ سرور: HTTP %1$d</string>
+    <string name="c2_dl_network_error">اتصال شبکه برقرار نیست. پس از اتصال ادامه دهید.</string>
+    <string name="c2_dl_storage_error">ذخیره یا تأیید دانلود ناموفق بود. حافظه را بررسی و دوباره تلاش کنید.</string>
+    <string name="c2_dl_remove_title">حذف مورد از دانلودها؟</string>
+    <string name="c2_dl_remove_body">دادهٔ خصوصی ناتمام حذف می‌شود. فایل‌های کامل یا قبلاً عمومی در حافظه باقی می‌مانند.</string>
+    <string name="c2_dl_unverifiable">پایان فایل از سوی سرور قابل تأیید نیست. دادهٔ ناتمام حفظ شد.</string>
 </resources>

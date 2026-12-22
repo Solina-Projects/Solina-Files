@@ -42,7 +42,7 @@ private suspend fun downloadStates(context: Context): Map<String, Boolean> = bui
                     ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
             }.getOrNull()
         } ?: continue
-        put(path, item.status == DownloadStatus.FAILED || item.status == DownloadStatus.CANCELLED)
+        put(path, item.status in listOf(DownloadStatus.FAILED, DownloadStatus.CANCELLED, DownloadStatus.RESTART_REQUIRED))
     }
 }
 

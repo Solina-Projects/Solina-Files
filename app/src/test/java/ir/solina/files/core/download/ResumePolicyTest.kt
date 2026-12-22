@@ -19,4 +19,11 @@ class ResumePolicyTest {
         assertTrue(runCatching { ResumePolicy.total(5, 6, "bytes 5-11/12", tag, tag) }.isFailure)
         assertNull(ResumePolicy.validator("W/$tag"))
     }
+
+    @Test fun malformedEntityTagsAreNotStrongValidators() {
+        for (invalid in listOf("foo", "W/\"v1\"", "\"v 1\"", "\"v\"1\"", "\"v\n1\"")) {
+            assertNull(invalid, ResumePolicy.validator(invalid))
+        }
+        assertEquals("\"\"", ResumePolicy.validator("\"\""))
+    }
 }

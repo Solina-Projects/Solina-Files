@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -36,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -54,6 +56,8 @@ fun DownloadsScreen(
     val items by vm.items.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     var url by remember { mutableStateOf("") }
+    var removing by remember { mutableStateOf<DownloadItem?>(null) }
+    var restarting by remember { mutableStateOf<DownloadItem?>(null) }
 
     Scaffold(
         topBar = {
@@ -79,6 +83,7 @@ fun DownloadsScreen(
                     onValueChange = { url = it; vm.clearMessage() },
                     label = { Text(stringResource(R.string.c2_dl_url)) },
                     singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { vm.add(url); url = "" }),
                     modifier = Modifier.weight(1f),
@@ -106,7 +111,8 @@ fun DownloadsScreen(
                             item = item,
                             onCancel = { vm.cancel(item) },
                             onRetry = { vm.retry(item) },
-                            onRemove = { vm.remove(item) },
+                            onRemove = { removing = item },
+                            onRestart = { restarting = item },
                             onOpen = {
                                 val folder = ir.solina.files.core.download.DownloadEngine.downloadsFolder().absolutePath
                                 onLocate(folder, item.fileName)
@@ -118,6 +124,24 @@ fun DownloadsScreen(
             }
         }
     }
+    removing?.let { item ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text(stringResource(R.string.c2_dl_remove_title)) },
+            text = { Text(stringResource(R.string.c2_dl_remove_body)) },
+            confirmButton = { TextButton(onClick = { removing = null; vm.remove(item) }) { Text(stringResource(R.string.common_delete)) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
+    restarting?.let { item ->
+        AlertDialog(
+            onDismissRequest = { restarting = null },
+            title = { Text(stringResource(R.string.c2_dl_restart)) },
+            text = { Text(stringResource(R.string.c2_dl_restart_body)) },
+            confirmButton = { TextButton(onClick = { restarting = null; vm.restart(item) }) { Text(stringResource(R.string.c2_dl_restart)) } },
+            dismissButton = { TextButton(onClick = { restarting = null }) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
 }
 
 @Composable
@@ -126,6 +150,7 @@ private fun DownloadRow(
     onCancel: () -> Unit,
     onRetry: () -> Unit,
     onRemove: () -> Unit,
+    onRestart: () -> Unit,
     onOpen: () -> Unit,
 ) {
     ElevatedCard(Modifier.fillMaxWidth()) {
@@ -135,21 +160,23 @@ private fun DownloadRow(
                     Text(item.fileName, style = MaterialTheme.typography.bodyMedium)
                     Text(
                         item.sourceHost,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                     )
                 }
-                IconButton(onClick = onRemove) {
+                IconButton(onClick = onRemove, enabled = item.status != DownloadStatus.FINALIZING) {
                     Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.common_delete))
                 }
             }
             Text(
                 statusText(item),
                 style = MaterialTheme.typography.bodySmall,
-                color = if (item.status == DownloadStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (item.status in listOf(DownloadStatus.FAILED, DownloadStatus.RESTART_REQUIRED)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (item.status == DownloadStatus.DOWNLOADING) {
+            if (item.status == DownloadStatus.FINALIZING) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            } else if (item.status == DownloadStatus.DOWNLOADING) {
                 if (item.totalBytes > 0) {
                     LinearProgressIndicator(
                         progress = (item.downloadedBytes.toFloat() / item.totalBytes.toFloat()).coerceIn(0f, 1f),
@@ -161,15 +188,19 @@ private fun DownloadRow(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (item.status) {
-                    DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> {
-                        TextButton(onClick = onCancel) { Text(stringResource(R.string.c2_dl_cancel)) }
+                    DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED, DownloadStatus.WAITING_NETWORK -> {
+                        TextButton(onClick = onCancel) { Text(stringResource(R.string.c2_dl_pause)) }
                     }
                     DownloadStatus.DONE -> {
                         TextButton(onClick = onOpen) { Text(stringResource(R.string.c2_dl_open)) }
                     }
                     DownloadStatus.FAILED, DownloadStatus.CANCELLED -> {
-                        TextButton(onClick = onRetry, enabled = item.url.isNotEmpty()) { Text(stringResource(R.string.c2_dl_retry)) }
+                        TextButton(onClick = onRetry, enabled = item.url.isNotEmpty()) { Text(stringResource(R.string.c2_dl_resume)) }
                     }
+                    DownloadStatus.RESTART_REQUIRED -> {
+                        TextButton(onClick = onRestart, enabled = item.url.isNotEmpty()) { Text(stringResource(R.string.c2_dl_restart)) }
+                    }
+                    DownloadStatus.FINALIZING -> Unit
                 }
             }
         }
@@ -193,10 +224,13 @@ private fun statusText(item: DownloadItem): String {
         DownloadStatus.QUEUED -> stringResource(R.string.c2_dl_queued)
         DownloadStatus.DOWNLOADING -> stringResource(
             R.string.c2_dl_downloading,
-            if (item.totalBytes > 0) (item.downloadedBytes * 100 / item.totalBytes).toInt() else 0,
+            if (item.totalBytes > 0) (item.downloadedBytes.toDouble() / item.totalBytes * 100).coerceIn(0.0, 100.0).toInt() else 0,
         ) + " · " + sizeText
+        DownloadStatus.WAITING_NETWORK -> (item.error ?: stringResource(R.string.c2_dl_waiting_network)) + " · " + sizeText
+        DownloadStatus.FINALIZING -> stringResource(R.string.c2_dl_finalizing) + " · " + sizeText
+        DownloadStatus.RESTART_REQUIRED -> (item.error ?: stringResource(R.string.c2_dl_restart_reason)) + " · " + sizeText
         DownloadStatus.DONE -> stringResource(R.string.c2_dl_done) + " · " + sizeText
         DownloadStatus.FAILED -> stringResource(R.string.c2_dl_failed, item.error ?: "") + " · " + sizeText
-        DownloadStatus.CANCELLED -> stringResource(R.string.c2_dl_cancelled) + " · " + sizeText
+        DownloadStatus.CANCELLED -> stringResource(R.string.c2_dl_paused) + " · " + sizeText
     }
 }
