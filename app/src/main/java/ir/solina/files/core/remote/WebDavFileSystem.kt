@@ -120,19 +120,27 @@ class WebDavFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
         }
     }
 
-    private fun propfind(path: String, depth: Int): List<RemoteEntry> {
+    private fun propfind(path: String, depth: Int, strict: Boolean = false): List<RemoteEntry> {
         val body = PROPFIND_BODY.toRequestBody(XML)
         val r = call(Request.Builder().url(url(path, folder = depth == 1)).method("PROPFIND", body).header("Depth", depth.toString()).build())
         r.use {
-            if (r.code == 404) return emptyList()
+            if (r.code == 404 && !strict) return emptyList()
             if (r.code != 207) fail(r, R.string.remote_op_listing)
-            return parseMultistatus(r.body.byteStream())
+            return parseMultistatus(r.body.byteStream(), strict)
         }
     }
 
     override fun list(path: String): List<RemoteEntry> {
         val self = RemotePaths.normalize(path)
         return propfind(path, depth = 1).filter { it.path != self }
+    }
+
+    override fun listForSync(path: String): List<RemoteEntry> {
+        val self = RemotePaths.normalize(path)
+        val entries = propfind(path, depth = 1, strict = true)
+        val own = entries.filter { it.path == self }
+        if (own.size != 1 || !own.single().isDirectory) throw IOException(tr(R.string.sync_preview_unreadable, path))
+        return entries.filter { it.path != self }
     }
 
     override fun stat(path: String): RemoteEntry? = propfind(path, depth = 0).firstOrNull()
@@ -242,15 +250,24 @@ class WebDavFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
         fun fingerprint(cert: X509Certificate): String =
             MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString(":") { "%02X".format(Locale.ROOT, it) }
 
-        internal fun parseMultistatus(xml: InputStream): List<RemoteEntry> {
+        internal fun parseMultistatus(xml: InputStream, strict: Boolean = false): List<RemoteEntry> {
             val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(xml)
             val responses = doc.getElementsByTagNameNS("DAV:", "response")
             val out = ArrayList<RemoteEntry>()
             for (i in 0 until responses.length) {
                 val r = responses.item(i) as Element
-                val href = r.getElementsByTagNameNS("DAV:", "href").item(0)?.textContent?.trim() ?: continue
-                val path = RemotePaths.normalize(decodeHref(href))
+                val href = r.getElementsByTagNameNS("DAV:", "href").item(0)?.textContent?.trim()
+                if (href == null) {
+                    if (strict) throw IOException(tr(R.string.sync_preview_unreadable, "WebDAV"))
+                    continue
+                }
+                val decoded = decodeHref(href)
+                val path = RemotePaths.normalize(decoded)
+                if (strict && (!decoded.startsWith('/') || '\\' in decoded || '\u0000' in decoded ||
+                    decoded.split('/').any { it == "." || it == ".." })) throw IOException(tr(R.string.sync_invalid_path, decoded))
                 var isDir = false
+                var typeKnown = false
+                var sizeKnown = false
                 var size = 0L
                 var modified = 0L
                 val propstats = r.getElementsByTagNameNS("DAV:", "propstat")
@@ -258,10 +275,12 @@ class WebDavFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
                     val ps = propstats.item(j) as Element
                     val status = ps.getElementsByTagNameNS("DAV:", "status").item(0)?.textContent.orEmpty()
                     if (" 200 " !in status && !status.endsWith(" 200")) continue
+                    if (ps.getElementsByTagNameNS("DAV:", "resourcetype").length > 0) typeKnown = true
                     if (ps.getElementsByTagNameNS("DAV:", "collection").length > 0) isDir = true
-                    ps.getElementsByTagNameNS("DAV:", "getcontentlength").item(0)?.textContent?.trim()?.toLongOrNull()?.let { size = it }
+                    ps.getElementsByTagNameNS("DAV:", "getcontentlength").item(0)?.textContent?.trim()?.toLongOrNull()?.let { size = it; sizeKnown = true }
                     ps.getElementsByTagNameNS("DAV:", "getlastmodified").item(0)?.textContent?.trim()?.let { modified = parseDate(it) }
                 }
+                if (strict && (!typeKnown || (!isDir && (!sizeKnown || size < 0)))) throw IOException(tr(R.string.sync_preview_unreadable, path))
                 out += RemoteEntry(RemotePaths.name(path).ifEmpty { "/" }, path, isDir, if (isDir) 0 else size, modified)
             }
             return out

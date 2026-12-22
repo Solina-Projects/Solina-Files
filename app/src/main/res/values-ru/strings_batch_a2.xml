@@ -36,9 +36,9 @@
     <string name="sync_remote_server">Сервер</string>
     <string name="sync_remote_folder">Папка на сервере</string>
     <string name="sync_direction">Направление</string>
-    <string name="sync_direction_upload">Только загрузка (устройство → сервер)</string>
-    <string name="sync_direction_download">Только скачивание (сервер → устройство)</string>
-    <string name="sync_direction_two_way">Двусторонняя (побеждает более новый)</string>
+    <string name="sync_direction_upload">Только отправка (с устройства на сервер)</string>
+    <string name="sync_direction_download">Только получение (с сервера на устройство)</string>
+    <string name="sync_direction_two_way">Двусторонняя (проверка конфликтов)</string>
     <string name="sync_name">Имя</string>
     <string name="sync_run">Синхронизировать</string>
     <string name="sync_preview">Предпросмотр изменений</string>
@@ -59,4 +59,31 @@
 
     <string name="tabs_new">Новая вкладка</string>
     <string name="tabs_close">Закрыть вкладку</string>
+    <string name="sync_scanning">Чтение папок и проверка содержимого файлов…</string>
+    <string name="sync_read_only_preview">Предпросмотр только для чтения. Содержимое проверено, изменений не внесено.</string>
+    <string name="sync_plan_summary">Передача: %1$d · новые папки: %2$d · удаление: %3$d · без изменений: %4$d</string>
+    <string name="sync_conflict_summary">Конфликты: %1$d · заблокировано: %2$d · сохранено лишних: %3$d</string>
+    <string name="sync_show_conflicts">Конфликты и заблокированные</string>
+    <string name="sync_unresolved">Выберите действие для оставшихся конфликтов: %1$d.</string>
+    <string name="sync_conflict">Конфликт содержимого</string>
+    <string name="sync_blocked">Заблокировано (опасный или конфликтующий путь)</string>
+    <string name="sync_keep_extra">Сохранить лишний элемент</string>
+    <string name="sync_create_local">Создать папку здесь</string>
+    <string name="sync_create_remote">Создать папку на сервере</string>
+    <string name="sync_missing">Отсутствует</string>
+    <string name="sync_directory">Папка</string>
+    <string name="sync_side_local">Устройство: %1$s</string>
+    <string name="sync_side_remote">Сервер: %1$s</string>
+    <string name="sync_mirror_deletes">Удалять лишние файлы в месте назначения</string>
+    <string name="sync_mirror_help">По умолчанию выключено. При включении лишние файлы (не папки) помечаются на удаление в предпросмотре.</string>
+    <string name="sync_confirm_title">Применить проверенные изменения?</string>
+    <string name="sync_confirm_body">Файлов к передаче: %1$d, папок к созданию: %2$d, файлов к удалению: %3$d. Будет заменено файлов: %4$d. Заблокированные элементы не изменятся.</string>
+    <string name="sync_invalid_path">Недопустимый или опасный путь синхронизации: %1$s</string>
+    <string name="sync_snapshot_changed">Файл или папка изменились при проверке: %1$s. Обновите предпросмотр.</string>
+    <string name="sync_preview_limit">Папка превышает ограничения предпросмотра. Выберите меньшую папку.</string>
+    <string name="sync_preview_unreadable">Не удалось полностью прочитать папку: %1$s.</string>
+    <string name="sync_done_detail">Готово: скопировано %1$d, создано папок %2$d, удалено %3$d, ошибок %4$d. Обновите для повторной проверки.</string>
+    <string name="sync_replace_remote">Заменить на сервере</string>
+    <string name="sync_replace_local">Заменить на устройстве</string>
+    <string name="sync_replace_count">Будет заменено файлов: %1$d.</string>
 </resources>

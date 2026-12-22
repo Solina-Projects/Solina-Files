@@ -5,6 +5,7 @@ import ir.solina.files.core.i18n.tr
 import org.apache.commons.net.ftp.FTP
 import org.apache.commons.net.ftp.FTPClient
 import org.apache.commons.net.ftp.FTPFile
+import org.apache.commons.net.ftp.FTPFileFilters
 import org.apache.commons.net.ftp.FTPReply
 import org.apache.commons.net.ftp.FTPSClient
 import java.io.FilterInputStream
@@ -66,6 +67,24 @@ class FtpFileSystem(private val connection: RemoteConnection) : RemoteFileSystem
         return files
             .filter { it != null && it.name != "." && it.name != ".." }
             .map { it.toEntry(RemotePaths.join(dir, it.name)) }
+    }
+
+    override fun listForSync(path: String): List<RemoteEntry> {
+        val dir = RemotePaths.normalize(path)
+        // Prefer machine-readable listings. Preserve unparsed rows rather than
+        // dropping them, and request hidden files on legacy LIST servers.
+        val entries = if (client.hasFeature("MLST")) {
+            client.initiateMListParsing(dir).getFiles(FTPFileFilters.ALL)
+        } else {
+            val hidden = client.listHiddenFiles
+            try {
+                client.listHiddenFiles = true
+                client.listFiles(dir, FTPFileFilters.ALL)
+            } finally { client.listHiddenFiles = hidden }
+        }
+        if (!FTPReply.isPositiveCompletion(client.replyCode)) throw IOException(tr(R.string.remote_list_failed_reply, dir, client.replyString?.trim()))
+        if (entries.any { it == null || !it.isValid }) throw IOException(tr(R.string.sync_preview_unreadable, dir))
+        return entries.filter { it.name != "." && it.name != ".." }.map { it.toEntry(RemotePaths.join(dir, it.name)) }
     }
 
     override fun stat(path: String): RemoteEntry? {
@@ -162,6 +181,7 @@ class FtpFileSystem(private val connection: RemoteConnection) : RemoteFileSystem
         size = size.coerceAtLeast(0),
         modified = timestamp?.timeInMillis ?: 0,
         isSymlink = isSymbolicLink,
+        isSpecial = !isFile && !isDirectory && !isSymbolicLink,
     )
 
     private inline fun silently(block: () -> Unit) = try { block() } catch (_: Exception) {}

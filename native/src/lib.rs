@@ -8,6 +8,7 @@ mod moving;
 mod copy;
 mod queue;
 mod compare;
+mod sync_plan;
 mod explorer_order;
 mod duplicates;
 mod archive_search;
@@ -751,6 +752,22 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_order
         Some(result.into_raw())
     };
     compute().unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_planSync(
+    mut env: JNIEnv, _this: JObject, facts: JIntArray, direction: jint, mirror: jboolean,
+) -> jbyteArray {
+    let count = match env.get_array_length(&facts) {
+        Ok(n) if (0..=100_000).contains(&n) => n as usize,
+        _ => return null_bytes(),
+    };
+    let mut rows = vec![0; count];
+    if env.get_int_array_region(&facts, 0, &mut rows).is_err() { return null_bytes(); }
+    match sync_plan::plan(&rows, direction, mirror != 0) {
+        Some(bytes) => to_java(&mut env, &bytes),
+        None => null_bytes(),
+    }
 }
 
 #[no_mangle]

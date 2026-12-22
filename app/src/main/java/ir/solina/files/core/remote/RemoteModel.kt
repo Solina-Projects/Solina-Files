@@ -52,6 +52,7 @@ data class RemoteEntry(
     val size: Long,
     val modified: Long,
     val isSymlink: Boolean = false,
+    val isSpecial: Boolean = false,
 )
 
 object RemotePaths {

@@ -36,9 +36,9 @@
     <string name="sync_remote_server">Server</string>
     <string name="sync_remote_folder">Folder on the server</string>
     <string name="sync_direction">Direction</string>
-    <string name="sync_direction_upload">Upload only (this device → server)</string>
-    <string name="sync_direction_download">Download only (server → this device)</string>
-    <string name="sync_direction_two_way">Two-way (newer wins)</string>
+    <string name="sync_direction_upload">Upload only (device to server)</string>
+    <string name="sync_direction_download">Download only (server to device)</string>
+    <string name="sync_direction_two_way">Two-way (review conflicts)</string>
     <string name="sync_name">Name</string>
     <string name="sync_run">Sync now</string>
     <string name="sync_preview">Preview changes</string>
@@ -59,4 +59,31 @@
 
     <string name="tabs_new">New tab</string>
     <string name="tabs_close">Close tab</string>
+    <string name="sync_scanning">Reading folders and checking file contents…</string>
+    <string name="sync_read_only_preview">Read-only preview. File contents are checked; no changes have been applied.</string>
+    <string name="sync_plan_summary">%1$d transfers · %2$d new folders · %3$d deletions · %4$d unchanged</string>
+    <string name="sync_conflict_summary">%1$d conflicts · %2$d blocked · %3$d extras kept</string>
+    <string name="sync_show_conflicts">Conflicts and blocked items</string>
+    <string name="sync_unresolved">Choose an action for %1$d remaining conflicts.</string>
+    <string name="sync_conflict">Content conflict</string>
+    <string name="sync_blocked">Blocked (unsafe or colliding path)</string>
+    <string name="sync_keep_extra">Keep extra item</string>
+    <string name="sync_create_local">Create folder here</string>
+    <string name="sync_create_remote">Create folder on server</string>
+    <string name="sync_missing">Not present</string>
+    <string name="sync_directory">Folder</string>
+    <string name="sync_side_local">Device: %1$s</string>
+    <string name="sync_side_remote">Server: %1$s</string>
+    <string name="sync_mirror_deletes">Delete extra files on destination</string>
+    <string name="sync_mirror_help">Off by default. When enabled, extra files (not folders) are marked for deletion in the preview.</string>
+    <string name="sync_confirm_title">Apply reviewed changes?</string>
+    <string name="sync_confirm_body">%1$d files will be transferred, %2$d folders created and %3$d files deleted. %4$d existing files will be replaced. Blocked items will not be modified.</string>
+    <string name="sync_invalid_path">Unsafe or invalid sync path: %1$s</string>
+    <string name="sync_snapshot_changed">A file or folder changed during the check: %1$s. Refresh the preview.</string>
+    <string name="sync_preview_limit">The folder exceeds the preview limits. Choose a smaller folder.</string>
+    <string name="sync_preview_unreadable">Could not read the entire folder: %1$s.</string>
+    <string name="sync_done_detail">Finished: %1$d copied, %2$d folders created, %3$d deleted, %4$d failed. Refresh to check again.</string>
+    <string name="sync_replace_remote">Replace on server</string>
+    <string name="sync_replace_local">Replace on device</string>
+    <string name="sync_replace_count">%1$d existing files will be replaced.</string>
 </resources>

@@ -36,9 +36,9 @@
     <string name="sync_remote_server">سرور</string>
     <string name="sync_remote_folder">پوشه روی سرور</string>
     <string name="sync_direction">جهت</string>
-    <string name="sync_direction_upload">فقط بارگذاری (این دستگاه → سرور)</string>
-    <string name="sync_direction_download">فقط دانلود (سرور → این دستگاه)</string>
-    <string name="sync_direction_two_way">دوطرفه (جدیدتر برنده است)</string>
+    <string name="sync_direction_upload">یک‌طرفه، ارسال از دستگاه به سرور</string>
+    <string name="sync_direction_download">یک‌طرفه، دریافت از سرور به دستگاه</string>
+    <string name="sync_direction_two_way">دوطرفه (بررسی تعارض‌ها)</string>
     <string name="sync_name">نام</string>
     <string name="sync_run">الان همگام کن</string>
     <string name="sync_preview">پیش‌نمایش تغییرات</string>
@@ -59,4 +59,31 @@
 
     <string name="tabs_new">زبانه جدید</string>
     <string name="tabs_close">بستن زبانه</string>
+    <string name="sync_scanning">در حال خواندن پوشه‌ها و بررسی محتوای فایل‌ها…</string>
+    <string name="sync_read_only_preview">پیش‌نمایش فقط‌خواندنی؛ محتوا بررسی شده و هنوز هیچ تغییری اعمال نشده است.</string>
+    <string name="sync_plan_summary">%1$d انتقال · %2$d پوشهٔ جدید · %3$d حذف · %4$d بدون تغییر</string>
+    <string name="sync_conflict_summary">%1$d تعارض · %2$d مسدود · %3$d مورد اضافی حفظ می‌شود</string>
+    <string name="sync_show_conflicts">تعارض‌ها و موارد مسدود</string>
+    <string name="sync_unresolved">برای %1$d تعارض باقی‌مانده یک کار انتخاب کنید.</string>
+    <string name="sync_conflict">تعارض محتوا</string>
+    <string name="sync_blocked">مسدود (مسیر ناامن یا متداخل)</string>
+    <string name="sync_keep_extra">حفظ مورد اضافی</string>
+    <string name="sync_create_local">ساخت پوشه در دستگاه</string>
+    <string name="sync_create_remote">ساخت پوشه در سرور</string>
+    <string name="sync_missing">وجود ندارد</string>
+    <string name="sync_directory">پوشه</string>
+    <string name="sync_side_local">دستگاه: %1$s</string>
+    <string name="sync_side_remote">سرور: %1$s</string>
+    <string name="sync_mirror_deletes">حذف فایل‌های اضافی مقصد</string>
+    <string name="sync_mirror_help">پیش‌فرض خاموش است. در صورت فعال بودن، فایل‌های اضافی (نه پوشه‌ها) برای حذف در پیش‌نمایش مشخص می‌شوند.</string>
+    <string name="sync_confirm_title">تغییرات بررسی‌شده اعمال شوند؟</string>
+    <string name="sync_confirm_body">%1$d فایل منتقل، %2$d پوشه ساخته و %3$d فایل حذف می‌شود. %4$d فایل موجود جایگزین می‌شوند. موارد مسدود تغییری نمی‌کنند.</string>
+    <string name="sync_invalid_path">مسیر همگام‌سازی ناامن یا نامعتبر است: %1$s</string>
+    <string name="sync_snapshot_changed">فایل یا پوشه هنگام بررسی تغییر کرد: %1$s. پیش‌نمایش را تازه‌سازی کنید.</string>
+    <string name="sync_preview_limit">پوشه از محدودیت پیش‌نمایش فراتر است. پوشهٔ کوچک‌تری انتخاب کنید.</string>
+    <string name="sync_preview_unreadable">خواندن کامل پوشه ممکن نبود: %1$s.</string>
+    <string name="sync_done_detail">پایان: %1$d کپی، %2$d پوشهٔ ساخته‌شده، %3$d حذف و %4$d ناموفق. برای بررسی دوباره تازه‌سازی کنید.</string>
+    <string name="sync_replace_remote">جایگزینی در سرور</string>
+    <string name="sync_replace_local">جایگزینی در دستگاه</string>
+    <string name="sync_replace_count">%1$d فایل موجود جایگزین می‌شوند.</string>
 </resources>

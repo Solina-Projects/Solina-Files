@@ -101,6 +101,7 @@ class SmbFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
                     isDirectory = f.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L,
                     size = f.endOfFile,
                     modified = f.lastWriteTime.toEpochMillis(),
+                    isSymlink = f.fileAttributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L,
                 )
             }
         }
@@ -129,6 +130,7 @@ class SmbFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
                 RemoteEntry(
                     RemotePaths.name(norm), norm, info.standardInformation.isDirectory,
                     info.standardInformation.endOfFile, info.basicInformation.lastWriteTime.toEpochMillis(),
+                    isSymlink = info.basicInformation.fileAttributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L,
                 )
             }
         } catch (e: SMBApiException) {

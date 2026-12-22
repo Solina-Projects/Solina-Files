@@ -82,6 +82,7 @@ class SftpFileSystem(private val connection: RemoteConnection) : RemoteFileSyste
                     size = attrs.size.coerceAtLeast(0),
                     modified = attrs.mtime * 1000L,
                     isSymlink = info.attributes.type == net.schmizz.sshj.sftp.FileMode.Type.SYMLINK,
+                    isSpecial = info.attributes.type !in listOf(net.schmizz.sshj.sftp.FileMode.Type.REGULAR, net.schmizz.sshj.sftp.FileMode.Type.DIRECTORY, net.schmizz.sshj.sftp.FileMode.Type.SYMLINK),
                 )
             }
     }
@@ -90,7 +91,7 @@ class SftpFileSystem(private val connection: RemoteConnection) : RemoteFileSyste
         val p = RemotePaths.normalize(path)
         if (p == "/") return RemoteEntry("/", "/", isDirectory = true, size = 0, modified = 0)
         return runCatching {
-            val a = client().stat(p)
+            val a = client().lstat(p)
             RemoteEntry(
                 name = RemotePaths.name(p),
                 path = p,
@@ -98,6 +99,7 @@ class SftpFileSystem(private val connection: RemoteConnection) : RemoteFileSyste
                 size = a.size.coerceAtLeast(0),
                 modified = a.mtime * 1000L,
                 isSymlink = a.type == net.schmizz.sshj.sftp.FileMode.Type.SYMLINK,
+                isSpecial = a.type !in listOf(net.schmizz.sshj.sftp.FileMode.Type.REGULAR, net.schmizz.sshj.sftp.FileMode.Type.DIRECTORY, net.schmizz.sshj.sftp.FileMode.Type.SYMLINK),
             )
         }.getOrNull()
     }

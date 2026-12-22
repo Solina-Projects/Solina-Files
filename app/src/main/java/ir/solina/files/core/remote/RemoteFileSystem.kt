@@ -18,6 +18,9 @@ interface RemoteFileSystem : Closeable {
 
     fun list(path: String): List<RemoteEntry>
 
+    /** A synchronization inventory must not silently return a partial listing. */
+    fun listForSync(path: String): List<RemoteEntry> = list(path)
+
     fun stat(path: String): RemoteEntry?
 
     fun openInput(path: String): InputStream
