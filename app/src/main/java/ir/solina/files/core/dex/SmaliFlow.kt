@@ -1,5 +1,7 @@
 package ir.solina.files.core.dex
 
+import ir.solina.files.core.nativebridge.NativeTooling
+
 // Smali flow chart / IR view / CodeOffset.
 //
 // A method body is parsed from smali text into basic blocks plus a flat
@@ -44,7 +46,6 @@ data class SmaliFlowGraph(
 
 object SmaliFlow {
 
-    private val REGISTER = Regex("v\\d+|p\\d+")
     private val LABEL = Regex("^:[A-Za-z0-9_]+")
     private val CONDITIONAL = setOf("if-eq", "if-ne", "if-lt", "if-ge", "if-gt", "if-le", "if-eqz", "if-nez", "if-ltz", "if-gez", "if-gtz", "if-lez")
 
@@ -59,73 +60,131 @@ object SmaliFlow {
                 break
             }
         }
-        return parseMethodLines(lines.subList(start, end), method.label, start + 1)
+        return runCatching { parseMethodLines(lines.subList(start, end), method.label, start + 1) }.getOrNull()
     }
 
-    fun parseMethodLines(body: List<String>, methodName: String, firstLine: Int): SmaliFlowGraph {
+    fun parseMethodLines(body: List<String>, methodName: String, firstLine: Int, native: Boolean = true): SmaliFlowGraph {
+        require(body.size <= 100_000 && body.sumOf { it.length.toLong() } <= 8L * 1024 * 1024)
+        require(firstLine >= 0 && firstLine.toLong()+body.size <= Int.MAX_VALUE)
+        val lines = body.map { it.trim() }
+        if (native) SmaliFlowNative.parse(lines,methodName,firstLine)?.let { return it }
         val rows = ArrayList<SmaliIrLine>()
         val switchTargets = HashMap<String, List<String>>()
         var offset = 0
         var sourceLine: Int? = null
         var i = 0
-        while (i < body.size) {
-            val raw = body[i]
-            val trimmed = raw.trim()
+        var items = 0L
+        while (i < lines.size) {
+            val trimmed = lines[i]
             val lineNo = firstLine + i
             when {
-                trimmed.isEmpty() || trimmed.startsWith("#") -> {
-                    i++
-                }
+                trimmed.isEmpty() || trimmed.startsWith("#") -> Unit
                 trimmed.startsWith(".line ") -> {
                     sourceLine = trimmed.removePrefix(".line ").trim().split(' ', ',').firstOrNull()?.toIntOrNull()
-                    i++
                 }
                 trimmed.startsWith(":") -> {
                     val label = LABEL.find(trimmed)?.value
-                    if (label != null && label.endsWith("_data")) {
-                        val targets = ArrayList<String>()
+                    if (label != null) {
                         var j = i + 1
-                        while (j < body.size) {
-                            val inner = body[j].trim()
-                            if (inner.startsWith(".end packed-switch") || inner.startsWith(".end sparse-switch") || inner.startsWith(".end array-data")) break
-                            if (inner.startsWith(":")) LABEL.find(inner)?.value?.let { targets += it }
+                        while (j < lines.size && (lines[j].isEmpty() || lines[j].startsWith("#"))) j++
+                        val payload = lines.getOrNull(j)?.let(::payload)
+                        if (payload != null) {
+                            val targets = ArrayList<String>()
                             j++
+                            while (j < lines.size && code(lines[j]).trim() != payload.first) {
+                                if (payload.second) {
+                                    val text = code(lines[j]).trim()
+                                    val target = LABEL.find(text)?.value ?: LABEL.find(text.substringAfterLast("->").trim())?.value
+                                    if (target != null) {
+                                        targets += target
+                                        require(++items <= 1_000_000)
+                                    }
+                                }
+                                j++
+                            }
+                            switchTargets[label] = targets
+                            i = j + 1
+                            continue
                         }
-                        switchTargets[label] = targets
-                        i = j + 1
-                    } else if (label != null) {
                         rows += SmaliIrLine(-1, lineNo, sourceLine, "", emptyList(), trimmed, SmaliIrKind.LABEL, null)
-                        i++
-                    } else {
-                        i++
                     }
                 }
-                trimmed.startsWith(".") -> {
-                    i++
+                payload(trimmed) != null -> {
+                    val end = payload(trimmed)!!.first
+                    while (i + 1 < lines.size) {
+                        i++
+                        if (code(lines[i]).trim() == end) break
+                    }
                 }
+                trimmed.startsWith(".") -> Unit
                 else -> {
-                    val code = SmaliText.commentStart(raw).takeIf { it >= 0 }?.let { raw.substring(0, it) } ?: raw
-                    val opcode = code.trim().split(' ', '\t').firstOrNull().orEmpty()
-                    val registers = REGISTER.findAll(code).map { it.value }.distinct().toList()
-                    val kind = when {
-                        opcode.startsWith("return") -> SmaliIrKind.RETURN
-                        opcode == "throw" -> SmaliIrKind.THROW
-                        opcode.startsWith("goto") || opcode in CONDITIONAL -> SmaliIrKind.BRANCH
-                        opcode == "packed-switch" || opcode == "sparse-switch" -> SmaliIrKind.SWITCH
-                        else -> SmaliIrKind.CODE
+                    val code = code(trimmed).trim()
+                    val opcode = code.split(' ', '\t').firstOrNull().orEmpty()
+                    if (opcode.isNotEmpty()) {
+                        val registers = registers(code)
+                        items += registers.size
+                        require(items <= 1_000_000)
+                        val kind = when {
+                            opcode.startsWith("return") -> SmaliIrKind.RETURN
+                            opcode == "throw" -> SmaliIrKind.THROW
+                            opcode.startsWith("goto") || opcode in CONDITIONAL -> SmaliIrKind.BRANCH
+                            opcode == "packed-switch" || opcode == "sparse-switch" -> SmaliIrKind.SWITCH
+                            else -> SmaliIrKind.CODE
+                        }
+                        val target = if (kind == SmaliIrKind.BRANCH || kind == SmaliIrKind.SWITCH) {
+                            code.split(' ', '\t', ',').mapNotNull { LABEL.find(it)?.value }.lastOrNull()
+                        } else null
+                        rows += SmaliIrLine(offset++, lineNo, sourceLine, opcode, registers, trimmed, kind, target)
                     }
-                    val target = if (kind == SmaliIrKind.BRANCH || kind == SmaliIrKind.SWITCH) {
-                        code.trim().split(' ', '\t', ',').lastOrNull { it.startsWith(":") }
-                    } else {
-                        null
-                    }
-                    rows += SmaliIrLine(offset, lineNo, sourceLine, opcode, registers, trimmed, kind, target)
-                    offset++
-                    i++
                 }
             }
+            i++
         }
         return buildGraph(methodName, rows, switchTargets, offset)
+    }
+
+    private fun code(text: String): String {
+        var quote = ' '
+        var skip = false
+        for ((i,c) in text.withIndex()) {
+            if (skip) { skip=false; continue }
+            if (quote != ' ') {
+                if (c == '\\') skip=true else if (c == quote) quote=' '
+            } else if (c == '"' || c == '\'') quote=c
+            else if (c == '#') return text.substring(0,i)
+        }
+        return text
+    }
+
+    private fun payload(text: String): Pair<String,Boolean>? = when (code(text).split(' ', '\t').firstOrNull()) {
+        ".packed-switch" -> ".end packed-switch" to true
+        ".sparse-switch" -> ".end sparse-switch" to true
+        ".array-data" -> ".end array-data" to false
+        else -> null
+    }
+
+    private fun registers(text: String): List<String> {
+        val result=LinkedHashSet<String>()
+        var i=0
+        var quote=' '
+        while (i<text.length) {
+            val c=text[i]
+            if (quote!=' ') {
+                if (c=='\\') {i+=2;continue}
+                if (c==quote) quote=' '
+            } else if (c=='"' || c=='\'') quote=c
+            else if ((c=='v'||c=='p') && (i==0 || text[i-1] in " \t,{")) {
+                var end=i+1
+                while (end<text.length && text[end] in '0'..'9') end++
+                if (end>i+1 && (end==text.length || text[end] in " \t,}.")) {
+                    result += text.substring(i,end)
+                    i=end
+                    continue
+                }
+            }
+            i++
+        }
+        return result.toList()
     }
 
     private fun buildGraph(methodName: String, rows: List<SmaliIrLine>, switchTargets: Map<String, List<String>>, instructionCount: Int): SmaliFlowGraph {
@@ -139,7 +198,7 @@ object SmaliFlow {
             if (startsNew) {
                 current = ArrayList()
                 rawBlocks += current
-                currentLabel = if (row.kind == SmaliIrKind.LABEL) row.text.substringBefore(' ').substringBefore('#').trim() else null
+                currentLabel = if (row.kind == SmaliIrKind.LABEL) LABEL.find(row.text)?.value else null
                 rawLabels += currentLabel
                 afterTerminator = false
             }
@@ -149,23 +208,27 @@ object SmaliFlow {
             }
         }
         val labelToId = HashMap<String, String>()
+        val used = HashSet<String>()
         val ids = rawBlocks.mapIndexed { index, blockRows ->
             val label = rawLabels[index]
             val firstCode = blockRows.firstOrNull { it.kind != SmaliIrKind.LABEL }
-            val id = when {
+            val base = when {
                 index == 0 && label == null -> "entry"
                 label != null -> label.removePrefix(":")
                 firstCode != null -> "b_" + firstCode.offset
                 else -> "b_$index"
             }
+            val id = if (used.add(base)) base else "$base#$index"
             if (label != null) labelToId[label] = id
             id
         }
+        var edgeCount = 0L
+        var edgeWork = 0L
         val blocks = rawBlocks.mapIndexed { index, blockRows ->
             val codeRows = blockRows.filter { it.kind != SmaliIrKind.LABEL }
             val last = codeRows.lastOrNull()
             val nextId = ids.getOrNull(index + 1)
-            val successors = ArrayList<String>()
+            val successors = LinkedHashSet<String>()
             var endsWithReturn = false
             when (last?.kind) {
                 SmaliIrKind.RETURN -> endsWithReturn = true
@@ -177,13 +240,17 @@ object SmaliFlow {
                 }
                 SmaliIrKind.SWITCH -> {
                     val targets = last.target?.let { switchTargets[it] }.orEmpty()
-                    targets.mapNotNullTo(successors) { labelToId[it] }
-                    if (successors.isEmpty() && nextId != null) successors += nextId
+                    edgeWork += targets.size
+                    require(edgeWork <= 1_000_000)
+                    for (target in targets) labelToId[target]?.let { successors += it }
+                    if (nextId != null) successors += nextId
                 }
                 else -> {
                     if (nextId != null) successors += nextId
                 }
             }
+            edgeCount += successors.size
+            require(edgeCount <= 1_000_000)
             SmaliBlock(
                 id = ids[index],
                 label = rawLabels[index],
@@ -191,7 +258,7 @@ object SmaliFlow {
                 endOffset = codeRows.lastOrNull()?.offset ?: 0,
                 startLine = blockRows.firstOrNull()?.line ?: 0,
                 lines = blockRows.toList(),
-                successors = successors.distinct(),
+                successors = successors.toList(),
                 endsWithReturn = endsWithReturn,
             )
         }

@@ -43,6 +43,8 @@ internal object NativeTooling {
     const val JSON_TOOL = 32
     const val BOOT_LAYOUT = 33
     const val AXML_EVENTS = 34
+    const val TEXT_DIFF = 35
+    const val SMALI_FLOW = 36
     val enabled: Boolean get() = BuildConfig.NATIVE_TOOLING && NativeBridge.available
     const val LINE_ENDING = 1
     const val CONVERT_ENDINGS = 2

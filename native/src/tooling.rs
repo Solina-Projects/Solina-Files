@@ -81,6 +81,8 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         32 => crate::json_tool::process(data, a),
         33 => crate::boot_image::info(data),
         34 => crate::axml::scan(data),
+        35 => crate::text_diff::diff(data),
+        36 => crate::smali_flow::scan(data),
         _ => None,
     }
 }

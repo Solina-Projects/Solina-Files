@@ -156,13 +156,17 @@ object BootImage {
                 val length = raf.length(); val modified = file.lastModified()
                 val head = readHead(raf); val plan = plan(head, native)
                 validateLength(plan, length)
-                for (p in plan.parts) {
-                    raf.seek(p.offset)
-                    File(stage, names[p.slot]).outputStream().use { copy(raf, it, p.size) }
-                }
+                val code = if (native && NativeTooling.enabled && regular(file))
+                    NativeBridge.tryToolBootUnpack(file.absolutePath,stage.absolutePath,head) else null
+                if (code == null) {
+                    for (p in plan.parts) {
+                        raf.seek(p.offset)
+                        File(stage, names[p.slot]).outputStream().use { copy(raf, it, p.size) }
+                    }
+                    File(stage, "header.bin").writeBytes(head.copyOf(headerSizes[plan.info.headerVersion]))
+                } else check(code == 0, "truncated")
                 check(raf.length() == length && file.lastModified() == modified, "truncated")
                 val i = plan.info
-                File(stage, "header.bin").writeBytes(head.copyOf(headerSizes[i.headerVersion]))
                 File(stage, "info.txt").writeText("header_version=${i.headerVersion}\npage_size=${i.pageSize}\n" +
                     names.zip(i.sizes.toList()).joinToString("\n") { (n, s) -> "${n}_size=$s" } +
                     "\nrecovery_dtbo_offset=${i.recoveryDtboOffset}\nos_version=${i.osVersion}\nos_patch_level=${i.osPatchLevel}\nname=${i.name}\ncmdline=${i.cmdline}\n")

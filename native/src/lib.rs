@@ -26,6 +26,9 @@ mod name_match;
 mod tooling;
 mod axml;
 mod boot_image;
+mod text_diff;
+mod archive_diff;
+mod smali_flow;
 mod arm64;
 mod pdf_lexer;
 mod pdf_xref;
@@ -205,6 +208,30 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolB
     match boot_image::repack(std::path::Path::new(&dir), std::path::Path::new(&stage)) {
         Ok(()) => 0,
         Err(_) => -1,
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolArchiveDiff(
+    mut env: JNIEnv, _this: JObject, left: JString, right: JString,
+) -> jbyteArray {
+    let Some(left) = java_string(&mut env, &left) else { return null_bytes(); };
+    let Some(right) = java_string(&mut env, &right) else { return null_bytes(); };
+    match archive_diff::compare(std::path::Path::new(&left),std::path::Path::new(&right)) {
+        Some(out)=>to_java(&mut env,&out), None=>null_bytes(),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolBootUnpack(
+    mut env: JNIEnv, _this: JObject, source: JString, stage: JString, header: JByteArray,
+) -> jint {
+    if !matches!(env.get_array_length(&header),Ok(1580..=1660)) {return -1;}
+    let Ok(header)=env.convert_byte_array(&header) else {return -1;};
+    let Some(source)=java_string(&mut env,&source) else {return -1;};
+    let Some(stage)=java_string(&mut env,&stage) else {return -1;};
+    match boot_image::unpack(std::path::Path::new(&source),std::path::Path::new(&stage),&header) {
+        Ok(())=>0, Err(_)=>-1,
     }
 }
 

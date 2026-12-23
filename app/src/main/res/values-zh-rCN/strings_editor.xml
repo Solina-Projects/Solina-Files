@@ -183,4 +183,5 @@
     <string name="compare_same_size">大小相同，内容不同。</string>
     <string name="compare_size_change">%1$s → %2$s</string>
     <string name="compare_failed">无法比较文件</string>
+    <string name="compare_text_limit">文本过大，无法进行精确逐行比较。</string>
 </resources>

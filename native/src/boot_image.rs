@@ -228,6 +228,46 @@ fn open_regular(path: &Path) -> io::Result<File> {
     }
     Ok(file)
 }
+/// Extract only into the caller's new private staging directory. Validate
+/// all ranges before creating any file and reject a changed source/header.
+/// The caller publishes (and cleans up) the staging directory.
+pub fn unpack(source: &Path, stage: &Path, expected: &[u8]) -> io::Result<()> {
+    if !std::fs::symlink_metadata(stage)?.file_type().is_dir() {return Err(invalid());}
+    let mut file=open_regular(source)?;
+    let metadata=file.metadata()?;
+    let stamp=crate::copy::stamp(&metadata);
+    let len=metadata.len();
+    let n=HEADER_MAX.min(usize::try_from(len).unwrap_or(usize::MAX));
+    let mut head=vec![0;n];
+    file.read_exact(&mut head)?;
+    if head!=expected {return Err(invalid());}
+    let h=parse(&head).ok_or_else(invalid)?;
+    let parts=h.layout().ok_or_else(invalid)?;
+    if len<h.page as u64 || parts.iter().any(|p| p.offset>len || p.size>len-p.offset) {
+        return Err(invalid());
+    }
+    let create=|name:&str| OpenOptions::new().write(true).create_new(true)
+        .custom_flags(libc::O_NOFOLLOW).open(stage.join(name));
+    let mut buf=vec![0;128*1024];
+    for p in parts {
+        file.seek(SeekFrom::Start(p.offset))?;
+        let mut out=create(NAMES[p.id])?;
+        let mut left=p.size;
+        while left>0 {
+            let n=left.min(buf.len() as u64) as usize;
+            file.read_exact(&mut buf[..n])?;
+            out.write_all(&buf[..n])?;
+            left-=n as u64;
+        }
+        out.sync_all()?;
+    }
+    if stamp!=crate::copy::stamp(&file.metadata()?) {return Err(invalid());}
+    let mut header=create("header.bin")?;
+    header.write_all(&head[..h.header_size as usize])?;
+    header.sync_all()?;
+    Ok(())
+}
+
 fn zeros(out: &mut impl Write, mut size: u64) -> io::Result<()> {
     let buf = [0u8; 65536];
     while size > 0 {

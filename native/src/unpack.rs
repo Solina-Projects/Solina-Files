@@ -51,7 +51,7 @@ fn stream(
 
 // Bound central-directory allocations before constructing ZipArchive.
 // Route ZIP64 and unsupported codecs to the compatibility reader before any writes.
-fn zip_count(file: &mut File) -> io::Result<usize> {
+pub(crate) fn zip_count(file: &mut File) -> io::Result<usize> {
     let len = file.metadata()?.len().min(65557) as usize;
     let mut tail = vec![0; len];
     file.seek(SeekFrom::End(-(len as i64)))?;

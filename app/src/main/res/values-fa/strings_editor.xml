@@ -188,4 +188,5 @@
     <string name="compare_same_size">اندازه یکسان، محتوای متفاوت.</string>
     <string name="compare_size_change">\u200F\u2068%1$s\u2069 ← \u2068%2$s\u2069</string>
     <string name="compare_failed">مقایسه فایل‌ها ممکن نشد</string>
+    <string name="compare_text_limit">متن برای مقایسهٔ دقیق خط‌به‌خط بیش از حد بزرگ است.</string>
 </resources>

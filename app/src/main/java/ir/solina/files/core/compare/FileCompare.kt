@@ -7,17 +7,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.security.MessageDigest
-import java.util.zip.ZipFile
-
-enum class DiffOp { SAME, ADDED, REMOVED }
-data class DiffLine(val op: DiffOp, val text: String, val leftNo: Int?, val rightNo: Int?)
-
-data class DiffStats(val added: Int, val removed: Int, val same: Int) {
-    val identical: Boolean get() = added == 0 && removed == 0
-}
-
-enum class EntryDiff { ADDED, REMOVED, CHANGED, SAME, UNREADABLE }
-data class ArchiveEntryDiff(val path: String, val diff: EntryDiff, val leftSize: Long, val rightSize: Long)
 
 object FileCompare {
     fun sameSize(a: File, b: File): Boolean = a.length() == b.length()
@@ -84,35 +73,9 @@ object FileCompare {
         return off
     }
 
-    fun lines(text: String): List<String> {
-        if (text.isEmpty()) return emptyList()
-        val unix = text.replace("\r\n", "\n")
-        return (if (unix.endsWith("\n")) unix.dropLast(1) else unix).split("\n")
-    }
+    fun lines(text: String): List<String> = TextDiffEngine.lines(text)
 
-    fun textDiff(left: String, right: String): List<DiffLine> {
-        val a = lines(left)
-        val b = lines(right)
-        val lcs = lcsTable(a, b)
-        val out = ArrayList<DiffLine>()
-        var i = 0
-        var j = 0
-        while (i < a.size && j < b.size) {
-            if (a[i] == b[j]) {
-                out += DiffLine(DiffOp.SAME, a[i], i + 1, j + 1)
-                i++; j++
-            } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
-                out += DiffLine(DiffOp.REMOVED, a[i], i + 1, null)
-                i++
-            } else {
-                out += DiffLine(DiffOp.ADDED, b[j], null, j + 1)
-                j++
-            }
-        }
-        while (i < a.size) out += DiffLine(DiffOp.REMOVED, a[i], (i++) + 1, null)
-        while (j < b.size) out += DiffLine(DiffOp.ADDED, b[j], null, (j++) + 1)
-        return out
-    }
+    fun textDiff(left: String, right: String): List<DiffLine> = TextDiffEngine.diff(left,right)
 
     fun stats(diff: List<DiffLine>) = DiffStats(
         added = diff.count { it.op == DiffOp.ADDED },
@@ -120,32 +83,7 @@ object FileCompare {
         same = diff.count { it.op == DiffOp.SAME },
     )
 
-    private fun lcsTable(a: List<String>, b: List<String>): Array<IntArray> {
-        val dp = Array(a.size + 1) { IntArray(b.size + 1) }
-        for (i in a.indices.reversed()) {
-            for (j in b.indices.reversed()) {
-                dp[i][j] = if (a[i] == b[j]) dp[i + 1][j + 1] + 1 else maxOf(dp[i + 1][j], dp[i][j + 1])
-            }
-        }
-        return dp
-    }
-
-    fun archiveDiff(left: File, right: File): List<ArchiveEntryDiff> {
-        val a = entryMap(left)
-        val b = entryMap(right)
-        val names = (a.keys + b.keys).toSortedSet()
-        return names.map { name ->
-            val l = a[name]
-            val r = b[name]
-            val diff = when {
-                l == null -> EntryDiff.ADDED
-                r == null -> EntryDiff.REMOVED
-                l.size == r.size && l.crc == r.crc -> EntryDiff.SAME
-                else -> EntryDiff.CHANGED
-            }
-            ArchiveEntryDiff(name, diff, l?.size ?: -1, r?.size ?: -1)
-        }
-    }
+    fun archiveDiff(left: File, right: File): List<ArchiveEntryDiff> = ArchiveDiffEngine.compare(left,right,BuildConfig.NATIVE_COMPARE)
 
     fun isArchivePair(a: String, b: String): Boolean = ArchiveReader.isZip(a) && ArchiveReader.isZip(b)
 
@@ -157,9 +95,4 @@ object FileCompare {
     fun isApkPair(a: String, b: String): Boolean =
         a.endsWith(".apk", ignoreCase = true) && b.endsWith(".apk", ignoreCase = true)
 
-    private data class Meta(val size: Long, val crc: Long)
-
-    private fun entryMap(file: File): Map<String, Meta> = ZipFile(file).use { zip ->
-        zip.entries().asSequence().filterNot { it.isDirectory }.associate { it.name to Meta(it.size, it.crc) }
-    }
 }

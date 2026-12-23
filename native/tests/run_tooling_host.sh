@@ -20,6 +20,8 @@ sources=(
     "$core"/pdf/view/{PdfBidiOrder,PdfSearch,PdfTextLayout,PdfDocument,Pdfium}.kt
     "$core"/docs/{OfficePreview,SvgPathCodec,JsonTool,JsonNative}.kt
     "$core"/fs/{FileAccess,StagedWrite}.kt
+    "$core"/compare/{TextDiffEngine,ArchiveDiffEngine}.kt
+    "$core"/dex/{SmaliFlow,SmaliFlowNative,SmaliOutline,SmaliRefs,SmaliText}.kt
     "$core"/res/AxmlDecoder.kt
     "$core"/sys/BootImage.kt
     "$core"/text/{TextEncoding,TextPager,TextLiteral,TextBatch}.kt

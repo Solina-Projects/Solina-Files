@@ -40,6 +40,8 @@ object NativeBridge {
     private external fun toolBytes(op: Int, data: ByteArray, a: Int, b: Int): ByteArray?
     private external fun toolText(op: Int, data: CharArray, arg: Int): CharArray?
     private external fun toolSearch(data: ByteArray, length: Int, pattern: ByteArray, reverse: Boolean): Int
+    private external fun toolArchiveDiff(left: String, right: String): ByteArray?
+    private external fun toolBootUnpack(source: String, stage: String, header: ByteArray): Int
     private external fun toolBootRepack(dir: String, stage: String): Int
     private external fun toolImageGeometry(pixels: IntArray, width: Int, height: Int, quarter: Int, flips: Int): IntArray?
     private external fun toolNineColors(pixels: IntArray, width: Int, height: Int, xs: IntArray, ys: IntArray): IntArray?
@@ -53,6 +55,12 @@ object NativeBridge {
     internal fun tryToolSearch(data: ByteArray, length: Int, pattern: ByteArray, reverse: Boolean): Int? =
         if (!ensureLoaded()) null else try { toolSearch(data, length, pattern, reverse).takeIf { it >= -1 } }
         catch (_: UnsatisfiedLinkError) { null }
+
+    internal fun tryToolArchiveDiff(left: String, right: String): ByteArray? =
+        if (!ensureLoaded()) null else try { toolArchiveDiff(left,right) } catch (_: UnsatisfiedLinkError) { null }
+
+    internal fun tryToolBootUnpack(source: String, stage: String, header: ByteArray): Int? =
+        if (!ensureLoaded()) null else try { toolBootUnpack(source,stage,header) } catch (_: UnsatisfiedLinkError) { null }
 
     internal fun tryToolBootRepack(dir: String, stage: String): Int? =
         if (!ensureLoaded()) null else try { toolBootRepack(dir, stage) } catch (_: UnsatisfiedLinkError) { null }

@@ -308,6 +308,73 @@ class NativeToolingTest {
         }
     }
 
+    @Test fun nativeExactDiffAndLimits() {
+        val rng=Random(81)
+        val alphabet=listOf("", "فارسی", "汉字", "\uD800", "A", "B", "🙂")
+        repeat(500) {
+            val left=List(rng.nextInt(35)) { alphabet[rng.nextInt(alphabet.size)] }.joinToString("\n")
+            val right=List(rng.nextInt(35)) { alphabet[rng.nextInt(alphabet.size)] }.joinToString("\r\n")
+            val a=ir.solina.files.core.compare.TextDiffEngine.diff(left,right,false)
+            val b=ir.solina.files.core.compare.TextDiffEngine.diff(left,right,true)
+            assertEquals(a,b)
+        }
+        val raw=ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN).putInt(2).putInt(2)
+            .putInt(1).putInt(2).putInt(2).putInt(1).array()
+        assertArrayEquals(byteArrayOf(2,0,1),NativeBridge.tryToolBytes(NativeTooling.TEXT_DIFF,raw))
+        val large="same\n".repeat(90_000)
+        assertEquals(90_000,ir.solina.files.core.compare.TextDiffEngine.diff(large,large).size)
+        assertTrue(runCatching {ir.solina.files.core.compare.TextDiffEngine.diff("a\n".repeat(9000),"b\n".repeat(9000))}.isFailure)
+    }
+
+    @Test fun archiveMetadataComparisonMatchesJvm() {
+        fun zip(vararg entries:Pair<String,String>):java.io.File = temp.newFile().also { f ->
+            ZipOutputStream(f.outputStream()).use { out ->
+                for ((name,value) in entries) {
+                    out.putNextEntry(ZipEntry(name));out.write(value.toByteArray());out.closeEntry()
+                }
+            }
+        }
+        val a=zip("dir/" to "", "dir/فارسی.txt" to "same", "😀" to "old", "gone" to "x", "same-size" to "aaa", "\uE000" to "x")
+        val b=zip("dir/فارسی.txt" to "same", "😀" to "new", "added" to "x", "same-size" to "bbb", "\uE000" to "x")
+        assertNotNull(NativeBridge.tryToolArchiveDiff(a.path,b.path))
+        val expected=ir.solina.files.core.compare.ArchiveDiffEngine.compare(a,b,false)
+        assertEquals(expected,ir.solina.files.core.compare.ArchiveDiffEngine.compare(a,b))
+        assertEquals(4,expected.count {it.diff!=ir.solina.files.core.compare.EntryDiff.SAME})
+        assertNull(NativeBridge.tryToolArchiveDiff(a.path,temp.newFile().path))
+    }
+
+    @Test fun nativeSmaliGraphMatchesJvmAndKeepsDefaultEdges() {
+        val text="""
+            .method public f()V
+              .locals 2
+              .line 13
+              const-string v0, "v7 # p8 فارسی" # v9
+              sparse-switch v0, :payload
+            :default
+              return-void
+            :case
+              goto :default
+            :payload
+              # payload label deliberately has no _data suffix
+              .sparse-switch
+                0x1 -> :case
+              .end sparse-switch
+            .end method
+        """.trimIndent()
+        val lines=text.lines()
+        val direct=NativeBridge.tryToolBytes(NativeTooling.SMALI_FLOW,lines.joinToString("\n") {it.trim()}.toByteArray())
+        assertNotNull(direct)
+        val actual=ir.solina.files.core.dex.SmaliFlow.parseMethodLines(lines,"f",40)
+        assertEquals(ir.solina.files.core.dex.SmaliFlow.parseMethodLines(lines,"f",40,false),actual)
+        assertEquals(4,actual.instructionCount)
+        assertEquals(listOf("v0"),actual.blocks.first().lines.first().registers)
+        assertEquals(listOf("case","default"),actual.blocks.first().successors)
+        val loop=listOf(":entry","goto :entry",":loop_data","goto :loop_data",":arr",".array-data 1","0x01t",".end array-data")
+        assertEquals(ir.solina.files.core.dex.SmaliFlow.parseMethodLines(loop,"loop",1,false),
+            ir.solina.files.core.dex.SmaliFlow.parseMethodLines(loop,"loop",1))
+        assertEquals(listOf("loop_data"),ir.solina.files.core.dex.SmaliFlow.parseMethodLines(loop,"loop",1).blocks.last().successors)
+    }
+
     @Test fun bootReconstructionKeepsComponentsAndRejectsBrokenInputs() {
         for (v in 0..4) {
             val page = 4096
@@ -335,10 +402,17 @@ class NativeToolingTest {
             assertEquals(BootImage.parse(image,false), BootImage.parse(image))
             val info = BootImage.parse(image)
             assertEquals("13.2.3",info.osVersion); assertEquals("2024-11",info.osPatchLevel)
+            val extraction = temp.newFolder()
+            assertEquals(0,NativeBridge.tryToolBootUnpack(image.path,extraction.path,bytes.copyOf(1660)))
+            val stale = temp.newFolder()
+            val wrongHeader=bytes.copyOf(1660).apply {this[48]=(this[48].toInt() xor 1).toByte()}
+            assertEquals(-1,NativeBridge.tryToolBootUnpack(image.path,stale.path,wrongHeader))
+            assertTrue(stale.listFiles()!!.isEmpty())
+            assertEquals(-1,NativeBridge.tryToolBootUnpack(image.path,extraction.path,bytes.copyOf(1660)))
             val nativeParts = BootImage.unpack(image,nativeDir)
             val jvmParts = BootImage.unpack(image,jvmDir,false)
             assertEquals(jvmParts.map { it.name }, nativeParts.map { it.name })
-            nativeParts.zip(jvmParts).forEach { (a,b) -> assertArrayEquals(a.file.readBytes(),b.file.readBytes()) }
+            nativeParts.zip(jvmParts).forEach { (a,b) -> assertArrayEquals(a.file.readBytes(),b.file.readBytes()); assertArrayEquals(a.file.readBytes(),java.io.File(extraction,a.name).readBytes()) }
             if (v == 2) {
                 assertArrayEquals(ByteArray(13){5},java.io.File(nativeDir,"recovery_dtbo").readBytes())
                 assertArrayEquals(ByteArray(17){6},java.io.File(nativeDir,"dtb").readBytes())
