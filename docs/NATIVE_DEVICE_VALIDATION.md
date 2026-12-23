@@ -92,8 +92,21 @@ bash native/tests/run_soak_host.sh /tmp/solina-disposable stress 20 1024
 
 | دستگاه/ABI/Android/نوع build | volume و نوع فایل‌سیستم | داده و تعداد دور/مدت | مدت، اولین نتیجه، CPU، RSS/HWM و FD | SHA/تطابق | لغو/قطع دسترسی | وضعیت |
 |---|---|---|---|---|---|---|
-| — | حافظهٔ داخلی واقعی | — | — | — | — | انجام نشده |
+| 25053PC47G / ARM64 / SDK 37 / debug 1.5.0 / a41940d | حافظهٔ داخلی واقعی | ۵۰ GiB فیزیکی، ۲۵ فایل | آماده‌سازی 336750.28 ms، JVM 0.444948 ms، Rust 0.681354 ms، CPU 341550 ms؛ RSS/FD ثبت نشده | equal=true؛ SHA در این پروفایل سنجیده نشد | cleanup=true؛ لغو/قطع سنجیده نشد | PASS برای metadata حافظهٔ داخلی، گزارش ارسالی کاربر ۲۰۲۶-۱۲-۲۳ |
 | — | کارت SD واقعی | — | — | — | — | انجام نشده |
 | — | USB/SAF واقعی | — | — | — | — | انجام نشده |
 
 گزارش CI و آزمون‌های میزبان در `RUST_ROADMAP.md` ثبت می‌شود. جدول دستگاه تا اجرای واقعی نباید به‌صورت حدسی تکمیل شود.
+
+در گزارش کاربر، فضای آزاد اولیه 201286926336 بایت و تخصیص 53739929600 بایت بود؛ charge counter از 3036000 به 2907000 µAh و دمای باتری از 33.6 به 35.9 °C تغییر کرد؛ thermalStatus=0 پیش و پس. این مقادیر برای همان اجرای واقعی گزارش شده‌اند؛ نتیجه به ABI دیگر، خواندن ۵۰ GiB، سایر عملیات یا buildهای جدید تعمیم داده نمی‌شود.
+
+### بازآزمایی ابزارهای تخصصی JNI در Linux
+
+پس از ساخت کتابخانهٔ میزبان release، `KOTLIN_CLASSPATH` را به jarهای compiler embeddable، stdlib، script runtime، reflect، daemon embeddable، coroutines-core-jvm، annotations، JUnit 4.13.2، Hamcrest core 1.3، commons-compress 1.28.0، xz 1.10 و وابستگی‌های Commons IO/Codec/Lang3 تنظیم کنید. اجرای تأییدشدهٔ میزبان از compiler Kotlin 2.2.21 و JVM 21 با هدف JVM 17 استفاده کرد؛ این انتخاب فقط ابزار آزمون میزبان است، نسخه‌های Gradle اپ تغییر نکردند.
+
+```sh
+cargo build --locked --manifest-path native/Cargo.toml --release
+bash native/tests/run_tooling_host.sh
+```
+
+این runner ۱۱ آزمون JUnit را با بارگذاری اجباری JNI حقیقی اجرا می‌کند. فقط BuildConfig، StringRes و منابع Android برای کامپایل میزبان جایگزین شده‌اند؛ پیاده‌سازی Rust، Kotlin، protobuf، PDF، فشرده‌سازی و I/O واقعی‌اند.

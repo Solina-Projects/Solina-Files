@@ -13,6 +13,10 @@
 // ".word 0x........" so the listing never lies about an instruction.
 package ir.solina.files.core.native
 
+import ir.solina.files.core.nativebridge.NativeTooling
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
 object Arm64Disassembler {
 
     data class Insn(
@@ -30,7 +34,32 @@ object Arm64Disassembler {
         maxCount: Int = 20_000,
         symbols: Map<Long, String> = emptyMap(),
     ): List<Insn> {
-        val out = ArrayList<Insn>(minOf(maxCount, (bytes.size - startOffset) / 4))
+        require(startOffset in 0..bytes.size && maxCount >= 0)
+        val available = minOf(maxCount, (bytes.size - startOffset) / 4)
+        if (available in 1..100_000 && NativeTooling.enabled) {
+            val payload = ByteBuffer.allocate(8 + available * 4).order(ByteOrder.LITTLE_ENDIAN)
+                .putLong(baseAddress).put(bytes, startOffset, available * 4).array()
+            NativeTooling.bytes(NativeTooling.ARM64, payload)?.let { packet ->
+                val decoded = runCatching {
+                    val p = NativeTooling.packet(packet)
+                    val words = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+                    val out = List(available) { i ->
+                        val word = words.getInt(startOffset + i * 4)
+                        val address = baseAddress + i.toLong() * 4
+                        val length = p.int
+                        val text = if (length == -1) null else {
+                            require(length in 1..256 && length <= p.remaining())
+                            String(ByteArray(length).also { p.get(it) }, Charsets.US_ASCII)
+                        }
+                        Insn(address, word, text ?: wordText(word), text != null, symbols[address])
+                    }
+                    require(!p.hasRemaining())
+                    out
+                }.getOrNull()
+                if (decoded != null) return decoded
+            }
+        }
+        val out = ArrayList<Insn>(available)
         var offset = startOffset
         var count = 0
         while (offset + 4 <= bytes.size && count < maxCount) {

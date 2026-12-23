@@ -62,6 +62,11 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         13 => axml_pool(data, usize::try_from(a).ok()?, usize::try_from(b).ok()?),
         14 => boot_header(data),
         15 => pdf_inflate(data, a != 0),
+        16 => crate::arm64::batch(data),
+        17 => crate::pdf_lexer::scan(data, a != 0),
+        18 => crate::il2cpp::rows(data, a, b),
+        19 => legacy_boot_header(data),
+        20 => crate::payload::manifest(data),
         _ => None,
     }
 }
@@ -825,6 +830,46 @@ fn boot_header(data: &[u8]) -> Option<Vec<u8>> {
         r.u32(16)?,
     ] {
         u32out(&mut out, x);
+    }
+    Some(out)
+}
+
+// Legacy v0/v1/v2 header interpretation matches BootImage's existing
+// version detection; no file changes or assumptions about recovery_dtbo.
+fn legacy_boot_header(data: &[u8]) -> Option<Vec<u8>> {
+    if data.len() < 1660 || data.get(..8)? != b"ANDROID!" {
+        return None;
+    }
+    let r = Reader { data, le: true };
+    let field = r.u32(40)?;
+    let version = match field {
+        3 | 4 => return None,
+        1 if r.u32(1644)? == 1648 => 1,
+        2 if r.u32(1656)? == 1660 => 2,
+        _ => 0,
+    };
+    let page = r.u32(36)?;
+    if page == 0 || page > i32::MAX as u32 || page % 512 != 0 {
+        return None;
+    }
+    let dtb = match version {
+        0 => field,
+        2 => r.u32(1648)?,
+        _ => 0,
+    };
+    let mut out = Vec::with_capacity(36);
+    for value in [
+        version,
+        page,
+        r.u32(8)?,
+        r.u32(16)?,
+        r.u32(24)?,
+        dtb,
+        r.u32(44)?,
+        r.u32(12)?,
+        r.u32(20)?,
+    ] {
+        u32out(&mut out, value);
     }
     Some(out)
 }

@@ -24,6 +24,10 @@ mod rar;
 mod search;
 mod name_match;
 mod tooling;
+mod arm64;
+mod pdf_lexer;
+mod il2cpp;
+mod payload;
 
 use jni::objects::{JByteArray, JIntArray, JLongArray, JMethodID, JObject, JObjectArray, JString, JValue};
 use jni::signature::{Primitive, ReturnType};

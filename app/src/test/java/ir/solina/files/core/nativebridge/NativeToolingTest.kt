@@ -7,6 +7,15 @@ import ir.solina.files.core.ninepatch.Insets
 import ir.solina.files.core.image.PngChunks
 import ir.solina.files.core.media.FontInfoReader
 import ir.solina.files.core.native.ElfFile
+import ir.solina.files.core.native.Arm64Disassembler
+import ir.solina.files.core.apk.Il2CppMetadataParser
+import ir.solina.files.core.archive.PayloadBin
+import java.security.MessageDigest
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorOutputStream
+import ir.solina.files.core.pdf.PdfLexer
+import ir.solina.files.core.pdf.BytesSource
+import ir.solina.files.core.pdf.Token
 import ir.solina.files.core.pdf.PdfFilters
 import ir.solina.files.core.res.AxmlDecoder
 import ir.solina.files.core.sys.BootImage
@@ -30,7 +39,10 @@ import java.util.zip.DeflaterOutputStream
 class NativeToolingTest {
     @get:Rule val temp = TemporaryFolder()
 
-    @Before fun host() { assumeTrue("Requires native host JNI", NativeBridge.available) }
+    @Before fun host() {
+        if (System.getProperty("solina.requireNative") == "true") assertTrue("Native JNI failed to load", NativeBridge.available)
+        assumeTrue("Requires native host JNI", NativeBridge.available)
+    }
 
     @Test fun matchingCharsetsHexAndLineEndings() {
         val sample = "سلام\r\nHello\n中文\r\uD800".repeat(2000)
@@ -172,4 +184,225 @@ class NativeToolingTest {
         assertEquals(25L, info.ramdiskSize)
         assertEquals(32L, info.signatureSize)
     }
+    @Test fun arm64NativeBatchMatchesKotlin() {
+        val known = intArrayOf(0xd503201f.toInt(), 0xd65f03c0.toInt(), 0x14000002, 0,
+            0xf9400020.toInt(), 0xa9bf7bfd.toInt(), 0x1ac00800, 0x5a800c00)
+        val rng = Random(81)
+        val words = IntArray(100_000) { i -> known.getOrNull(i) ?: rng.nextInt() }
+        val base = Long.MAX_VALUE - 200
+        val input = ByteBuffer.allocate(8 + words.size * 4).order(ByteOrder.LITTLE_ENDIAN).putLong(base)
+        words.forEach { input.putInt(it) }
+        val p = NativeTooling.packet(NativeBridge.tryToolBytes(16, input.array())!!)
+        for (i in words.indices) {
+            val length = p.int
+            val got = if (length == -1) null else String(ByteArray(length).also { p.get(it) }, Charsets.US_ASCII)
+            assertEquals("word ${words[i].toUInt().toString(16)}",
+                Arm64Disassembler.decode(words[i], base + i.toLong() * 4), got)
+        }
+        assertFalse(p.hasRemaining())
+        val bytes = input.array().copyOfRange(8, input.capacity())
+        val disassembled = Arm64Disassembler.disassemble(bytes, base, maxCount = 100, symbols = mapOf(base to "entry"))
+        assertEquals(100, disassembled.size)
+        assertEquals("entry", disassembled.first().label)
+        assertEquals("NOP", disassembled.first().text)
+        assertEquals(".word 0x00000000", disassembled[3].text)
+    }
+
+    private fun tokenValue(t: Token): String = when (t) {
+        is Token.Str -> "str:${t.hex}:${t.bytes.joinToString(",")}"
+        else -> t.toString()
+    }
+
+    @Test fun pdfLexerNativeTokensAndPositionsMatch() {
+        val rng = Random(11)
+        val examples = listOf(
+            "% comment\r\n /N#61me (x\\053(y)\\\r\nz) <A f 1> -2.0 .2 > > [ true ] << /L 30 >> ",
+            "(a\\(b\\)c\\n\\777\r\n) 12 0 R /#x /#A /#FF ) @ stream ",
+            "  % a comment without newline",
+        )
+        val fixtures = examples.map { it.toByteArray(Charsets.ISO_8859_1) } +
+            List(300) { ByteArray(rng.nextInt(300)).also(rng::nextBytes) }
+        for (data in fixtures) {
+            val packet = NativeBridge.tryToolBytes(17, data, 1)!!
+            val p = NativeTooling.packet(packet)
+            val expected = PdfLexer(BytesSource(data), native = false)
+            while (p.hasRemaining()) {
+                assertEquals(expected.position, p.int.toLong())
+                val end = p.int.toLong()
+                val kind = p.int
+                val value = ByteArray(p.int).also { p.get(it) }
+                val got = when (kind) {
+                    1 -> Token.Num(String(value, Charsets.ISO_8859_1))
+                    2 -> Token.Name(String(value, Charsets.ISO_8859_1))
+                    3, 4 -> Token.Str(value, kind == 4)
+                    5 -> Token.Word(String(value, Charsets.ISO_8859_1))
+                    6 -> Token.DictOpen
+                    7 -> Token.DictClose
+                    8 -> Token.ArrayOpen
+                    9 -> Token.ArrayClose
+                    10 -> Token.End
+                    else -> error("bad token")
+                }
+                assertEquals(tokenValue(expected.nextToken()), tokenValue(got))
+                assertEquals(expected.position, end)
+            }
+        }
+        // A token extending beyond native window falls back; seek and rewind
+        // across cached ranges must not change token text or absolute offsets.
+        val doc = (examples[0].repeat(900) + "(" + "x".repeat(70_000) + ")  /Last").toByteArray()
+        val jvm = PdfLexer(BytesSource(doc), native = false)
+        val rust = PdfLexer(BytesSource(doc))
+        while (true) {
+            val start = jvm.position
+            val a = jvm.nextToken()
+            val b = rust.nextToken()
+            assertEquals(tokenValue(a), tokenValue(b))
+            assertEquals(jvm.position, rust.position)
+            if (a == Token.End) break
+            if (start % 127 == 0L) {
+                rust.position = start
+                assertEquals(tokenValue(a), tokenValue(rust.nextToken()))
+                assertEquals(jvm.position, rust.position)
+            }
+        }
+    }
+
+    @Test fun legacyBootHeadersMatchJvm() {
+        for (version in 0..2) {
+            val b = ByteBuffer.allocate(2048).order(ByteOrder.LITTLE_ENDIAN)
+            b.put("ANDROID!".toByteArray()).putInt(8, 0xfffffff0.toInt()).putInt(12, 0x1234)
+                .putInt(16, 512).putInt(20, 0x4321).putInt(24, 80).putInt(36, 4096)
+                .putInt(40, if (version == 0) 300 else version).putInt(44, 0x128011)
+            if (version == 1) b.putInt(1644, 1648)
+            if (version == 2) b.putInt(1656, 1660).putInt(1648, 125)
+            b.position(48); b.put("Solina".toByteArray())
+            b.position(64); b.put("command".toByteArray())
+            b.position(608); b.put("extra".toByteArray())
+            val f = temp.newFile().apply { writeBytes(b.array()) }
+            assertNotNull(NativeBridge.tryToolBytes(19, b.array()))
+            assertEquals(BootImage.parse(f, native = false), BootImage.parse(f))
+            assertEquals(version, BootImage.parse(f).headerVersion)
+        }
+    }
+
+    @Test fun il2cppNativeTablesMatchAcrossLayouts() {
+        for (layout in listOf(240, 241, 27, 28, 29)) {
+            val legacy = layout >= 240
+            val old = layout == 240
+            val bytes = ByteBuffer.allocate(4096).order(ByteOrder.LITTLE_ENDIAN)
+            bytes.putInt(0xfab11baf.toInt()).putInt(if (legacy) 24 else layout)
+            var cursor = 512
+            fun section(index: Int, size: Int, fill: (Int) -> Unit): Int {
+                val at = cursor
+                cursor += size
+                bytes.putInt(8 + index * 8, at).putInt(12 + index * 8, size)
+                fill(at)
+                return at
+            }
+            val strings = byteArrayOf(0) + "Type\u0000Ns\u0000Run\u0000Image\u0000Field\u0000Asm\u0000Param\u0000".toByteArray()
+            section(2, strings.size) { bytes.position(it); bytes.put(strings) }
+            val shift = if (old) 16 else if (legacy) 12 else 0
+            val pre = if (old) 8 else if (legacy) 4 else 0
+            val typeSize = if (old) 104 else if (legacy) 96 else 88
+            val typeAt = section(19, typeSize) { at ->
+                bytes.putInt(at, 1).putInt(at+4, 6)
+                bytes.putInt(at+8+(if (old) 4 else 0), 42)
+                bytes.putInt(at+12+pre, -1).putInt(at+16+pre, -1)
+                bytes.putInt(at+24+shift, -1).putInt(at+28+shift, 6)
+                bytes.putShort(at+64+shift, 1).putShort(at+68+shift, 1)
+            }
+            val methodSize = if (old) 56 else if (legacy) 52 else 36
+            val methodAt = section(5, methodSize) { at ->
+                bytes.putInt(at, 9).putInt(at+8, 42)
+                val flags = if (old) 48 else if (legacy) 44 else 24
+                bytes.putShort(at+flags, 0x16).putShort(at+flags+6, 1)
+            }
+            section(10, if (old) 16 else 12) { at -> bytes.putInt(at, 29).putInt(at+(if (old) 12 else 8), 42) }
+            section(11, if (old) 16 else 12) { at -> bytes.putInt(at, 19).putInt(at+4, 42) }
+            section(if (legacy) 22 else 20, if (old) 32 else 40) { at ->
+                bytes.putInt(at, 13).putInt(at+12, 1).putInt(at+28, if (old) 1 else 2)
+            }
+            section(if (legacy) 23 else 21, if (legacy) 68 else 64) { at -> bytes.putInt(at+16, 25) }
+            assertNotNull(NativeBridge.tryToolBytes(18, bytes.array().copyOfRange(typeAt, typeAt+typeSize), 3, layout))
+            assertNotNull(NativeBridge.tryToolBytes(18, bytes.array().copyOfRange(methodAt, methodAt+methodSize), 4, layout))
+            val expected = Il2CppMetadataParser.parse(bytes.array(), native = false)
+            val got = Il2CppMetadataParser.parse(bytes.array())
+            assertEquals(expected, got)
+            assertEquals("Ns.Type", got.images.single().types.single().qualifiedName)
+            assertEquals("Run", got.images.single().types.single().methods.single().name)
+            assertEquals(1, got.fieldCount)
+        }
+    }
+
+    @Test fun otaV2PayloadManifestAndExtraction() {
+        fun varint(n: Long): ByteArray {
+            var v = n
+            val out = ByteArrayOutputStream()
+            while (v and -128L != 0L) { out.write((v.toInt() and 127) or 128); v = v ushr 7 }
+            out.write(v.toInt())
+            return out.toByteArray()
+        }
+        fun field(n: Int, v: Long) = varint((n shl 3).toLong()) + varint(v)
+        fun blob(n: Int, b: ByteArray) = varint(((n shl 3) or 2).toLong()) + varint(b.size.toLong()) + b
+        val plain = ByteArray(4096).also { Random(23).nextBytes(it) }
+        val compressedBz = ByteArrayOutputStream().also { out ->
+            BZip2CompressorOutputStream(out).use { it.write(plain) }
+        }.toByteArray()
+        val compressedXz = ByteArrayOutputStream().also { out ->
+            XZCompressorOutputStream(out).use { it.write(plain) }
+        }.toByteArray()
+        fun op(type: Int, offset: Long, data: ByteArray, start: Long, badHash: Boolean = false): ByteArray =
+            field(1, type.toLong()) + field(2, offset) + field(3, data.size.toLong()) +
+                blob(6, field(1, start) + field(2, 1)) +
+                if (data.isEmpty()) byteArrayOf() else
+                    blob(8, if (badHash) ByteArray(32) else MessageDigest.getInstance("SHA-256").digest(data))
+        fun part(name: String, size: Long, operations: List<ByteArray>): ByteArray =
+            blob(13, blob(1, name.toByteArray()) + blob(7, field(1, size)) +
+                operations.fold(byteArrayOf()) { a, b -> a + blob(8, b) })
+        fun make(name: String, metadata: ByteArray, content: ByteArray): java.io.File {
+            val signature = byteArrayOf(1, 2, 3, 4)
+            val h = ByteBuffer.allocate(24).order(ByteOrder.BIG_ENDIAN)
+                .put("CrAU".toByteArray()).putLong(2).putLong(metadata.size.toLong()).putInt(signature.size)
+            return temp.newFile(name).apply { writeBytes(h.array() + metadata + signature + content) }
+        }
+        val data = plain + compressedBz + compressedXz
+        val ops = listOf(
+            op(PayloadBin.OP_REPLACE, 0, plain, 0),
+            op(PayloadBin.OP_REPLACE_BZ, plain.size.toLong(), compressedBz, 1),
+            op(PayloadBin.OP_REPLACE_XZ, (plain.size + compressedBz.size).toLong(), compressedXz, 2),
+            op(PayloadBin.OP_ZERO, 0, byteArrayOf(), 3),
+        )
+        val meta = field(3, 4096) + part("system", 16384, ops) +
+            part("delta", 4096, listOf(op(PayloadBin.OP_SOURCE_COPY, 0, byteArrayOf(), 0)))
+        val file = make("payload.bin", meta, data)
+        assertNotNull(NativeBridge.tryToolBytes(20, meta))
+        val pure = PayloadBin.parse(file, native = false)
+        val native = PayloadBin.parse(file)
+        assertEquals(28L + meta.size, native.dataBaseOffset)
+        // ByteArray equality in data classes is referential; compare hashes separately.
+        fun withoutHashes(m: ir.solina.files.core.archive.PayloadManifest) = m.copy(partitions =
+            m.partitions.map { p -> p.copy(operations = p.operations.map { it.copy(dataSha256 = null) }) })
+        assertEquals(withoutHashes(pure), withoutHashes(native))
+        pure.partitions.zip(native.partitions).forEach { (a,b) ->
+            a.operations.zip(b.operations).forEach { (x,y) -> assertArrayEquals(x.dataSha256, y.dataSha256) }
+        }
+        assertFalse(native.partitions[1].fullExtractable)
+        val dir = temp.newFolder()
+        val out = PayloadBin.extract(file, native.partitions.first(), dir)
+        assertArrayEquals(plain + plain + plain + ByteArray(4096), out.readBytes())
+        assertTrue(runCatching { PayloadBin.extract(file, native.partitions.first(), dir) }.isFailure)
+        assertArrayEquals(plain + plain + plain + ByteArray(4096), out.readBytes())
+
+        val broken = make("broken.bin", field(3,4096) + part("broken",4096,
+            listOf(op(PayloadBin.OP_REPLACE, 0, plain, 0, badHash = true))), plain)
+        val badDir = temp.newFolder()
+        assertTrue(runCatching { PayloadBin.extract(broken, PayloadBin.parse(broken).partitions.single(), badDir) }.isFailure)
+        assertTrue(badDir.listFiles()!!.isEmpty())
+        val traversal = make("traversal.bin", field(3,4096) + part("../outside",4096, listOf(ops[0])), plain)
+        assertTrue(runCatching { PayloadBin.parse(traversal) }.isFailure)
+        val outOfBounds = make("bounds.bin", field(3,4096) + part("bad",4096,
+            listOf(op(PayloadBin.OP_REPLACE, 4000, plain, 0))), plain)
+        assertTrue(runCatching { PayloadBin.parse(outOfBounds) }.isFailure)
+    }
+
 }

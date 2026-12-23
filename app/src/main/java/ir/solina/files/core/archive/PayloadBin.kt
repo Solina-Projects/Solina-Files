@@ -2,6 +2,9 @@ package ir.solina.files.core.archive
 
 import ir.solina.files.R
 import ir.solina.files.core.i18n.tr
+import ir.solina.files.core.nativebridge.NativeTooling
+import ir.solina.files.core.nativebridge.NativeBridge
+import java.nio.file.Files
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 import java.io.File
@@ -11,14 +14,15 @@ import java.io.RandomAccessFile
 import java.security.MessageDigest
 
 /**
- * Batch B1: OTA `payload.bin` (Android update_engine) unpack.
+ * OTA v2 `payload.bin` (Android update_engine) unpack.
+ * Schema: https://android.googlesource.com/platform/system/update_engine/+/refs/tags/aml_doc_310851020/update_metadata.proto
  *
  * Layout: magic `CrAU`, version (u64 BE), manifest size (u64 BE),
  * [metadata signature size (u32 BE) when version == 2], the manifest
  * (a protobuf `DeltaArchiveManifest`), the metadata signature, then the
  * operation data blobs.
  *
- * Only the manifest is parsed with a small hand-written protobuf reader —
+ * The manifest is parsed by Rust with a bounded Kotlin compatibility reader —
  * no new dependency. A partition can be extracted when every one of its
  * operations is a full operation: REPLACE (raw bytes), REPLACE_BZ / REPLACE_XZ
  * (decompressed with the commons-compress streams the app already has),
@@ -47,7 +51,7 @@ data class PayloadPartition(
     val operations: List<PayloadOperation>,
 ) {
     /** True when the partition can be rebuilt from the payload alone. */
-    val fullExtractable: Boolean get() = operations.all { it.type in PayloadBin.FULL_OP_TYPES }
+    val fullExtractable: Boolean get() = operations.isNotEmpty() && operations.all { it.type in PayloadBin.FULL_OP_TYPES }
     val hasDeltaOps: Boolean get() = !fullExtractable
 }
 
@@ -110,43 +114,104 @@ object PayloadBin {
         }
     }.getOrDefault(false)
 
-    fun parse(file: File): PayloadManifest {
+    fun parse(file: File, native: Boolean = true): PayloadManifest {
         if (!file.isFile) throw IOException(tr(R.string.b1_payload_not_payload))
         file.inputStream().buffered().use { input ->
-            val header = ByteArray(24)
+            val header = ByteArray(20)
             readFully(input, header)
             if (!header.copyOf(4).contentEquals("CrAU".toByteArray(Charsets.US_ASCII))) {
                 throw IOException(tr(R.string.b1_payload_not_payload))
             }
             val version = beLong(header, 4)
+            if (version != 2L) throw IOException(tr(R.string.b1_payload_bad_manifest))
             val manifestSize = beLong(header, 12)
             if (manifestSize < 0 || manifestSize > file.length() || manifestSize > 64L * 1024 * 1024) {
                 throw IOException(tr(R.string.b1_payload_bad_manifest))
             }
-            var headerSize = 24L
-            var signatureSize = 0L
-            if (version == 2L) {
-                val sigBytes = ByteArray(4)
-                readFully(input, sigBytes)
-                signatureSize = beInt(sigBytes, 0).toLong() and 0xFFFFFFFFL
-                headerSize = 28L
-            }
+            val headerSize = 24L
+            val sigBytes = ByteArray(4)
+            readFully(input, sigBytes)
+            val signatureSize = beInt(sigBytes, 0).toLong() and 0xFFFFFFFFL
+            if (headerSize + manifestSize + signatureSize > file.length()) throw IOException(tr(R.string.b1_payload_bad_manifest))
             val manifestBytes = ByteArray(manifestSize.toInt())
             readFully(input, manifestBytes)
             val dataBaseOffset = headerSize + manifestSize + signatureSize
-            return parseManifest(manifestBytes, version, dataBaseOffset)
+            val result = if (native) readNativeManifest(manifestBytes, version, dataBaseOffset) else null
+            return (result ?: parseManifest(manifestBytes, version, dataBaseOffset)).also { validateManifest(it, file.length()) }
+        }
+    }
+
+    private fun badManifest(): Nothing = throw IOException(tr(R.string.b1_payload_bad_manifest))
+
+    private fun readNativeManifest(bytes: ByteArray, version: Long, base: Long): PayloadManifest? {
+        val raw = NativeTooling.bytes(NativeTooling.PAYLOAD, bytes) ?: return null
+        return runCatching {
+            val p = NativeTooling.packet(raw)
+            fun sized(max: Int): ByteArray {
+                val n = p.int
+                require(n in 0..max && n <= p.remaining())
+                return ByteArray(n).also { p.get(it) }
+            }
+            val block = p.long
+            val count = p.int
+            require(count in 1..4096)
+            var remainingOps = 200_000
+            var remainingExtents = 1_000_000
+            val parts = List(count) {
+                val name = String(sized(255), Charsets.UTF_8)
+                val size = p.long
+                val ops = p.int
+                require(ops in 0..remainingOps)
+                remainingOps -= ops
+                val operations = List(ops) {
+                    val type = p.int
+                    val offset = p.long
+                    val len = p.long
+                    val dst = p.long
+                    val hash = sized(32).takeIf { it.isNotEmpty() }
+                    val extents = p.int
+                    require(extents in 0..remainingExtents && extents <= p.remaining() / 16)
+                    remainingExtents -= extents
+                    PayloadOperation(type, offset, len, dst,
+                        List(extents) { PayloadExtent(p.long, p.long) }, hash)
+                }
+                PayloadPartition(name, size, operations)
+            }
+            require(!p.hasRemaining())
+            PayloadManifest(version, block, parts, base)
+        }.getOrNull()
+    }
+
+    private fun validateManifest(manifest: PayloadManifest, fileSize: Long) {
+        if (manifest.blockSize !in 1..0xffffffffL || manifest.partitions.size > 4096) badManifest()
+        val available = fileSize - manifest.dataBaseOffset
+        val names = HashSet<String>()
+        var operations = 0L
+        var extents = 0L
+        for (partition in manifest.partitions) {
+            if (partition.name.length !in 1..255 || partition.name.any { it == '/' || it == '\\' || it.code < 32 } ||
+                !names.add(partition.name) || partition.size < 0) badManifest()
+            operations += partition.operations.size
+            if (operations > 200_000) badManifest()
+            for (op in partition.operations) {
+                if (op.type < 0 || op.dataOffset !in 0..available || op.dataLength !in 0..(available-op.dataOffset) ||
+                    op.dstLength < 0 || (op.dataSha256 != null && op.dataSha256.size != 32)) badManifest()
+                extents += op.dstExtents.size
+                if (extents > 1_000_000) badManifest()
+            }
         }
     }
 
     private fun parseManifest(bytes: ByteArray, version: Long, dataBaseOffset: Long): PayloadManifest {
         var blockSize = 4096L
+        val budget = ParseBudget()
         val partitions = ArrayList<PayloadPartition>()
         val reader = ProtoReader(bytes, 0, bytes.size)
         while (!reader.atEnd) {
             val (field, wire) = reader.readTag()
             when {
-                field == 1 && wire == 0 -> blockSize = reader.readVarint()
-                field == 2 && wire == 2 -> partitions += parsePartition(reader.readBytes())
+                field == 3 && wire == 0 -> blockSize = reader.readVarint()
+                field == 13 && wire == 2 -> { if (partitions.size >= 4096) badManifest(); partitions += parsePartition(reader.readBytes(), budget) }
                 else -> reader.skip(wire)
             }
         }
@@ -154,7 +219,9 @@ object PayloadBin {
         return PayloadManifest(version, blockSize, partitions, dataBaseOffset)
     }
 
-    private fun parsePartition(bytes: ByteArray): PayloadPartition {
+    private class ParseBudget(var ops: Int = 0, var extents: Int = 0)
+
+    private fun parsePartition(bytes: ByteArray, budget: ParseBudget): PayloadPartition {
         var name = ""
         var size = 0L
         val operations = ArrayList<PayloadOperation>()
@@ -162,9 +229,12 @@ object PayloadBin {
         while (!reader.atEnd) {
             val (field, wire) = reader.readTag()
             when {
-                field == 1 && wire == 2 -> name = String(reader.readBytes(), Charsets.UTF_8)
-                field == 5 && wire == 2 -> size = parsePartitionInfo(reader.readBytes())
-                field == 7 && wire == 2 -> operations += parseOperation(reader.readBytes())
+                field == 1 && wire == 2 -> name = reader.readBytes().let { raw ->
+                    if (raw.size !in 1..255) badManifest()
+                    Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(raw)).toString()
+                }
+                field == 7 && wire == 2 -> size = parsePartitionInfo(reader.readBytes())
+                field == 8 && wire == 2 -> { if (++budget.ops > 200_000) badManifest(); operations += parseOperation(reader.readBytes(), budget) }
                 else -> reader.skip(wire)
             }
         }
@@ -181,8 +251,8 @@ object PayloadBin {
         return size
     }
 
-    private fun parseOperation(bytes: ByteArray): PayloadOperation {
-        var type = OP_REPLACE
+    private fun parseOperation(bytes: ByteArray, budget: ParseBudget): PayloadOperation {
+        var type = -1
         var dataOffset = 0L
         var dataLength = 0L
         var dstLength = 0L
@@ -192,16 +262,17 @@ object PayloadBin {
         while (!reader.atEnd) {
             val (field, wire) = reader.readTag()
             when {
-                field == 1 && wire == 0 -> type = reader.readVarint().toInt()
+                field == 1 && wire == 0 -> type = reader.readVarint().also { if (it !in 0..Int.MAX_VALUE.toLong()) badManifest() }.toInt()
                 field == 2 && wire == 0 -> dataOffset = reader.readVarint()
                 field == 3 && wire == 0 -> dataLength = reader.readVarint()
-                field == 5 && wire == 2 -> dstExtents += parseExtent(reader.readBytes())
+                field == 6 && wire == 2 -> { if (++budget.extents > 1_000_000) badManifest(); dstExtents += parseExtent(reader.readBytes()) }
                 field == 7 && wire == 0 -> dstLength = reader.readVarint()
                 field == 8 && wire == 2 -> sha = reader.readBytes()
                 else -> reader.skip(wire)
             }
         }
-        return PayloadOperation(type, dataOffset, dataLength, dstLength, dstExtents, sha)
+        if (type < 0) throw IOException(tr(R.string.b1_payload_bad_manifest))
+        return PayloadOperation(type, dataOffset, dataLength, dstLength, dstExtents, sha?.takeIf { it.isNotEmpty() })
     }
 
     private fun parseExtent(bytes: ByteArray): PayloadExtent {
@@ -228,43 +299,80 @@ object PayloadBin {
         val target = manifest.partitions.firstOrNull { it.name == partition.name }
             ?: throw IOException(tr(R.string.b1_payload_no_partition, partition.name))
         if (!target.fullExtractable) throw IOException(tr(R.string.b1_payload_delta_only, target.name))
-        destDir.mkdirs()
+        if (!destDir.mkdirs() && !destDir.isDirectory) throw IOException(tr(R.string.b1_payload_bad_manifest))
         val out = File(destDir, "${target.name}.img")
-        RandomAccessFile(file, "r").use { payload ->
-            RandomAccessFile(out, "rw").use { image ->
-                if (target.size > 0) image.setLength(target.size)
-                for (op in target.operations) {
-                    when (op.type) {
-                        OP_REPLACE -> {
-                            val raw = blobStream(payload, manifest.dataBaseOffset + op.dataOffset, op.dataLength)
-                            val hashed = hashing(raw, op.dataSha256)
-                            writeToExtents(image, manifest.blockSize, op.dstExtents, hashed, op.dataLength)
-                            hashed.check()
-                        }
-                        OP_REPLACE_BZ -> {
-                            val raw = blobStream(payload, manifest.dataBaseOffset + op.dataOffset, op.dataLength)
-                            val hashed = hashing(raw, op.dataSha256)
-                            BZip2CompressorInputStream(hashed.buffered()).use { decoded ->
-                                writeToExtents(image, manifest.blockSize, op.dstExtents, decoded, op.dstLength)
+        if (out.exists()) throw IOException(tr(R.string.common_already_exists, out.name))
+        if (target.size <= 0) badManifest()
+        val occupied = ArrayList<Pair<Long, Long>>()
+        var writtenLimit = target.size
+        val outputSizes = target.operations.map { op ->
+            var total = 0L
+            for (extent in op.dstExtents) {
+                if (extent.startBlock < 0 || extent.numBlocks < 0 ||
+                    extent.startBlock > target.size / manifest.blockSize ||
+                    extent.numBlocks > target.size / manifest.blockSize - extent.startBlock) badManifest()
+                val length = extent.numBlocks * manifest.blockSize
+                if (length > 0) occupied += extent.startBlock to (extent.startBlock + extent.numBlocks)
+                if (length > target.size - total) badManifest()
+                total += length
+            }
+            if (total <= 0 || (op.dstLength != 0L && op.dstLength != total) ||
+                (op.type == OP_REPLACE && op.dataLength != total)) badManifest()
+            if (total > writtenLimit) badManifest()
+            writtenLimit -= total
+            total
+        }
+        occupied.sortBy { it.first }
+        for (i in 1 until occupied.size) if (occupied[i-1].second > occupied[i].first) badManifest()
+        val pending = File.createTempFile(".payload-", ".part", destDir)
+        try {
+            RandomAccessFile(file, "r").use { payload ->
+                RandomAccessFile(pending, "rw").use { image ->
+                    image.setLength(target.size)
+                    for ((index, op) in target.operations.withIndex()) {
+                        val expected = outputSizes[index]
+                        when (op.type) {
+                            OP_REPLACE -> {
+                                val raw = blobStream(payload, manifest.dataBaseOffset + op.dataOffset, op.dataLength)
+                                val hashed = hashing(raw, op.dataSha256)
+                                writeToExtents(image, manifest.blockSize, op.dstExtents, hashed, op.dataLength)
+                                hashed.check()
                             }
-                            hashed.check()
-                        }
-                        OP_REPLACE_XZ -> {
-                            val raw = blobStream(payload, manifest.dataBaseOffset + op.dataOffset, op.dataLength)
-                            val hashed = hashing(raw, op.dataSha256)
-                            XZCompressorInputStream(hashed.buffered()).use { decoded ->
-                                writeToExtents(image, manifest.blockSize, op.dstExtents, decoded, op.dstLength)
+                            OP_REPLACE_BZ -> {
+                                val raw = blobStream(payload, manifest.dataBaseOffset + op.dataOffset, op.dataLength)
+                                val hashed = hashing(raw, op.dataSha256)
+                                BZip2CompressorInputStream(hashed.buffered()).use { decoded ->
+                                    writeToExtents(image, manifest.blockSize, op.dstExtents, decoded, expected)
+                                }
+                                hashed.check()
                             }
-                            hashed.check()
+                            OP_REPLACE_XZ -> {
+                                val raw = blobStream(payload, manifest.dataBaseOffset + op.dataOffset, op.dataLength)
+                                val hashed = hashing(raw, op.dataSha256)
+                                XZCompressorInputStream(hashed.buffered(), false, 128 * 1024).use { decoded ->
+                                    writeToExtents(image, manifest.blockSize, op.dstExtents, decoded, expected)
+                                }
+                                hashed.check()
+                            }
+                            OP_ZERO -> writeZeros(image, manifest.blockSize, op.dstExtents)
+                            OP_DISCARD -> Unit
+                            else -> throw IOException(tr(R.string.b1_payload_delta_only, target.name))
                         }
-                        OP_ZERO -> writeZeros(image, manifest.blockSize, op.dstExtents)
-                        OP_DISCARD -> Unit
-                        else -> throw IOException(tr(R.string.b1_payload_delta_only, target.name))
                     }
+                    image.fd.sync()
                 }
             }
-        }
-        return out
+            // Native no-replace rename rejects even a late collision. Only use
+            // the platform move when JNI was unavailable, never after rejection.
+            val unused = File(destDir, pending.name + ".unused")
+            val state = NativeBridge.tryRenameGroup(arrayOf(pending.path, out.path, unused.path), true)
+            if (state == null) Files.move(pending.toPath(), out.toPath())
+            else if (state.singleOrNull() != 1) {
+                if (out.exists()) throw IOException(tr(R.string.common_already_exists, out.name))
+                badManifest()
+            }
+            return out
+        } finally { pending.delete() }
     }
 
     private fun blobStream(payload: RandomAccessFile, offset: Long, length: Long): InputStream {
@@ -334,13 +442,13 @@ object PayloadBin {
             while (extentBytes > 0 && remaining > 0) {
                 val want = minOf(buf.size.toLong(), extentBytes, remaining).toInt()
                 val n = input.read(buf, 0, want)
-                if (n < 0) throw IOException(tr(R.string.b1_payload_short_data))
+                if (n <= 0) throw IOException(tr(R.string.b1_payload_short_data))
                 image.write(buf, 0, n)
                 extentBytes -= n
                 remaining -= n
             }
         }
-        if (remaining > 0) throw IOException(tr(R.string.b1_payload_short_data))
+        if (remaining > 0 || input.read() != -1) throw IOException(tr(R.string.b1_payload_short_data))
     }
 
     private fun writeZeros(image: RandomAccessFile, blockSize: Long, extents: List<PayloadExtent>) {
@@ -360,7 +468,7 @@ object PayloadBin {
         var off = 0
         while (off < buf.size) {
             val n = input.read(buf, off, buf.size - off)
-            if (n < 0) throw IOException(tr(R.string.b1_payload_short_data))
+            if (n <= 0) throw IOException(tr(R.string.b1_payload_short_data))
             off += n
         }
     }
@@ -383,6 +491,7 @@ object PayloadBin {
 
         fun readTag(): Pair<Int, Int> {
             val tag = readVarint()
+            if (tag !in 8..0xffffffffL || (tag and 7) !in listOf(0L, 1L, 2L, 5L)) badManifest()
             return (tag ushr 3).toInt() to (tag and 0x7).toInt()
         }
 
@@ -392,6 +501,7 @@ object PayloadBin {
             while (true) {
                 if (pos >= end) throw IOException(tr(R.string.b1_payload_bad_manifest))
                 val b = bytes[pos++].toLong() and 0xFF
+                if (shift == 63 && b > 1) badManifest()
                 result = result or ((b and 0x7F) shl shift)
                 if (b and 0x80 == 0L) return result
                 shift += 7

@@ -1,6 +1,7 @@
 package ir.solina.files.core.pdf
 
 import java.io.ByteArrayOutputStream
+import ir.solina.files.core.nativebridge.NativeTooling
 
 sealed interface Token {
     data class Num(val text: String) : Token
@@ -14,7 +15,7 @@ sealed interface Token {
     data object End : Token
 }
 
-class PdfLexer(private val source: PdfSource, start: Long = 0) {
+class PdfLexer(private val source: PdfSource, start: Long = 0, private val native: Boolean = true) {
 
     var position: Long = start
 
@@ -55,7 +56,65 @@ class PdfLexer(private val source: PdfSource, start: Long = 0) {
         }
     }
 
+    private data class CachedToken(val end: Long, val token: Token)
+    private var nativeTokens = emptyMap<Long, CachedToken>()
+    private fun take(token: CachedToken): Token {
+        position = token.end
+        val t = token.token
+        return if (t is Token.Str) Token.Str(t.bytes.copyOf(), t.hex) else t
+    }
+
+    // Keep absolute positions so parser lookahead/rewinds and stream seeks
+    // have exactly the same semantics as the byte-at-a-time lexer.
+    private fun nativeToken(): Token? {
+        if (!native || !NativeTooling.enabled || position < 0 || position >= source.size) return null
+        nativeTokens[position]?.let { return take(it) }
+        val start = position
+        val length = minOf(32 * 1024L, source.size - start).toInt()
+        if (length < 512) return null
+        val window = source.readFully(start, length)
+        val packet = NativeTooling.bytes(NativeTooling.PDF_LEXER, window,
+            if (start + window.size == source.size) 1 else 0) ?: return null
+        val parsed = runCatching {
+            val p = NativeTooling.packet(packet)
+            val result = LinkedHashMap<Long, CachedToken>()
+            var lastEnd = 0
+            while (p.hasRemaining()) {
+                require(result.size < 256)
+                val from = p.int
+                val end = p.int
+                val kind = p.int
+                val size = p.int
+                require(from == lastEnd && end in from..window.size && size in 0..p.remaining())
+                require(size <= end - from && (end > from || kind == 10))
+                val bytes = ByteArray(size).also { p.get(it) }
+                val token = when (kind) {
+                    1 -> Token.Num(String(bytes, Charsets.ISO_8859_1))
+                    2 -> Token.Name(String(bytes, Charsets.ISO_8859_1))
+                    3, 4 -> Token.Str(bytes, kind == 4)
+                    5 -> Token.Word(String(bytes, Charsets.ISO_8859_1))
+                    6 -> Token.DictOpen
+                    7 -> Token.DictClose
+                    8 -> Token.ArrayOpen
+                    9 -> Token.ArrayClose
+                    10 -> Token.End
+                    else -> error("Invalid native PDF token")
+                }
+                result[start + from] = CachedToken(start + end, token)
+                lastEnd = end
+            }
+            result
+        }.getOrNull() ?: return null
+        nativeTokens = parsed
+        return parsed[position]?.let(::take)
+    }
+
     fun nextToken(): Token {
+        nativeToken()?.let { return it }
+        return nextTokenJvm()
+    }
+
+    private fun nextTokenJvm(): Token {
         while (true) {
             skipSpace()
             val c = peek()

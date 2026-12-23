@@ -66,13 +66,13 @@ object BootImage {
         return if (major == 0L && minor == 0L && patch == 0L) "" else "$major.$minor.$patch"
     }
 
-    fun parse(file: File): BootImageInfo {
+    fun parse(file: File, native: Boolean = true): BootImageInfo {
         if (!file.exists()) throw BootImageException("no-file")
         RandomAccessFile(file, "r").use { raf ->
             if (raf.length() < V3_HEADER_SIZE) throw BootImageException("too-small")
             val head = ByteArray(minOf(2048L, raf.length()).toInt())
             raf.readFully(head)
-            NativeTooling.bytes(NativeTooling.BOOT_HEADER, head)?.let { packet ->
+            if (native) NativeTooling.bytes(NativeTooling.BOOT_HEADER, head)?.let { packet ->
                 val result = runCatching {
                     val p = NativeTooling.packet(packet)
                     val version = p.int
@@ -84,6 +84,28 @@ object BootImage {
                     require(version in 3..4 && pageSize == V3_PAGE_SIZE && !p.hasRemaining())
                     BootImageInfo(version, pageSize, kernel, ramdisk, 0, 0, signature,
                         osVersionString(os), "", cString(head.copyOfRange(44, 44 + 1536)), 0, 0)
+                }.getOrNull()
+                if (result != null) return result
+            }
+            if (native) NativeTooling.bytes(NativeTooling.BOOT_LEGACY, head)?.let { packet ->
+                val result = runCatching {
+                    val p = NativeTooling.packet(packet)
+                    val version = p.int
+                    val page = p.int
+                    fun field() = p.int.toLong() and 0xffffffffL
+                    val kernel = field()
+                    val ramdisk = field()
+                    val second = field()
+                    val dtb = field()
+                    val os = field()
+                    val kernelAddr = field()
+                    val ramdiskAddr = field()
+                    require(version in 0..2 && page > 0 && page % 512 == 0 && !p.hasRemaining())
+                    val name = cString(head.copyOfRange(48, 64))
+                    val cmdline = cString(head.copyOfRange(64, 576)) +
+                        cString(head.copyOfRange(608, 1632)).let { if (it.isEmpty()) "" else " $it" }
+                    BootImageInfo(version, page, kernel, ramdisk, second, dtb, 0,
+                        osVersionString(os), name, cmdline.trim(), kernelAddr, ramdiskAddr)
                 }.getOrNull()
                 if (result != null) return result
             }

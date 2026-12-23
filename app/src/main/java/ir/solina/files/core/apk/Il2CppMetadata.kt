@@ -1,6 +1,8 @@
 package ir.solina.files.core.apk
 
 import java.io.IOException
+import java.nio.ByteBuffer
+import ir.solina.files.core.nativebridge.NativeTooling
 
 /**
  * Reader for Unity IL2CPP `global-metadata.dat`, following the layout used by
@@ -83,7 +85,7 @@ data class Il2CppMetadata(
     val stringLiteralCount: Int,
 )
 
-class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
+class Il2CppMetadataParser private constructor(private val bytes: ByteArray, private val native: Boolean) {
 
     private val stringCache = HashMap<Int, String>()
 
@@ -159,16 +161,17 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
 
     private fun stringAt(index: Int): String {
         stringCache[index]?.let { return it }
+        if (index < 0 || index >= stringSize) return ""
         val start = stringOffset + index
-        if (start < 0 || start >= bytes.size) return ""
         var end = start
-        while (end < bytes.size && bytes[end] != 0.toByte()) end++
+        while (end < stringOffset + stringSize && bytes[end] != 0.toByte()) end++
         val value = String(bytes, start, end - start, Charsets.UTF_8)
         stringCache[index] = value
         return value
     }
 
     private var stringOffset: Int = 0
+    private var stringSize: Int = 0
     private var defaultValueDataOffset: Int = 0
 
     private lateinit var typeDefs: List<RawTypeDef>
@@ -200,6 +203,7 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
         // exist for some versions are skipped when reading (the cursor below).
         var pos = 8
         fun section(): Section {
+            if (pos > bytes.size - 8) throw Il2CppMetadataException("Truncated metadata header")
             val s = Section(u32(pos), i32(pos + 4))
             pos += 8
             return s
@@ -264,6 +268,7 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
         ).forEach { checkRange(it.offset, it.size, "header") }
 
         stringOffset = stringSection.offset
+        stringSize = stringSection.size
         defaultValueDataOffset = defaultValueData.offset
 
         // Images first: the v24.1 sub-layout is detected from image tokens,
@@ -326,9 +331,9 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
 
         val imagesOut = rawImages.map { image ->
             val assemblyName = rawAssemblies.getOrNull(image.assemblyIndex)?.let { stringAt(it.nameIndex) }.orEmpty()
-            val types = (image.typeStart until image.typeStart + image.typeCount).mapNotNull { typeIdx ->
-                if (typeIdx < 0 || typeIdx >= typeDefs.size) null else buildType(typeIdx)
-            }
+            val types = (image.typeStart.coerceIn(0, typeDefs.size) until
+                (image.typeStart.toLong() + image.typeCount.toLong()).coerceIn(0, typeDefs.size.toLong()).toInt())
+                .map(::buildType)
             Il2CppImageInfo(name = stringAt(image.nameIndex), assembly = assemblyName, types = types)
         }
         return Il2CppMetadata(
@@ -341,8 +346,27 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
         )
     }
 
+    /** Decode packed table rows in native code; do not copy the full metadata for every table. */
+    private fun <T> nativeRows(
+        offset: Int, count: Int, stride: Int, kind: Int, version: String, columns: Int,
+        decode: (ByteBuffer) -> T,
+    ): List<T>? {
+        if (!native || !NativeTooling.enabled || count == 0) return null
+        val size = count.toLong() * stride
+        if (size > 32L * 1024 * 1024 || count > 500_000 || offset < 0 || size > bytes.size.toLong() - offset) return null
+        val layout = when (version) { "24" -> 240; "24.1" -> 241; else -> version.toIntOrNull() ?: return null }
+        val packet = NativeTooling.bytes(NativeTooling.IL2CPP_ROWS,
+            bytes.copyOfRange(offset, offset + size.toInt()), kind, layout) ?: return null
+        if (packet.size.toLong() != count.toLong() * columns * 4) return null
+        val p = NativeTooling.packet(packet)
+        return List(count) { decode(p) }
+    }
+
     private fun readImages(offset: Int, count: Int, recordSize: Int): List<RawImageDef> {
         checkRange(offset, count * recordSize, "images")
+        nativeRows(offset, count, recordSize, 1, if (recordSize == 32) "24" else "29", 5) { p ->
+            RawImageDef(p.int, p.int, p.int, p.int, p.int)
+        }?.let { return it }
         return (0 until count).map { i ->
             val p = offset + i * recordSize
             var q = p
@@ -360,6 +384,9 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
 
     private fun readAssemblies(offset: Int, count: Int, recordSize: Int, version: String): List<RawAssemblyDef> {
         checkRange(offset, count * recordSize, "assemblies")
+        nativeRows(offset, count, recordSize, 2, version, 1) { p ->
+            RawAssemblyDef(p.int)
+        }?.let { return it }
         return (0 until count).map { i ->
             val p = offset + i * recordSize
             var q = p
@@ -377,6 +404,9 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
 
     private fun readTypeDefs(offset: Int, count: Int, recordSize: Int, version: String): List<RawTypeDef> {
         checkRange(offset, count * recordSize, "typeDefinitions")
+        nativeRows(offset, count, recordSize, 3, version, 21) { p ->
+            RawTypeDef(p.int, p.int, p.int, p.int, p.int, p.int, p.int, p.int, p.int, p.int, p.int, p.int, p.int, p.int, p.int, p.int, p.int, p.int, p.int, p.int, p.int)
+        }?.let { return it }
         return (0 until count).map { i ->
             val p = offset + i * recordSize
             var q = p
@@ -420,6 +450,9 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
 
     private fun readMethodDefs(offset: Int, count: Int, recordSize: Int, version: String): List<RawMethodDef> {
         checkRange(offset, count * recordSize, "methods")
+        nativeRows(offset, count, recordSize, 4, version, 6) { p ->
+            RawMethodDef(p.int, p.int, p.int, p.int, p.int, p.int)
+        }?.let { return it }
         return (0 until count).map { i ->
             val p = offset + i * recordSize
             var q = p
@@ -441,6 +474,9 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
 
     private fun readParameters(offset: Int, count: Int, recordSize: Int, version: String): List<RawParameterDef> {
         checkRange(offset, count * recordSize, "parameters")
+        nativeRows(offset, count, recordSize, 5, version, 2) { p ->
+            RawParameterDef(p.int, p.int)
+        }?.let { return it }
         return (0 until count).map { i ->
             val p = offset + i * recordSize
             var q = p
@@ -454,6 +490,9 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
 
     private fun readFields(offset: Int, count: Int, recordSize: Int, version: String): List<RawFieldDef> {
         checkRange(offset, count * recordSize, "fields")
+        nativeRows(offset, count, recordSize, 6, version, 2) { p ->
+            RawFieldDef(p.int, p.int)
+        }?.let { return it }
         return (0 until count).map { i ->
             val p = offset + i * recordSize
             var q = p
@@ -467,6 +506,9 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
 
     private fun readProperties(offset: Int, count: Int, recordSize: Int, version: String): List<RawPropertyDef> {
         checkRange(offset, count * recordSize, "properties")
+        nativeRows(offset, count, recordSize, 7, version, 4) { p ->
+            RawPropertyDef(p.int, p.int, p.int, p.int)
+        }?.let { return it }
         return (0 until count).map { i ->
             val p = offset + i * recordSize
             var q = p
@@ -482,6 +524,9 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
 
     private fun readEvents(offset: Int, count: Int, recordSize: Int, version: String): List<RawEventDef> {
         checkRange(offset, count * recordSize, "events")
+        nativeRows(offset, count, recordSize, 8, version, 5) { p ->
+            RawEventDef(p.int, p.int, p.int, p.int, p.int)
+        }?.let { return it }
         return (0 until count).map { i ->
             val p = offset + i * recordSize
             var q = p
@@ -498,6 +543,9 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
 
     private fun readGenericContainers(offset: Int, count: Int): List<RawGenericContainer> {
         checkRange(offset, count * 16, "genericContainers")
+        nativeRows(offset, count, 16, 9, "29", 2) { p ->
+            RawGenericContainer(p.int, p.int)
+        }?.let { return it }
         return (0 until count).map { i ->
             val p = offset + i * 16
             val typeArgc = i32(p + 4)
@@ -508,6 +556,9 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
 
     private fun readGenericParameters(offset: Int, count: Int): List<RawGenericParameter> {
         checkRange(offset, count * 16, "genericParameters")
+        nativeRows(offset, count, 16, 10, "29", 1) { p ->
+            RawGenericParameter(p.int)
+        }?.let { return it }
         return (0 until count).map { i ->
             val p = offset + i * 16
             RawGenericParameter(u32(p + 4))
@@ -516,6 +567,9 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
 
     private fun readStringLiterals(offset: Int, count: Int): List<RawStringLiteral> {
         checkRange(offset, count * 8, "stringLiterals")
+        nativeRows(offset, count, 8, 11, "29", 2) { p ->
+            RawStringLiteral(p.int, p.int)
+        }?.let { return it }
         return (0 until count).map { i ->
             val p = offset + i * 8
             RawStringLiteral(u32(p), i32(p + 4))
@@ -524,6 +578,9 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
 
     private fun readDefaultValues(offset: Int, count: Int): List<RawDefaultValue> {
         checkRange(offset, count * 12, "defaultValues")
+        nativeRows(offset, count, 12, 12, "29", 3) { p ->
+            RawDefaultValue(p.int, p.int, p.int)
+        }?.let { return it }
         return (0 until count).map { i ->
             val p = offset + i * 12
             RawDefaultValue(i32(p), i32(p + 4), i32(p + 8))
@@ -546,7 +603,8 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
         val def = typeDefs[defIdx]
         val chain = ArrayDeque<String>()
         var cur: Int? = defIdx
-        while (cur != null && cur >= 0 && cur < typeDefs.size) {
+        val seen = HashSet<Int>()
+        while (cur != null && cur >= 0 && cur < typeDefs.size && seen.add(cur)) {
             val d = typeDefs[cur]
             chain.addFirst(stringAt(d.nameIndex))
             cur = d.declaringTypeIndex.takeIf { it >= 0 }
@@ -561,11 +619,10 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
         if (containerIdx < 0 || containerIdx >= genericContainers.size) return ""
         val container = genericContainers[containerIdx]
         if (container.typeArgc <= 0) return ""
-        val names = (0 until container.typeArgc).mapNotNull { k ->
-            val paramIdx = container.genericParameterStart + k
-            if (paramIdx < 0 || paramIdx >= genericParameters.size) null
-            else stringAt(genericParameters[paramIdx].nameIndex)
-        }
+        val first = container.genericParameterStart.coerceIn(0, genericParameters.size)
+        val end = (container.genericParameterStart.toLong() + container.typeArgc)
+            .coerceIn(0, genericParameters.size.toLong()).toInt()
+        val names = (first until end).map { stringAt(genericParameters[it].nameIndex) }
         if (names.isEmpty()) return ""
         return "<" + names.joinToString(", ") + ">"
     }
@@ -724,6 +781,6 @@ class Il2CppMetadataParser private constructor(private val bytes: ByteArray) {
     }
 
     companion object {
-        fun parse(bytes: ByteArray): Il2CppMetadata = Il2CppMetadataParser(bytes).parse()
+        fun parse(bytes: ByteArray, native: Boolean = true): Il2CppMetadata = Il2CppMetadataParser(bytes, native).parse()
     }
 }
