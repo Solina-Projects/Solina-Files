@@ -6,7 +6,6 @@ import java.nio.ByteOrder
 import java.nio.ByteBuffer
 import java.nio.channels.SeekableByteChannel
 import java.nio.charset.Charset
-import java.nio.charset.CodingErrorAction
 
 data class TextPage(val start: Long, val end: Long, val firstLine: Long, val lines: Long) {
     val length: Long get() = end - start
@@ -167,13 +166,9 @@ object TextPager {
         return out.array().copyOf(out.position())
     }
 
-    fun decode(bytes: ByteArray, charset: Charset): PageText {
-        val text = charset.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPLACE)
-            .onUnmappableCharacter(CodingErrorAction.REPLACE)
-            .decode(ByteBuffer.wrap(bytes))
-            .toString()
-        val lossless = runCatching { text.toByteArray(charset).contentEquals(bytes) }.getOrDefault(false)
+    fun decode(bytes: ByteArray, charset: Charset, native: Boolean = true): PageText {
+        val text = TextEncoding.decodeBody(bytes, charset, native = native)
+        val lossless = runCatching { TextEncoding.encodeBody(text, charset, native).contentEquals(bytes) }.getOrDefault(false)
         return PageText(text, lossless)
     }
 
@@ -197,7 +192,7 @@ object TextPager {
                     buf.clear()
                     if (left < buf.capacity()) buf.limit(left.toInt())
                     val n = source.read(buf)
-                    if (n <= 0) break
+                    if (n <= 0) throw java.io.EOFException("Text source changed while saving")
                     out.write(buf.array(), 0, n)
                     left -= n
                 }

@@ -7,11 +7,13 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.Build
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.FileOutputStream
 import ir.solina.files.core.image.BoundedImages
 import ir.solina.files.core.image.ImageLimits
+import ir.solina.files.core.image.ImageGeometry
 
 // Batch C: image editor + EXIF editing core. Android framework only, plus the
 // androidx.exifinterface dependency the app already ships. No new dependency.
@@ -137,27 +139,41 @@ object ImageEditorCore {
     // Applies crop, rotate, flip, brightness, contrast and one color filter.
     // The caller owns the source bitmap; an identity edit may return that same bitmap.
     fun applyEdit(source: Bitmap, edit: ImageEdit): Bitmap {
-        var current = source
-        val cropRect = centeredCropRect(edit.crop.aspect, current.width, current.height)
-        if (cropRect.width() < current.width || cropRect.height() < current.height) {
-            current = Bitmap.createBitmap(
-                current,
-                cropRect.left.toInt().coerceIn(0, current.width - 1),
-                cropRect.top.toInt().coerceIn(0, current.height - 1),
-                cropRect.width().toInt().coerceIn(1, current.width),
-                cropRect.height().toInt().coerceIn(1, current.height),
-            )
-        }
-        val matrix = Matrix()
         val rotation = ((edit.rotationDegrees % 360) + 360) % 360
-        if (rotation != 0) matrix.postRotate(rotation.toFloat())
-        val scaleX = if (edit.flipHorizontal) -1f else 1f
-        val scaleY = if (edit.flipVertical) -1f else 1f
-        if (scaleX < 0f || scaleY < 0f) matrix.postScale(scaleX, scaleY)
-        if (!matrix.isIdentity) {
-            val previous = current
-            current = Bitmap.createBitmap(previous, 0, 0, previous.width, previous.height, matrix, true)
-            if (previous !== source && current !== previous) previous.recycle()
+        val cropRect = centeredCropRect(edit.crop.aspect, source.width, source.height)
+        val crop = cropRect.width() < source.width || cropRect.height() < source.height
+        val left = if (crop) cropRect.left.toInt().coerceIn(0, source.width - 1) else 0
+        val top = if (crop) cropRect.top.toInt().coerceIn(0, source.height - 1) else 0
+        val width = if (crop) cropRect.width().toInt().coerceIn(1, source.width - left) else source.width
+        val height = if (crop) cropRect.height().toInt().coerceIn(1, source.height - top) else source.height
+        val transform = rotation != 0 || edit.flipHorizontal || edit.flipVertical
+        val nativeResult = if (transform && rotation % 90 == 0 && ImageGeometry.enabled &&
+            source.config == Bitmap.Config.ARGB_8888 && !source.hasAlpha() &&
+            (Build.VERSION.SDK_INT < 26 || source.colorSpace?.isSrgb == true) &&
+            width.toLong() * height in 1L..ImageGeometry.MAX_PIXELS.toLong()) {
+            val pixels = IntArray(width * height)
+            source.getPixels(pixels, 0, width, left, top, width, height)
+            ImageGeometry.nativeTransform(pixels, width, height, rotation / 90, edit.flipHorizontal, edit.flipVertical)?.let {
+                Bitmap.createBitmap(it.width, it.height, Bitmap.Config.ARGB_8888).apply {
+                    density = source.density
+                    setHasAlpha(false)
+                    setPixels(it.pixels, 0, it.width, 0, 0, it.width, it.height)
+                }
+            }
+        } else null
+        var current = nativeResult ?: run {
+            var compat = if (crop) Bitmap.createBitmap(source, left, top, width, height) else source
+            val matrix = Matrix()
+            if (rotation != 0) matrix.postRotate(rotation.toFloat())
+            val scaleX = if (edit.flipHorizontal) -1f else 1f
+            val scaleY = if (edit.flipVertical) -1f else 1f
+            if (scaleX < 0f || scaleY < 0f) matrix.postScale(scaleX, scaleY)
+            if (!matrix.isIdentity) {
+                val previous = compat
+                compat = Bitmap.createBitmap(previous, 0, 0, previous.width, previous.height, matrix, true)
+                if (previous !== source && compat !== previous) previous.recycle()
+            }
+            compat
         }
         val colorMatrix = buildColorMatrix(edit)
         if (colorMatrix != null) {

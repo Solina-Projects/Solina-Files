@@ -1,5 +1,6 @@
 package ir.solina.files.core.pdf.view
 
+import ir.solina.files.core.text.TextLiteral
 import java.text.Normalizer
 import java.util.concurrent.ConcurrentHashMap
 
@@ -82,20 +83,16 @@ object PdfSearch {
         return FoldedText(out.toString(), outMap.toArray())
     }
 
-    fun find(page: Int, text: String, folded: FoldedText, query: FoldedText, options: SearchOptions): List<SearchHit> {
+    fun find(page: Int, text: String, folded: FoldedText, query: FoldedText, options: SearchOptions, native: Boolean = true): List<SearchHit> {
         val q = query.text.trim()
         if (q.isEmpty()) return emptyList()
         val hits = ArrayList<SearchHit>()
-        var from = 0
-        while (true) {
-            val at = folded.text.indexOf(q, from)
-            if (at < 0) break
+        for (at in TextLiteral.positions(folded.text, q, native)) {
             val start = folded.original(at)
             var end = folded.original(at + q.length - 1) + 1
             if (end < text.length && Character.isLowSurrogate(text[end])) end++
             while (end < text.length && trailing(text.codePointAt(end))) end += Character.charCount(text.codePointAt(end))
             if (!options.wholeWords || (boundary(text, start - 1) && boundary(text, end))) hits += SearchHit(page, start, end)
-            from = at + q.length
         }
         return hits
     }

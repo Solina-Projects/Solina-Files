@@ -40,6 +40,7 @@ object NativeBridge {
     private external fun toolBytes(op: Int, data: ByteArray, a: Int, b: Int): ByteArray?
     private external fun toolText(op: Int, data: CharArray, arg: Int): CharArray?
     private external fun toolSearch(data: ByteArray, length: Int, pattern: ByteArray, reverse: Boolean): Int
+    private external fun toolImageGeometry(pixels: IntArray, width: Int, height: Int, quarter: Int, flips: Int): IntArray?
     private external fun toolNineColors(pixels: IntArray, width: Int, height: Int, xs: IntArray, ys: IntArray): IntArray?
 
     internal fun tryToolBytes(op: Int, data: ByteArray, a: Int = 0, b: Int = 0): ByteArray? =
@@ -51,6 +52,9 @@ object NativeBridge {
     internal fun tryToolSearch(data: ByteArray, length: Int, pattern: ByteArray, reverse: Boolean): Int? =
         if (!ensureLoaded()) null else try { toolSearch(data, length, pattern, reverse).takeIf { it >= -1 } }
         catch (_: UnsatisfiedLinkError) { null }
+
+    internal fun tryToolImageGeometry(pixels: IntArray, width: Int, height: Int, quarter: Int, flips: Int): IntArray? =
+        if (!ensureLoaded()) null else try { toolImageGeometry(pixels, width, height, quarter, flips) } catch (_: UnsatisfiedLinkError) { null }
 
     internal fun tryToolNineColors(pixels: IntArray, width: Int, height: Int, xs: IntArray, ys: IntArray): IntArray? =
         if (!ensureLoaded()) null else try { toolNineColors(pixels, width, height, xs, ys) } catch (_: UnsatisfiedLinkError) { null }

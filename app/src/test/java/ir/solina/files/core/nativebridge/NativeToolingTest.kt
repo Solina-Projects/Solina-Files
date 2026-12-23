@@ -31,6 +31,20 @@ import ir.solina.files.core.sys.BootImage
 import ir.solina.files.core.text.LineEnding
 import ir.solina.files.core.text.TextEncoding
 import ir.solina.files.core.text.TextPager
+import ir.solina.files.core.text.TextLiteral
+import ir.solina.files.core.text.TextBatch
+import ir.solina.files.core.text.MergeInput
+import ir.solina.files.core.text.TextPage
+import ir.solina.files.core.pdf.view.PdfSearch
+import ir.solina.files.core.pdf.view.PdfBidiOrder
+import ir.solina.files.core.pdf.view.PdfTextLayout
+import ir.solina.files.core.pdf.view.SearchOptions
+import ir.solina.files.core.pdf.view.PageChars
+import ir.solina.files.core.image.ImageGeometry
+import ir.solina.files.core.docs.JsonTool
+import ir.solina.files.core.docs.JsonNative
+import ir.solina.files.core.docs.JsonObjectNode
+import ir.solina.files.core.docs.JsonValueNode
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -539,6 +553,158 @@ class NativeToolingTest {
         assertArrayEquals(floatArrayOf(10f, 5.522847f, 5.522847f, 10f, 0f, 10f), b.last().pts, 0.0001f)
         assertEquals('L', SvgPathCodec.parse(arc, warnings, native = false).last().cmd)
         assertFalse(warnings.isEmpty())
+    }
+
+
+    @Test fun strictNativeTextCodecsAndEditorPagesMatchJvm() {
+        val text = "سلام 🙂 日本語\r\n\uFEFF".repeat(4096)
+        for ((id, cs) in listOf(Charsets.UTF_8, Charsets.UTF_16LE, Charsets.UTF_16BE, Charsets.ISO_8859_1).withIndex()) {
+            val value = if (id == 3) (0..255).map { it.toChar() }.joinToString("").repeat(32) else text
+            val le = ByteBuffer.allocate(value.length * 2).order(ByteOrder.LITTLE_ENDIAN).apply { asCharBuffer().put(value) }.array()
+            val expected = value.toByteArray(cs)
+            assertArrayEquals(expected, NativeBridge.tryToolBytes(29, le, id))
+            assertArrayEquals(le, NativeBridge.tryToolBytes(28, expected, id))
+            for (bom in listOf(false, true)) {
+                val a = TextEncoding.encode(value, cs, bom, native = false)
+                val b = TextEncoding.encode(value, cs, bom)
+                assertArrayEquals(a, b)
+                assertEquals(TextEncoding.decode(a, cs, native = false), TextEncoding.decode(b, cs))
+            }
+            assertEquals(TextPager.decode(expected, cs, native = false), TextPager.decode(expected, cs))
+        }
+        val invalid = ByteArray(4096) { 0xff.toByte() }
+        assertNull(NativeBridge.tryToolBytes(28, invalid, 0))
+        assertEquals(TextEncoding.decode(invalid, Charsets.UTF_8, false), TextEncoding.decode(invalid, Charsets.UTF_8))
+        val badText = "سلام\uD800".repeat(2000)
+        assertArrayEquals(badText.toByteArray(Charsets.UTF_8), TextEncoding.encode(badText, Charsets.UTF_8, false))
+        val interior = ("\uFEFFhello".repeat(2000)).toByteArray(Charsets.UTF_16LE)
+        assertTrue(TextPager.decode(interior, Charsets.UTF_16LE).text.startsWith("\uFEFF"))
+        assertTrue(TextPager.decode(interior, Charsets.UTF_16LE).lossless)
+        val f = temp.newFile().apply { writeBytes(byteArrayOf(1,2,3)) }
+        assertTrue(runCatching {
+            Files.newByteChannel(f.toPath()).use { channel ->
+                TextPager.assemble(channel, listOf(TextPage(0, 7, 0, 0)), byteArrayOf(), ByteArrayOutputStream()) { null }
+            }
+        }.isFailure)
+    }
+
+    @Test fun pdfTextMatchingAndReadingOrderWithMixedScripts() {
+        val rng = Random(82)
+        val alphabet = charArrayOf('a','ب','ی','\uD800','\uDC00',' ','A','1')
+        repeat(500) {
+            val hay = CharArray(rng.nextInt(2048)) { alphabet[rng.nextInt(alphabet.size)] }.concatToString()
+            val needle = CharArray(1 + rng.nextInt(5)) { alphabet[rng.nextInt(alphabet.size)] }.concatToString()
+            val actual = TextLiteral.nativePositions(hay, needle)
+            assertNotNull(actual)
+            assertEquals(TextLiteral.positions(hay, needle, false).toList(), actual!!.toList())
+        }
+        val text = "عَلي كِتاب ۱۲۳ test🙂\n علی کتاب 123 TEST ".repeat(200)
+        for (case in listOf(false,true)) for (word in listOf(false,true)) for (exact in listOf(false,true)) {
+            val opt = SearchOptions(case,word,exact)
+            val folded = PdfSearch.fold(text,opt)
+            val query = PdfSearch.fold("علی کتاب",opt)
+            assertEquals(PdfSearch.find(1,text,folded,query,opt,false), PdfSearch.find(1,text,folded,query,opt))
+        }
+        repeat(1500) {
+            val n = rng.nextInt(384)
+            val kinds = CharArray(n) { "RLDN"[rng.nextInt(4)] }
+            val sep = BooleanArray(n) { rng.nextBoolean() }
+            for (rtl in listOf(false,true)) {
+                val native = PdfBidiOrder.nativeOrder(kinds,sep,rtl)
+                assertNotNull(native)
+                assertArrayEquals(PdfBidiOrder.order(kinds,sep,rtl,false), native)
+            }
+        }
+        val line = "سلام [ABC 12.34] فارسی English"
+        val chars = FloatArray(line.length * PageChars.STRIDE)
+        line.forEachIndexed { i,c ->
+            val at = i * PageChars.STRIDE
+            val x = i * 7f
+            chars[at] = c.code.toFloat(); chars[at+2] = x; chars[at+3] = 10f
+            chars[at+4] = x+6; chars[at+5] = 20f; chars[at+6] = x; chars[at+7] = 20f
+            chars[at+8] = 10f; chars[at+9] = 1f
+        }
+        val a = PdfTextLayout.build(PageChars(chars),native=false)
+        val b = PdfTextLayout.build(PageChars(chars))
+        assertEquals(a.text,b.text)
+        assertArrayEquals(a.lineStarts,b.lineStarts)
+        assertArrayEquals(a.lineRtl,b.lineRtl)
+        assertEquals((0 until a.length).map(a::box),(0 until b.length).map(b::box))
+    }
+
+    @Test fun nativeOrthogonalGeometryIsExact() {
+        val rng = Random(38)
+        repeat(60) {
+            val w = 1 + rng.nextInt(45); val h = 1 + rng.nextInt(60)
+            val pix = IntArray(w*h) { rng.nextInt() }
+            for (quarter in 0..3) for (flipH in listOf(false,true)) for (flipV in listOf(false,true)) {
+                val dw = if (quarter % 2 == 0) w else h
+                val dh = if (quarter % 2 == 0) h else w
+                val expected = IntArray(dw*dh) { i ->
+                    val x = if (flipH) dw-1-i%dw else i%dw
+                    val y = if (flipV) dh-1-i/dw else i/dw
+                    val (u,v) = when (quarter) {
+                        0 -> x to y
+                        1 -> y to (h-1-x)
+                        2 -> (w-1-x) to (h-1-y)
+                        else -> (w-1-y) to x
+                    }
+                    pix[v*w+u]
+                }
+                val got = ImageGeometry.nativeTransform(pix,w,h,quarter,flipH,flipV)!!
+                assertEquals(dw,got.width); assertEquals(dh,got.height); assertArrayEquals(expected,got.pixels)
+            }
+        }
+        assertNull(NativeBridge.tryToolImageGeometry(intArrayOf(1),2,1,1,0))
+        assertNull(NativeBridge.tryToolImageGeometry(intArrayOf(1),1,1,4,0))
+    }
+
+    @Test fun jsonNativeTreeAndFormattingAreLossless() {
+        val ordinary = """{"name":"سولینا","array":[1,true,false,null,{"a":"🙂"}],"empty":{}}"""
+        assertNotNull(JsonNative.parse(ordinary))
+        // The old Android-compatible host jar has unordered object keys.
+        // Match semantic members and explicitly verify Rust's source order.
+        val jvm = JsonTool.parse(ordinary,false).getOrThrow() as JsonObjectNode
+        val rust = JsonTool.parse(ordinary).getOrThrow() as JsonObjectNode
+        assertEquals(jvm.children.associateBy { it.key }, rust.children.associateBy { it.key })
+        assertEquals(listOf("name", "array", "empty"), rust.children.map { it.key })
+        val exact = """{"number":-123456789012345678901.2300e+999,"unicode":"\uD83D\uDE42","key.a":1,"key":{"a":2}}"""
+        val compact = JsonTool.minify(exact).getOrThrow()
+        assertTrue(compact.contains("-123456789012345678901.2300e+999"))
+        val tree = JsonTool.parse(exact).getOrThrow() as JsonObjectNode
+        assertEquals("🙂",(tree.children[1] as JsonValueNode).value)
+        val other = tree.children[3] as JsonObjectNode
+        assertNotEquals(tree.children[2].path,other.children[0].path)
+        assertEquals(tree,JsonTool.parse(JsonTool.pretty(exact).getOrThrow()).getOrThrow())
+        assertEquals("\"سلام\"",JsonTool.minify("\"سلام\"").getOrThrow())
+        assertEquals("\"سلام\"",JsonTool.minify("\"سلام\"",false).getOrThrow())
+        assertNull(NativeBridge.tryToolBytes(32,"1 2".toByteArray(),0))
+        assertNotNull(JsonTool.validate("1 2"))
+        assertNotNull(JsonTool.validate("[".repeat(130)+"0"+"]".repeat(130)))
+        assertNull(JsonTool.validate("{legacy:'value'}"))
+    }
+
+    @Test fun textBatchStagesAndDoesNotClobberExistingFile() {
+        val dir = temp.newFolder()
+        val invalid = temp.newFile("binary.dat").apply { writeBytes(byteArrayOf(0,1,2)) }
+        val a = temp.newFile("a.txt").apply { writeText("سلام\r\nA") }
+        val b = temp.newFile("b.txt").apply { writeBytes("B🙂\n".toByteArray(Charsets.UTF_16LE)) }
+        val old = java.io.File(dir,"merged.txt").apply { writeText("keep") }
+        val result = TextBatch.merge(listOf(MergeInput(invalid),MergeInput(a),MergeInput(b,Charsets.UTF_16LE)),old,
+            separator="---", addHeaders=false,lineEnding=LineEnding.CRLF)
+        assertEquals("keep",old.readText())
+        assertEquals("merged (2).txt",result.output.name)
+        assertEquals(listOf("binary.dat"),result.skipped)
+        assertEquals("سلام\r\nA\r\n---B🙂\r\n",TextEncoding.decode(result.output.readBytes()).text)
+        assertEquals(2,result.files)
+        val big = temp.newFile("large.txt")
+        java.io.RandomAccessFile(big,"rw").use { it.setLength(16L*1024*1024+1) }
+        val converted = TextBatch.transcode(listOf(MergeInput(a),MergeInput(big)),dir,Charsets.UTF_16BE,".utf16")
+        assertNotNull(converted[0].output); assertNull(converted[1].output)
+        assertEquals("سلام\r\nA",converted[0].output!!.readText(Charsets.UTF_16BE))
+        assertTrue(runCatching { TextBatch.merge(listOf(MergeInput(invalid)),java.io.File(dir,"empty.txt")) }.isFailure)
+        assertFalse(java.io.File(dir,"empty.txt").exists())
+        assertTrue(dir.listFiles()!!.none { it.name.endsWith(".part") })
     }
 
 }

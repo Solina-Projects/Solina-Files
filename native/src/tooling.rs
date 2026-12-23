@@ -74,6 +74,11 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         25 => crate::pdf_xref::classic(data),
         26 => crate::office::extract(data, a),
         27 => crate::svg_path::parse(data),
+        28 => crate::text_codec::decode(data, a),
+        29 => crate::text_codec::encode(data, a),
+        30 => crate::text_codec::literal(data, a),
+        31 => crate::pdf_bidi::reorder(data, a != 0),
+        32 => crate::json_tool::process(data, a),
         _ => None,
     }
 }

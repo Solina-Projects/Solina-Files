@@ -29,6 +29,10 @@ mod pdf_lexer;
 mod pdf_xref;
 mod office;
 mod svg_path;
+mod text_codec;
+mod pdf_bidi;
+mod image_geometry;
+mod json_tool;
 mod il2cpp;
 mod payload;
 
@@ -159,6 +163,25 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolN
         let out=tooling::nine_colors(&argb,w,h,&x,&y)?;
         let result=env.new_int_array(out.len() as i32).ok()?;
         if !out.is_empty(){env.set_int_array_region(&result,0,&out).ok()?;}
+        Some(result.into_raw())
+    };
+    run().unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolImageGeometry(
+    env: JNIEnv, _this: JObject, pixels: JIntArray, width: jint, height: jint, quarter: jint, flips: jint,
+) -> jni::sys::jintArray {
+    let run = || {
+        let w = usize::try_from(width).ok()?;
+        let h = usize::try_from(height).ok()?;
+        let n = w.checked_mul(h)?;
+        if n == 0 || n > image_geometry::MAX_PIXELS || n != env.get_array_length(&pixels).ok()? as usize { return None; }
+        let mut argb = vec![0;n];
+        env.get_int_array_region(&pixels,0,&mut argb).ok()?;
+        let out = image_geometry::transform(&argb,w,h,quarter,flips)?;
+        let result=env.new_int_array(n as i32).ok()?;
+        env.set_int_array_region(&result,0,&out).ok()?;
         Some(result.into_raw())
     };
     run().unwrap_or(std::ptr::null_mut())

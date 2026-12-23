@@ -184,7 +184,7 @@ object PdfTextLayout {
         cp < 0x20 || cp in 0x7F..0x9F || cp == 0xFFFD || cp == 0xFEFF || cp == 0x200B || cp == 0x200C || cp == 0x200D ||
             cp == 0x200E || cp == 0x200F || cp == 0x061C || cp in 0x202A..0x202E || cp in 0x2066..0x2069 || cp == 0
 
-    fun build(chars: PageChars): PageText {
+    fun build(chars: PageChars, native: Boolean = true): PageText {
         val glyphs = ArrayList<Glyph>(chars.count)
         val hints = ArrayList<Hint>()
         var rtlCount = 0
@@ -297,7 +297,7 @@ object PdfTextLayout {
             }
             val lineRtl = direction(units, hinted ?: pageRtl)
             rtl += lineRtl
-            val ordered = reorder(units, lineRtl)
+            val ordered = reorder(units, lineRtl, native)
             val lineStart = text.length
             for (u in ordered) {
                 if (u.hyphen) hyphens += text.length
@@ -432,89 +432,13 @@ object PdfTextLayout {
         }
     }
 
-    private fun reorder(units: List<Unit>, rtl: Boolean): List<Unit> {
-        val n = units.size
-        if (n <= 1) return units
-        val kinds = CharArray(n) { units[it].kind }
-        for (i in 1 until n - 1) {
-            if (kinds[i] == 'N' && kinds[i - 1] == 'D' && kinds[i + 1] == 'D' && units[i].text.length == 1 && units[i].text[0] in NUMBER_SEPARATORS) {
-                kinds[i] = 'D'
-            }
-        }
-        fun strongLeft(i: Int): Char? {
-            for (k in i - 1 downTo 0) if (kinds[k] == 'R' || kinds[k] == 'L') return kinds[k]
-            return null
-        }
-        fun strongRight(i: Int): Char? {
-            for (k in i + 1 until n) if (kinds[k] == 'R' || kinds[k] == 'L') return kinds[k]
-            return null
-        }
-        val resolved = CharArray(n)
-        val levels = IntArray(n)
-        var i = 0
-        while (i < n) {
-            if (kinds[i] != 'D') {
-                i++
-                continue
-            }
-            var j = i
-            while (j + 1 < n && kinds[j + 1] == 'D') j++
-            val left = strongLeft(i)
-            val right = strongRight(j)
-            val asLtr = if (rtl) left == 'L' else !(right == 'R' && (left == 'R' || left == null))
-            for (k in i..j) {
-                resolved[k] = if (asLtr) 'L' else 'R'
-                levels[k] = if (rtl) 2 else if (asLtr) 0 else 2
-            }
-            i = j + 1
-        }
-        for (k in 0 until n) {
-            when (kinds[k]) {
-                'R' -> {
-                    resolved[k] = 'R'
-                    levels[k] = 1
-                }
-                'L' -> {
-                    resolved[k] = 'L'
-                    levels[k] = if (rtl) 2 else 0
-                }
-            }
-        }
-        for (k in 0 until n) {
-            if (kinds[k] != 'N') continue
-            var a = k - 1
-            while (a >= 0 && kinds[a] == 'N') a--
-            var b = k + 1
-            while (b < n && kinds[b] == 'N') b++
-            val left = if (a >= 0) resolved[a] else null
-            val right = if (b < n) resolved[b] else null
-            val dir = if (left != null && left == right) left else if (rtl) 'R' else 'L'
-            resolved[k] = dir
-            levels[k] = if (dir == 'R') 1 else if (rtl) 2 else 0
-        }
-        val order = IntArray(n) { it }
-        val maxLevel = levels.max()
-        for (level in maxLevel downTo 1) {
-            var s = 0
-            while (s < n) {
-                if (levels[order[s]] < level) {
-                    s++
-                    continue
-                }
-                var e = s
-                while (e + 1 < n && levels[order[e + 1]] >= level) e++
-                var x = s
-                var y = e
-                while (x < y) {
-                    val tmp = order[x]
-                    order[x] = order[y]
-                    order[y] = tmp
-                    x++
-                    y--
-                }
-                s = e + 1
-            }
-        }
+    private fun reorder(units: List<Unit>, rtl: Boolean, native: Boolean): List<Unit> {
+        if (units.size <= 1) return units
+        val order = PdfBidiOrder.order(
+            CharArray(units.size) { units[it].kind },
+            BooleanArray(units.size) { units[it].text.length == 1 && units[it].text[0] in NUMBER_SEPARATORS },
+            rtl, native,
+        )
         return order.map { units[it] }
     }
 

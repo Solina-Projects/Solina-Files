@@ -124,10 +124,11 @@ class TextBatchViewModel(app: Application) : AndroidViewModel(app) {
                     when (current.mode) {
                         TextBatchMode.MERGE -> {
                             val name = current.outputName.ifBlank { "merged.txt" }
+                            require(name != "." && name != ".." && name.none { it == '/' || it == '\\' || it == '\u0000' }) { tr(R.string.common_invalid_name) }
                             val output = File(downloads, name)
                             val result = TextBatch.merge(inputs, output, current.targetCharset, current.separator, current.headers, current.lineEnding)
                             val skipped = if (result.skipped.isEmpty()) "" else " (" + result.skipped.joinToString(", ") + ")"
-                            tr(R.string.c_docs_text_batch_done, output.name + skipped)
+                            tr(R.string.c_docs_text_batch_done, result.output.name + skipped)
                         }
                         TextBatchMode.TRANSCODE -> {
                             val results = TextBatch.transcode(inputs, downloads, current.targetCharset, TextBatch.transcodeSuffix(current.targetCharset))

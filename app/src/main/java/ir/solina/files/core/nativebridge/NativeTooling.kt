@@ -36,6 +36,11 @@ internal object NativeTooling {
     const val PDF_XREF_WRITE = 25
     const val OFFICE_XML = 26
     const val SVG_PATH = 27
+    const val TEXT_DECODE = 28
+    const val TEXT_ENCODE = 29
+    const val TEXT_LITERAL = 30
+    const val PDF_BIDI_ORDER = 31
+    const val JSON_TOOL = 32
     val enabled: Boolean get() = BuildConfig.NATIVE_TOOLING && NativeBridge.available
     const val LINE_ENDING = 1
     const val CONVERT_ENDINGS = 2

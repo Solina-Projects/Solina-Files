@@ -67,6 +67,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 
 data class JsonUiState(
     val fileName: String = "",
@@ -83,30 +85,47 @@ class JsonViewModel(app: Application) : AndroidViewModel(app) {
     fun load(path: String) {
         viewModelScope.launch {
             val file = File(path)
-            val raw = withContext(Dispatchers.IO) {
+            val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val bytes = file.readBytes()
-                    if (TextEncoding.looksBinary(bytes)) "" else TextEncoding.decode(bytes).text
-                }.getOrDefault("")
+                    if (file.length() > JsonTool.MAX_INPUT) throw IOException(tr(R.string.markdown_too_large, 2))
+                    val bytes = file.inputStream().use { input ->
+                        val out = ByteArrayOutputStream()
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            if (n == 0 || n > JsonTool.MAX_INPUT - out.size()) throw IOException(tr(R.string.markdown_too_large, 2))
+                            out.write(buffer, 0, n)
+                        }
+                        out.toByteArray()
+                    }
+                    if (TextEncoding.looksBinary(bytes)) throw IOException(tr(R.string.editor_cant_open_file))
+                    TextEncoding.decode(bytes).text
+                }
             }
-            val parsed = JsonTool.parse(raw)
+            val raw = result.getOrDefault("")
+            val parsed = withContext(Dispatchers.Default) { JsonTool.parse(raw) }
             _state.value = JsonUiState(
                 fileName = file.name,
                 raw = raw,
                 root = parsed.getOrNull(),
-                error = parsed.exceptionOrNull()?.let { JsonError(it.message ?: "Invalid JSON") },
+                error = (result.exceptionOrNull() ?: parsed.exceptionOrNull()?.takeUnless { raw.isBlank() })?.let { JsonError(it.message ?: tr(R.string.c_docs_json_invalid)) },
                 loaded = true,
             )
         }
     }
 
     fun applyText(raw: String) {
-        val parsed = JsonTool.parse(raw)
-        _state.value = _state.value.copy(
-            raw = raw,
-            root = parsed.getOrNull(),
-            error = parsed.exceptionOrNull()?.let { JsonError(it.message ?: "Invalid JSON") },
-        )
+        val old = _state.value.raw
+        viewModelScope.launch {
+            val parsed = withContext(Dispatchers.Default) { JsonTool.parse(raw) }
+            if (_state.value.raw != old) return@launch
+            _state.value = _state.value.copy(
+                raw = raw,
+                root = parsed.getOrNull(),
+                error = parsed.exceptionOrNull()?.let { JsonError(it.message ?: "Invalid JSON") },
+            )
+        }
     }
 }
 
@@ -169,27 +188,41 @@ fun JsonScreen(
                 return@Column
             }
             if (state.raw.isBlank()) {
-                Text(stringResource(R.string.c_docs_json_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(state.error?.message ?: stringResource(R.string.c_docs_json_empty),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
-                        JsonTool.pretty(state.raw).onSuccess { vm.applyText(it) }
+                        val raw = state.raw
+                        scope.launch {
+                            withContext(Dispatchers.Default) { JsonTool.pretty(raw) }
+                                .onSuccess { if (vm.state.value.raw == raw) vm.applyText(it) }
+                                .onFailure { snackbar.showSnackbar(it.message ?: tr(R.string.c_docs_json_invalid)) }
+                        }
                     },
                     enabled = state.error == null,
                 ) { Text(stringResource(R.string.c_docs_json_format)) }
                 OutlinedButton(
                     onClick = {
-                        JsonTool.minify(state.raw).onSuccess { vm.applyText(it) }
+                        val raw = state.raw
+                        scope.launch {
+                            withContext(Dispatchers.Default) { JsonTool.minify(raw) }
+                                .onSuccess { if (vm.state.value.raw == raw) vm.applyText(it) }
+                                .onFailure { snackbar.showSnackbar(it.message ?: tr(R.string.c_docs_json_invalid)) }
+                        }
                     },
                     enabled = state.error == null,
                 ) { Text(stringResource(R.string.c_docs_json_minify)) }
                 OutlinedButton(
                     onClick = {
-                        val pretty = JsonTool.pretty(state.raw).getOrNull() ?: state.raw
-                        clipboard.setText(pretty)
-                        scope.launch { snackbar.showSnackbar(copiedText) }
+                        val raw = state.raw
+                        scope.launch {
+                            val pretty = withContext(Dispatchers.Default) { JsonTool.pretty(raw).getOrNull() ?: raw }
+                            clipboard.setText(pretty)
+                            snackbar.showSnackbar(copiedText)
+                        }
                     },
                 ) { Text(stringResource(R.string.common_copy)) }
             }
@@ -244,7 +277,7 @@ fun JsonScreen(
                                         ?: android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
                                     val name = file.nameWithoutExtension + "-formatted.json"
                                     val target = File(dir, FsUtil.uniqueName(name, false) { File(dir, it).exists() })
-                                    target.writeText(JsonTool.pretty(state.raw).getOrNull() ?: state.raw, Charsets.UTF_8)
+                                    target.writeText(JsonTool.pretty(state.raw).getOrThrow(), Charsets.UTF_8)
                                     target
                                 }
                             }

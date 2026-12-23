@@ -2,6 +2,7 @@ package ir.solina.files.core.text
 
 import ir.solina.files.core.nativebridge.NativeTooling
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
@@ -29,15 +30,47 @@ object TextEncoding {
         "windows-1256", "windows-1251", "windows-1252", "ISO-8859-1",
     ).mapNotNull { runCatching { Charset.forName(it) }.getOrNull() }.distinct()
 
-    fun decode(bytes: ByteArray, charset: Charset? = null): DecodedText {
+    fun decode(bytes: ByteArray, charset: Charset? = null, native: Boolean = true): DecodedText {
         val (detected, bomLength) = if (charset != null) charset to bomLength(bytes, charset) else detect(bytes)
-        val body = ByteBuffer.wrap(bytes, bomLength, bytes.size - bomLength)
-        val text = detected.newDecoder()
+        val text = decodeBody(bytes, detected, bomLength, native)
+        return DecodedText(text, detected, bomLength > 0, lineEnding(text))
+    }
+
+    private fun charsetId(charset: Charset): Int? = when (charset) {
+        Charsets.UTF_8 -> 0
+        UTF_16LE -> 1
+        UTF_16BE -> 2
+        Charsets.ISO_8859_1 -> 3
+        else -> null
+    }
+
+    /** Raw body: does not remove a BOM from an interior editor page. */
+    internal fun decodeBody(bytes: ByteArray, charset: Charset, offset: Int = 0, native: Boolean = true): String {
+        require(offset in 0..bytes.size)
+        val id = charsetId(charset)
+        val size = bytes.size - offset
+        if (native && id != null && size in 1024..16_000_000 && NativeTooling.enabled) {
+            val raw = NativeTooling.bytes(NativeTooling.TEXT_DECODE,
+                if (offset == 0) bytes else bytes.copyOfRange(offset, bytes.size), id)
+            if (raw != null && raw.size % 2 == 0 && raw.size <= 16_000_000) {
+                return NativeTooling.packet(raw).asCharBuffer().toString()
+            }
+        }
+        return charset.newDecoder()
             .onMalformedInput(CodingErrorAction.REPLACE)
             .onUnmappableCharacter(CodingErrorAction.REPLACE)
-            .decode(body)
+            .decode(ByteBuffer.wrap(bytes, offset, size))
             .toString()
-        return DecodedText(text, detected, bomLength > 0, lineEnding(text))
+    }
+
+    internal fun encodeBody(text: String, charset: Charset, native: Boolean = true): ByteArray {
+        val id = charsetId(charset)
+        if (native && id != null && text.length in 1024..8_000_000 && NativeTooling.enabled) {
+            val input = ByteBuffer.allocate(text.length * 2).order(ByteOrder.LITTLE_ENDIAN)
+            input.asCharBuffer().put(text)
+            NativeTooling.bytes(NativeTooling.TEXT_ENCODE, input.array(), id)?.let { return it }
+        }
+        return text.toByteArray(charset)
     }
 
     fun detect(bytes: ByteArray): Pair<Charset, Int> {
@@ -81,8 +114,8 @@ object TextEncoding {
         } catch (_: CharacterCodingException) { false }
     }
 
-    fun encode(text: String, charset: Charset, bom: Boolean): ByteArray {
-        val body = text.toByteArray(charset)
+    fun encode(text: String, charset: Charset, bom: Boolean, native: Boolean = true): ByteArray {
+        val body = encodeBody(text, charset, native)
         if (!bom) return body
         val mark = when (charset) {
             Charsets.UTF_8 -> byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())

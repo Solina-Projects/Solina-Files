@@ -1,21 +1,40 @@
-// Batch C: text batch merge and charset transcode (stdlib only, java.nio.charset).
-// Merge: several text files become one file, each decoded with its source
-// charset (auto-detected when not given) and re-encoded in the target
-// charset, with an optional header line per file and a separator between
-// files. Transcode: each file is re-encoded into the target charset and
-// written next to the output directory with a charset suffix.
+// Batch text operations: bounded per-file decode, native codec/line-ending
+// processing, streaming merge, and staged publication on the local filesystem.
 package ir.solina.files.core.text
 
+import ir.solina.files.core.fs.LocalFileAccess
+import ir.solina.files.core.fs.stagedWrite
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FilterOutputStream
+import java.io.IOException
+import java.io.OutputStreamWriter
 import java.nio.charset.Charset
 
 data class MergeInput(val file: File, val sourceCharset: Charset? = null)
-
 data class MergeResult(val output: File, val files: Int, val chars: Long, val skipped: List<String>)
-
 data class TranscodeResult(val input: File, val output: File?, val chars: Long, val error: String?)
 
 object TextBatch {
+    // A single huge/expanding input must not consume the whole Android heap.
+    private const val MAX_INPUT = 16 * 1024 * 1024
+    private fun readBounded(file: File): ByteArray {
+        if (file.length() > MAX_INPUT) throw IOException("Text input exceeds 16 MiB")
+        return file.inputStream().use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                if (n == 0 || n > MAX_INPUT - out.size()) throw IOException("Text input exceeds 16 MiB")
+                out.write(buf, 0, n)
+            }
+            out.toByteArray()
+        }
+    }
+
+    private fun binary(bytes: ByteArray, charset: Charset?): Boolean =
+        charset != Charsets.UTF_16LE && charset != Charsets.UTF_16BE && TextEncoding.looksBinary(bytes)
 
     fun merge(
         inputs: List<MergeInput>,
@@ -25,31 +44,43 @@ object TextBatch {
         addHeaders: Boolean = true,
         lineEnding: LineEnding = LineEnding.LF,
     ): MergeResult {
+        val dir = output.absoluteFile.parentFile ?: throw IOException("Missing output directory")
+        if (!dir.exists() && !dir.mkdirs()) throw IOException("Cannot create output directory")
+        val target = File(dir, uniqueName(dir, output.name))
         val skipped = ArrayList<String>()
-        val out = StringBuilder()
         var chars = 0L
         var files = 0
-        for ((index, input) in inputs.withIndex()) {
-            val bytes = runCatching { input.file.readBytes() }.getOrElse {
-                skipped += input.file.name
-                continue
+        LocalFileAccess.stagedWrite(target, replace = false) { stream ->
+            // The staged writer owns the stream. Closing the text encoder
+            // finalizes its state without closing the outer staged stream.
+            stream.write(TextEncoding.encode("", targetCharset, bom = targetCharset == Charsets.UTF_8))
+            val nonClosing = object : FilterOutputStream(stream) {
+                override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
+                override fun close() = flush()
             }
-            if (TextEncoding.looksBinary(bytes)) {
-                skipped += input.file.name
-                continue
+            OutputStreamWriter(nonClosing, targetCharset).use { writer ->
+                for (input in inputs) {
+                    val bytes = try { readBounded(input.file) } catch (_: IOException) {
+                        skipped += input.file.name
+                        continue
+                    }
+                    if (binary(bytes, input.sourceCharset)) {
+                        skipped += input.file.name
+                        continue
+                    }
+                    val decoded = TextEncoding.decode(bytes, input.sourceCharset)
+                    val body = TextEncoding.convertLineEndings(decoded.text, lineEnding)
+                    if (files > 0 && separator.isNotEmpty()) writer.write(separator)
+                    if (addHeaders) writer.append("===== ").append(input.file.name).append(" =====").append(lineEnding.chars)
+                    writer.write(body)
+                    if (!body.endsWith(lineEnding.chars)) writer.write(lineEnding.chars)
+                    chars += body.length
+                    files++
+                }
+                if (files == 0) throw IOException("No readable text inputs")
             }
-            if (index > 0 && separator.isNotEmpty()) out.append(separator)
-            if (addHeaders) out.append("===== ").append(input.file.name).append(" =====").append(lineEnding.chars)
-            val decoded = TextEncoding.decode(bytes, input.sourceCharset)
-            val body = TextEncoding.convertLineEndings(decoded.text, lineEnding)
-            out.append(body)
-            if (!body.endsWith(lineEnding.chars)) out.append(lineEnding.chars)
-            chars += body.length
-            files++
         }
-        output.parentFile?.mkdirs()
-        output.writeBytes(TextEncoding.encode(out.toString(), targetCharset, bom = targetCharset == Charsets.UTF_8))
-        return MergeResult(output, files, chars, skipped)
+        return MergeResult(target, files, chars, skipped)
     }
 
     fun transcode(
@@ -58,32 +89,36 @@ object TextBatch {
         targetCharset: Charset,
         suffix: String = "",
     ): List<TranscodeResult> {
+        require(suffix.none { it == '/' || it == '\\' || it == '\u0000' }) { "Invalid output suffix" }
         outputDir.mkdirs()
         return inputs.map { input ->
-            runCatching {
-                val bytes = input.file.readBytes()
-                if (TextEncoding.looksBinary(bytes)) {
-                    return@map TranscodeResult(input.file, null, 0, "binary")
-                }
+            try {
+                val bytes = readBounded(input.file)
+                if (binary(bytes, input.sourceCharset)) return@map TranscodeResult(input.file, null, 0, "binary")
                 val decoded = TextEncoding.decode(bytes, input.sourceCharset)
                 val name = input.file.nameWithoutExtension + suffix + "." + input.file.extension.ifEmpty { "txt" }
                 val outFile = File(outputDir, uniqueName(outputDir, name))
-                outFile.writeBytes(TextEncoding.encode(decoded.text, targetCharset, bom = targetCharset == Charsets.UTF_8))
+                val encoded = TextEncoding.encode(decoded.text, targetCharset, bom = targetCharset == Charsets.UTF_8)
+                LocalFileAccess.stagedWrite(outFile, replace = false) { it.write(encoded) }
                 TranscodeResult(input.file, outFile, decoded.text.length.toLong(), null)
-            }.getOrElse { e ->
+            } catch (e: Exception) {
                 TranscodeResult(input.file, null, 0, e.message)
             }
         }
     }
 
     private fun uniqueName(dir: File, name: String): String {
-        if (!File(dir, name).exists()) return name
+        fun occupied(name: String): Boolean {
+            val f = File(dir, name)
+            return f.exists() || LocalFileAccess.isSymlink(f)
+        }
+        if (!occupied(name)) return name
         val base = name.substringBeforeLast('.', name)
         val ext = name.substringAfterLast('.', "")
         var n = 2
         while (true) {
             val candidate = if (ext.isEmpty()) "$base ($n)" else "$base ($n).$ext"
-            if (!File(dir, candidate).exists()) return candidate
+            if (!occupied(candidate)) return candidate
             n++
         }
     }
