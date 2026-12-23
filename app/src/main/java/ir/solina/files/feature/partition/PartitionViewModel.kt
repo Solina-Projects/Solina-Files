@@ -197,6 +197,8 @@ class PartitionViewModel(app: Application) : AndroidViewModel(app) {
         "bad-header-size" -> tr(R.string.d_sys_part_err_bad_header)
         "bad-page-size" -> tr(R.string.d_sys_part_err_bad_page)
         "no-header" -> tr(R.string.d_sys_part_err_no_header)
+        "output-exists" -> tr(R.string.d_sys_part_err_output_exists)
+        "missing-part", "truncated", "bad-layout", "repack-failed" -> tr(R.string.d_sys_part_err_invalid_component)
         "no-kernel" -> tr(R.string.d_sys_part_err_no_kernel)
         else -> e.message ?: ""
     }

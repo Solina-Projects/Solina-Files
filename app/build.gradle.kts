@@ -297,6 +297,8 @@ dependencies {
     debugImplementation(libs.kotlinx.coroutines.test)
 
     testImplementation(libs.junit)
+    // Android-compatible org.json for JVM unit tests; the SDK mock jar has stub methods.
+    testImplementation("com.vaadin.external.google:android-json:0.0.20131108.vaadin1")
     testImplementation("org.ow2.asm:asm:9.10.1")
     testImplementation(libs.truth)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -1,338 +1,261 @@
-// Batch D: Android boot image (boot.img) parser, unpacker and repacker.
-// Pure Kotlin, no root needed for files the app can read. Supports header
-// versions 0–4. The header layout differs between v0–v2 and v3–v4, and v0
-// has no header_version field at all (offset 40 is dt_size there), so the
-// version is decided by checking the header_size field where it exists;
-// when that check fails the image is treated as v0.
 package ir.solina.files.core.sys
 
+import ir.solina.files.core.nativebridge.NativeBridge
 import ir.solina.files.core.nativebridge.NativeTooling
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import ir.solina.files.core.fs.LocalFileAccess
+import java.security.MessageDigest
+import java.util.UUID
 
 data class BootImageInfo(
-    val headerVersion: Int,
-    val pageSize: Int,
-    val kernelSize: Long,
-    val ramdiskSize: Long,
-    val secondSize: Long,
-    val dtbSize: Long,
-    val signatureSize: Long,
-    val osVersion: String,
-    val name: String,
-    val cmdline: String,
-    val kernelAddr: Long,
-    val ramdiskAddr: Long,
+    val headerVersion: Int, val pageSize: Int, val kernelSize: Long, val ramdiskSize: Long,
+    val secondSize: Long, val dtbSize: Long, val signatureSize: Long, val osVersion: String,
+    val name: String, val cmdline: String, val kernelAddr: Long, val ramdiskAddr: Long,
+    val recoveryDtboSize: Long = 0, val recoveryDtboOffset: Long = 0, val osPatchLevel: String = "",
 ) {
     val hasSecond: Boolean get() = secondSize > 0
     val hasDtb: Boolean get() = dtbSize > 0
     val hasSignature: Boolean get() = signatureSize > 0
+    internal val sizes get() = longArrayOf(kernelSize, ramdiskSize, secondSize, recoveryDtboSize, dtbSize, signatureSize)
 }
 
-data class BootPart(
-    val name: String,
-    val file: File,
-)
-
+data class BootPart(val name: String, val file: File)
 class BootImageException(message: String) : Exception(message)
 
+/** File-only boot image operations. Rebuilt images are unsigned; AVB is not rebuilt. */
 object BootImage {
-
-    private const val MAGIC = "ANDROID!"
-    private const val V0_HEADER_SIZE = 1632
-    private const val V1_HEADER_SIZE = 1648
-    private const val V2_HEADER_SIZE = 1660
-    private const val V3_HEADER_SIZE = 1580
-    private const val V4_HEADER_SIZE = 1584
-    private const val V3_PAGE_SIZE = 4096
-
-    private fun align(value: Long, pageSize: Long): Long =
-        ((value + pageSize - 1) / pageSize) * pageSize
-
-    private fun u32(buf: ByteBuffer, offset: Int): Long =
-        (buf.getInt(offset).toLong() and 0xFFFFFFFFL)
-
-    private fun cString(bytes: ByteArray): String {
-        val end = bytes.indexOf(0).let { if (it < 0) bytes.size else it }
-        return String(bytes, 0, end, Charsets.UTF_8).trim()
+    private val headerSizes = intArrayOf(1632, 1648, 1660, 1580, 1584)
+    private val names = listOf("kernel", "ramdisk", "second", "recovery_dtbo", "dtb", "signature")
+    private data class Part(val slot: Int, val offset: Long, val size: Long)
+    private data class Plan(val info: BootImageInfo, val parts: List<Part>)
+    private fun fail(code: String): Nothing = throw BootImageException(code)
+    private fun check(ok: Boolean, code: String) { if (!ok) fail(code) }
+    private fun buf(b: ByteArray) = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
+    private fun u32(b: ByteBuffer, at: Int) = b.getInt(at).toLong() and 0xffffffffL
+    private fun align(n: Long, page: Long) = (n + page - 1) / page * page
+    private fun str(b: ByteArray, start: Int, end: Int): String {
+        val slice = b.copyOfRange(start, end)
+        return String(slice, 0, slice.indexOf(0).let { if (it < 0) slice.size else it }, Charsets.UTF_8).trim()
+    }
+    private fun makeInfo(head: ByteArray, v: Int, page: Int, os: Long, ka: Long, ra: Long, sizes: LongArray, rec: Long): BootImageInfo {
+        check(v in 0..4 && head.size >= headerSizes[v], "bad-header-size")
+        check(page in headerSizes[v]..1048576 && page % 512 == 0, "bad-page-size")
+        val version = os ushr 11
+        val osText = if (version == 0L) "" else "${version shr 14}.${(version shr 7) and 127}.${version and 127}"
+        val month = (os and 15).toInt()
+        val patch = if (month in 1..12) "${2000 + ((os shr 4) and 127)}-${month.toString().padStart(2, '0')}" else ""
+        val cmd = if (v >= 3) str(head, 44, 1580) else listOf(str(head, 64, 576), str(head, 608, 1632)).filter { it.isNotEmpty() }.joinToString(" ")
+        return BootImageInfo(v, page, sizes[0], sizes[1], sizes[2], sizes[4], sizes[5], osText,
+            if (v >= 3) "" else str(head, 48, 64), cmd, ka, ra, sizes[3], rec, patch)
     }
 
-    private fun osVersionString(raw: Long): String {
-        val major = (raw shr 25) and 0x7F
-        val minor = (raw shr 18) and 0x7F
-        val patch = raw and 0x7FFFF
-        return if (major == 0L && minor == 0L && patch == 0L) "" else "$major.$minor.$patch"
-    }
-
-    fun parse(file: File, native: Boolean = true): BootImageInfo {
-        if (!file.exists()) throw BootImageException("no-file")
-        RandomAccessFile(file, "r").use { raf ->
-            if (raf.length() < V3_HEADER_SIZE) throw BootImageException("too-small")
-            val head = ByteArray(minOf(2048L, raf.length()).toInt())
-            raf.readFully(head)
-            if (native) NativeTooling.bytes(NativeTooling.BOOT_HEADER, head)?.let { packet ->
-                val result = runCatching {
-                    val p = NativeTooling.packet(packet)
-                    val version = p.int
-                    val pageSize = p.int
-                    val kernel = p.int.toLong() and 0xffffffffL
-                    val ramdisk = p.int.toLong() and 0xffffffffL
-                    val signature = p.int.toLong() and 0xffffffffL
-                    val os = p.int.toLong() and 0xffffffffL
-                    require(version in 3..4 && pageSize == V3_PAGE_SIZE && !p.hasRemaining())
-                    BootImageInfo(version, pageSize, kernel, ramdisk, 0, 0, signature,
-                        osVersionString(os), "", cString(head.copyOfRange(44, 44 + 1536)), 0, 0)
-                }.getOrNull()
-                if (result != null) return result
-            }
-            if (native) NativeTooling.bytes(NativeTooling.BOOT_LEGACY, head)?.let { packet ->
-                val result = runCatching {
-                    val p = NativeTooling.packet(packet)
-                    val version = p.int
-                    val page = p.int
-                    fun field() = p.int.toLong() and 0xffffffffL
-                    val kernel = field()
-                    val ramdisk = field()
-                    val second = field()
-                    val dtb = field()
-                    val os = field()
-                    val kernelAddr = field()
-                    val ramdiskAddr = field()
-                    require(version in 0..2 && page > 0 && page % 512 == 0 && !p.hasRemaining())
-                    val name = cString(head.copyOfRange(48, 64))
-                    val cmdline = cString(head.copyOfRange(64, 576)) +
-                        cString(head.copyOfRange(608, 1632)).let { if (it.isEmpty()) "" else " $it" }
-                    BootImageInfo(version, page, kernel, ramdisk, second, dtb, 0,
-                        osVersionString(os), name, cmdline.trim(), kernelAddr, ramdiskAddr)
-                }.getOrNull()
-                if (result != null) return result
-            }
-            val buf = ByteBuffer.wrap(head).order(ByteOrder.LITTLE_ENDIAN)
-            val magic = String(head, 0, 8, Charsets.US_ASCII)
-            if (magic != MAGIC) throw BootImageException("bad-magic")
-            val versionField = u32(buf, 40).toInt()
-            if (versionField != 3 && versionField != 4 && head.size < V2_HEADER_SIZE) {
-                throw BootImageException("too-small")
-            }
-            return when (versionField) {
-                3, 4 -> parseV3V4(buf, versionField)
-                1, 2 -> parseV0V1V2(buf, versionField)
-                else -> parseV0V1V2(buf, 0)
-            }
-        }
-    }
-
-    private fun parseV3V4(buf: ByteBuffer, version: Int): BootImageInfo {
-        val headerSize = u32(buf, 20).toInt()
-        val expected = if (version == 4) V4_HEADER_SIZE else V3_HEADER_SIZE
-        if (headerSize != expected) throw BootImageException("bad-header-size")
-        if (buf.capacity() < expected) throw BootImageException("too-small")
-        val kernelSize = u32(buf, 8)
-        val ramdiskSize = u32(buf, 12)
-        val osVersion = u32(buf, 16)
-        val cmdline = cString(buf.array().copyOfRange(44, 44 + 1536))
-        val signatureSize = if (version == 4) u32(buf, V3_HEADER_SIZE) else 0L
-        return BootImageInfo(
-            headerVersion = version,
-            pageSize = V3_PAGE_SIZE,
-            kernelSize = kernelSize,
-            ramdiskSize = ramdiskSize,
-            secondSize = 0,
-            dtbSize = 0,
-            signatureSize = signatureSize,
-            osVersion = osVersionString(osVersion),
-            name = "",
-            cmdline = cmdline,
-            kernelAddr = 0,
-            ramdiskAddr = 0,
-        )
-    }
-
-    private fun parseV0V1V2(buf: ByteBuffer, version: Int): BootImageInfo {
-        // v1/v2 carry a header_size field at the end of their header;
-        // a v0 image never has that value there, which is how v0 is told
-        // apart from a v1 image whose dt_size happens to be 1.
-        val realVersion = when (version) {
-            1 -> if (u32(buf, V1_HEADER_SIZE - 4).toInt() == V1_HEADER_SIZE) 1 else 0
-            2 -> if (u32(buf, V2_HEADER_SIZE - 4).toInt() == V2_HEADER_SIZE) 2 else 0
-            else -> 0
-        }
-        val pageSize = u32(buf, 36).toInt()
-        if (pageSize <= 0 || pageSize % 512 != 0) throw BootImageException("bad-page-size")
-        val kernelSize = u32(buf, 8)
-        val ramdiskSize = u32(buf, 16)
-        val secondSize = u32(buf, 24)
-        val dtSize = if (realVersion == 0) u32(buf, 40) else 0L
-        val dtbSize = if (realVersion == 2) u32(buf, V1_HEADER_SIZE) else 0L
-        val osVersion = u32(buf, 44)
-        val name = cString(buf.array().copyOfRange(48, 64))
-        val cmdline = cString(buf.array().copyOfRange(64, 64 + 512)) +
-            cString(buf.array().copyOfRange(608, 608 + 1024)).let { if (it.isEmpty()) "" else " $it" }
-        return BootImageInfo(
-            headerVersion = realVersion,
-            pageSize = pageSize,
-            kernelSize = kernelSize,
-            ramdiskSize = ramdiskSize,
-            secondSize = secondSize,
-            dtbSize = if (realVersion == 2) dtbSize else dtSize,
-            signatureSize = 0,
-            osVersion = osVersionString(osVersion),
-            name = name,
-            cmdline = cmdline.trim(),
-            kernelAddr = u32(buf, 12),
-            ramdiskAddr = u32(buf, 20),
-        )
-    }
-
-    // Offsets of each part inside the image, in order.
-    fun partOffsets(info: BootImageInfo): List<Pair<String, Long>> {
-        val page = info.pageSize.toLong()
-        var offset = page
-        val out = ArrayList<Pair<String, Long>>()
-        fun add(name: String, size: Long) {
-            if (size > 0) {
-                out += name to offset
-                offset += align(size, page)
-            }
-        }
-        add("kernel", info.kernelSize)
-        add("ramdisk", info.ramdiskSize)
-        if (info.headerVersion < 3) {
-            add("second", info.secondSize)
-            if (info.headerVersion == 1) {
-                // Recovery dtbo is not tracked in the info (size lives at
-                // offset 1632); it is skipped here and preserved on repack
-                // only when the caller keeps the original file.
-            }
-            add("dtb", info.dtbSize)
-        }
-        if (info.headerVersion == 4) add("signature", info.signatureSize)
-        return out
-    }
-
-    fun unpack(file: File, outDir: File): List<BootPart> {
-        val info = parse(file)
-        outDir.mkdirs()
-        val parts = ArrayList<BootPart>()
-        RandomAccessFile(file, "r").use { raf ->
-            for ((name, offset) in partOffsets(info)) {
-                val size = when (name) {
-                    "kernel" -> info.kernelSize
-                    "ramdisk" -> info.ramdiskSize
-                    "second" -> info.secondSize
-                    "dtb" -> info.dtbSize
-                    "signature" -> info.signatureSize
-                    else -> 0L
-                }
-                val target = File(outDir, name)
-                raf.seek(offset)
-                copyBytes(raf, target, size)
-                parts += BootPart(name, target)
-            }
-        }
-        // Keep the original header bytes so repack can preserve fields
-        // this parser does not model (recovery dtbo, ids, extra cmdline).
-        RandomAccessFile(file, "r").use { raf ->
-            val headerSize = when (info.headerVersion) {
-                0 -> V0_HEADER_SIZE
-                1 -> V1_HEADER_SIZE
-                2 -> V2_HEADER_SIZE
-                3 -> V3_HEADER_SIZE
-                else -> V4_HEADER_SIZE
-            }
-            val header = ByteArray(headerSize)
-            raf.seek(0)
-            raf.readFully(header)
-            File(outDir, "header.bin").writeBytes(header)
-        }
-        File(outDir, "info.txt").writeText(
-            "header_version=${info.headerVersion}\npage_size=${info.pageSize}\n" +
-                "kernel_size=${info.kernelSize}\nramdisk_size=${info.ramdiskSize}\n" +
-                "second_size=${info.secondSize}\ndtb_size=${info.dtbSize}\n" +
-                "signature_size=${info.signatureSize}\nos_version=${info.osVersion}\n" +
-                "name=${info.name}\ncmdline=${info.cmdline}\n",
-            Charsets.UTF_8,
-        )
-        return parts
-    }
-
-    private fun copyBytes(raf: RandomAccessFile, target: File, size: Long) {
-        val buf = ByteArray(64 * 1024)
-        var left = size
-        target.outputStream().use { out ->
-            while (left > 0) {
-                val want = minOf(buf.size.toLong(), left).toInt()
-                val read = raf.read(buf, 0, want)
-                if (read <= 0) break
-                out.write(buf, 0, read)
-                left -= read
-            }
-        }
-    }
-
-    // Rebuilds a boot image from an unpack directory produced by unpack().
-    // Sizes come from the part files; header fields are preserved from the
-    // saved header.bin. Recovery dtbo (v1) is not rebuilt — repacking a v1
-    // image drops it, which the UI states.
-    fun repack(unpackDir: File, outFile: File): BootImageInfo {
-        val headerFile = File(unpackDir, "header.bin")
-        if (!headerFile.exists()) throw BootImageException("no-header")
-        val header = headerFile.readBytes()
-        val buf = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
-        val magic = String(header, 0, 8, Charsets.US_ASCII)
-        if (magic != MAGIC) throw BootImageException("bad-magic")
-        val versionField = u32(buf, 40).toInt()
-        val info = if (versionField == 3 || versionField == 4) parseV3V4(buf, versionField)
-        else parseV0V1V2(buf, versionField)
-        val pageSize = info.pageSize.toLong()
-
-        fun partFile(name: String): File? = File(unpackDir, name).takeIf { it.exists() }
-        val kernel = partFile("kernel")
-        val ramdisk = partFile("ramdisk")
-        val second = partFile("second")
-        val dtb = partFile("dtb")
-        val signature = partFile("signature")
-        if (kernel == null) throw BootImageException("no-kernel")
-
-        // Rewrite the size fields in the saved header.
-        val out = ByteBuffer.wrap(header.copyOf()).order(ByteOrder.LITTLE_ENDIAN)
-        if (info.headerVersion >= 3) {
-            out.putInt(8, kernel.length().toInt())
-            out.putInt(12, (ramdisk?.length() ?: 0L).toInt())
-            if (info.headerVersion == 4) out.putInt(V3_HEADER_SIZE, (signature?.length() ?: 0L).toInt())
+    private fun jvmInfo(head: ByteArray): BootImageInfo {
+        check(head.size >= 1580, "too-small")
+        check(head.copyOfRange(0, 8).contentEquals("ANDROID!".toByteArray()), "bad-magic")
+        val b = buf(head)
+        val field = u32(b, 40)
+        val v = if (field in 1..4) field.toInt() else 0
+        check(head.size >= headerSizes[v], "too-small")
+        val sizes = LongArray(6)
+        sizes[0] = u32(b, 8)
+        return if (v >= 3) {
+            check(u32(b, 20) == headerSizes[v].toLong(), "bad-header-size")
+            sizes[1] = u32(b, 12)
+            if (v == 4) sizes[5] = u32(b, 1580)
+            makeInfo(head, v, 4096, u32(b, 16), 0, 0, sizes, 0)
         } else {
-            out.putInt(8, kernel.length().toInt())
-            out.putInt(16, (ramdisk?.length() ?: 0L).toInt())
-            out.putInt(24, (second?.length() ?: 0L).toInt())
-            if (info.headerVersion == 0) out.putInt(40, (dtb?.length() ?: 0L).toInt())
-            if (info.headerVersion == 2) out.putInt(V1_HEADER_SIZE, (dtb?.length() ?: 0L).toInt())
+            if (v > 0) check(u32(b, 1644) == headerSizes[v].toLong(), "bad-header-size")
+            sizes[1] = u32(b, 16); sizes[2] = u32(b, 24)
+            if (v > 0) sizes[3] = u32(b, 1632)
+            sizes[4] = if (v == 2) u32(b, 1648) else if (v == 0) field else 0
+            makeInfo(head, v, u32(b, 36).toInt(), u32(b, 44), u32(b, 12), u32(b, 20), sizes,
+                if (sizes[3] > 0) b.getLong(1636) else 0)
         }
-        val newInfo = parseHeaderBytes(out.array(), info.headerVersion)
-        outFile.parentFile?.mkdirs()
-        outFile.outputStream().use { sink ->
-            sink.write(out.array())
-            sink.write(ByteArray((align(out.array().size.toLong(), pageSize) - out.array().size).toInt()))
-            fun writePart(f: File?) {
-                if (f == null) return
-                f.inputStream().use { it.copyTo(sink) }
-                val pad = align(f.length(), pageSize) - f.length()
-                if (pad > 0) sink.write(ByteArray(pad.toInt()))
-            }
-            writePart(kernel)
-            writePart(ramdisk)
-            if (info.headerVersion < 3) {
-                writePart(second)
-                writePart(dtb)
-            }
-            if (info.headerVersion == 4) writePart(signature)
-        }
-        return newInfo
     }
 
-    private fun parseHeaderBytes(bytes: ByteArray, versionHint: Int): BootImageInfo {
-        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        return if (versionHint >= 3) parseV3V4(buf, versionHint) else parseV0V1V2(buf, versionHint)
+    private fun layout(info: BootImageInfo): List<Part> {
+        val page = info.pageSize.toLong()
+        var at = page
+        return buildList {
+            info.sizes.forEachIndexed { slot, size ->
+                check(size in 0..0xffffffffL, "bad-layout")
+                if (size == 0L) return@forEachIndexed
+                if (slot == 3) {
+                    check(info.recoveryDtboOffset >= at && info.recoveryDtboOffset % page == 0L, "bad-layout")
+                    at = info.recoveryDtboOffset
+                }
+                check(at <= Long.MAX_VALUE - align(size, page), "bad-layout")
+                add(Part(slot, at, size))
+                at += align(size, page)
+            }
+        }
+    }
+
+    private fun plan(head: ByteArray, native: Boolean): Plan {
+        if (native) NativeTooling.bytes(NativeTooling.BOOT_LAYOUT, head)?.let { packet ->
+            runCatching {
+                val p = NativeTooling.packet(packet)
+                val v = p.int; val hs = p.int; val page = p.int
+                fun u() = p.int.toLong() and 0xffffffffL
+                val os = u(); val ka = u(); val ra = u()
+                val sizes = LongArray(6) { p.long }; val rec = p.long
+                require(v in 0..4 && hs == headerSizes[v])
+                val info = makeInfo(head, v, page, os, ka, ra, sizes, rec)
+                val count = p.int
+                require(count in 0..6)
+                val parts = List(count) { Part(p.int, p.long, p.long) }
+                require(!p.hasRemaining() && parts == layout(info))
+                Plan(info, parts)
+            }.getOrNull()?.let { return it }
+        }
+        val info = jvmInfo(head)
+        return Plan(info, layout(info))
+    }
+    private fun readHead(raf: RandomAccessFile) = ByteArray(minOf(1660, raf.length()).toInt()).also { raf.readFully(it) }
+    fun parse(file: File, native: Boolean = true): BootImageInfo {
+        check(file.isFile, "no-file")
+        return RandomAccessFile(file, "r").use { plan(readHead(it), native).info }
+    }
+    fun partOffsets(info: BootImageInfo): List<Pair<String, Long>> = layout(info).map { names[it.slot] to it.offset }
+    private fun validateLength(plan: Plan, length: Long) {
+        check(length >= plan.info.pageSize && plan.parts.all { it.offset <= length && it.size <= length - it.offset }, "truncated")
+    }
+    private fun newStage(parent: File): File {
+        check(parent.isDirectory || parent.mkdirs(), "repack-failed")
+        return File(parent, ".solina-boot-${UUID.randomUUID()}").also { check(it.mkdir(), "repack-failed") }
+    }
+    // Stages contain only flat component files; never recursively follow links.
+    private fun cleanStage(dir: File) {
+        if (LocalFileAccess.isSymlink(dir)) { dir.delete(); return }
+        dir.listFiles()?.forEach { it.delete() }
+        dir.delete()
+    }
+    private fun present(file: File) = file.exists() || LocalFileAccess.isSymlink(file)
+    private fun regular(file: File) = file.isFile && !LocalFileAccess.isSymlink(file)
+    private fun copy(raf: RandomAccessFile, out: java.io.OutputStream, size: Long) {
+        val buffer = ByteArray(128 * 1024)
+        var left = size
+        while (left > 0) {
+            val n = minOf(left, buffer.size.toLong()).toInt()
+            raf.readFully(buffer, 0, n)
+            out.write(buffer, 0, n)
+            left -= n
+        }
+    }
+
+    fun unpack(file: File, outDir: File, native: Boolean = true): List<BootPart> {
+        check(file.isFile, "no-file")
+        val dest = outDir.absoluteFile
+        check(!present(dest), "output-exists")
+        val stage = newStage(dest.parentFile!!)
+        try {
+            val parts = RandomAccessFile(file, "r").use { raf ->
+                val length = raf.length(); val modified = file.lastModified()
+                val head = readHead(raf); val plan = plan(head, native)
+                validateLength(plan, length)
+                for (p in plan.parts) {
+                    raf.seek(p.offset)
+                    File(stage, names[p.slot]).outputStream().use { copy(raf, it, p.size) }
+                }
+                check(raf.length() == length && file.lastModified() == modified, "truncated")
+                val i = plan.info
+                File(stage, "header.bin").writeBytes(head.copyOf(headerSizes[i.headerVersion]))
+                File(stage, "info.txt").writeText("header_version=${i.headerVersion}\npage_size=${i.pageSize}\n" +
+                    names.zip(i.sizes.toList()).joinToString("\n") { (n, s) -> "${n}_size=$s" } +
+                    "\nrecovery_dtbo_offset=${i.recoveryDtboOffset}\nos_version=${i.osVersion}\nos_patch_level=${i.osPatchLevel}\nname=${i.name}\ncmdline=${i.cmdline}\n")
+                plan.parts.map { BootPart(names[it.slot], File(dest, names[it.slot])) }
+            }
+            check(!present(dest) && stage.renameTo(dest), "output-exists")
+            return parts
+        } finally { if (stage.exists()) cleanStage(stage) }
+    }
+
+    fun repack(unpackDir: File, outFile: File, native: Boolean = true): BootImageInfo {
+        val header = File(unpackDir, "header.bin")
+        check(regular(header), "no-header")
+        val dest = outFile.absoluteFile
+        check(!present(dest) || regular(dest), "output-exists")
+        val oldTarget = if (present(dest)) dest.length() to dest.lastModified() else null
+        check((names + "header.bin" + "info.txt").none { File(unpackDir, it).canonicalFile == dest.canonicalFile }, "output-exists")
+        val dir = newStage(dest.parentFile!!)
+        val stage = File(dir, "boot.img")
+        try {
+            val status = if (native && NativeTooling.enabled) NativeBridge.tryToolBootRepack(unpackDir.absolutePath, stage.absolutePath) else null
+            if (status == null) repackJvm(unpackDir, stage)
+            else check(status == 0, "repack-failed")
+            val result = RandomAccessFile(stage, "r").use { raf ->
+                val p = plan(readHead(raf), native)
+                validateLength(p, raf.length()); p.info
+            }
+            val current = if (regular(dest)) dest.length() to dest.lastModified() else null
+            check(current == oldTarget && (!present(dest) || regular(dest)), "output-exists")
+            check(stage.renameTo(dest), "repack-failed")
+            return result
+        } finally { cleanStage(dir) }
+    }
+
+    private fun repackJvm(dir: File, stage: File) {
+        val headerFile = File(dir, "header.bin")
+        check(regular(headerFile) && headerFile.length() in 1580..1660, "no-header")
+        val head = RandomAccessFile(headerFile, "r").use { readHead(it) }
+        val info = plan(head, false).info
+        val v = info.headerVersion
+        check(head.size == headerSizes[v], "bad-header-size")
+        val allowed = when (v) {
+            0 -> setOf(0,1,2,4); 1 -> setOf(0,1,2,3); 2 -> setOf(0,1,2,3,4)
+            else -> setOf(0,1)
+        }
+        val files = names.mapIndexed { slot, name ->
+            val f = File(dir, name)
+            if (slot == 5) null else if (present(f)) {
+                check(slot in allowed && regular(f) && f.length() in 0..0xffffffffL, "bad-layout"); f
+            } else {
+                check(info.sizes[slot] == 0L && (slot != 0 || v >= 3), "missing-part"); null
+            }
+        }
+        val sizes = LongArray(6) { files[it]?.length() ?: 0 }
+        check((v >= 3 || sizes[0] > 0) && (sizes[0] > 0 || sizes[1] > 0), "no-kernel")
+        val page = info.pageSize.toLong()
+        val rec = if (sizes[3] > 0) page + sizes.take(3).sumOf { align(it, page) } else 0
+        val sha = MessageDigest.getInstance("SHA-1")
+        val buffer = ByteArray(128 * 1024)
+        RandomAccessFile(stage, "rw").use { out ->
+            out.write(ByteArray(info.pageSize))
+            for ((slot, f) in files.withIndex()) {
+                val hash = v < 3 && (slot < 3 || slot == 3 && v > 0 || slot == 4 && (v == 2 || v == 0 && (info.dtbSize > 0 || sizes[4] > 0)))
+                if (f != null) {
+                    val stamp = f.lastModified()
+                    RandomAccessFile(f, "r").use { input ->
+                        var left = sizes[slot]
+                        while (left > 0) {
+                            val n = minOf(left, buffer.size.toLong()).toInt()
+                            input.readFully(buffer, 0, n); out.write(buffer, 0, n)
+                            if (hash) sha.update(buffer, 0, n)
+                            left -= n
+                        }
+                        check(input.length() == sizes[slot] && f.lastModified() == stamp, "truncated")
+                    }
+                }
+                if (hash) sha.update(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(sizes[slot].toInt()).array())
+                out.write(ByteArray((align(sizes[slot], page) - sizes[slot]).toInt()))
+            }
+            val b = buf(head); b.putInt(8, sizes[0].toInt())
+            if (v >= 3) {
+                b.putInt(12, sizes[1].toInt()); if (v == 4) b.putInt(1580, 0)
+            } else {
+                b.putInt(16, sizes[1].toInt()); b.putInt(24, sizes[2].toInt())
+                if (v == 0) {
+                    check(sizes[4] !in 1..4, "bad-layout"); b.putInt(40, sizes[4].toInt())
+                } else {
+                    b.putInt(1632, sizes[3].toInt()); b.putLong(1636, rec)
+                    if (v == 2) b.putInt(1648, sizes[4].toInt())
+                }
+                head.fill(0, 576, 608); sha.digest().copyInto(head, 576)
+            }
+            out.seek(0); out.write(head); out.fd.sync()
+        }
     }
 }

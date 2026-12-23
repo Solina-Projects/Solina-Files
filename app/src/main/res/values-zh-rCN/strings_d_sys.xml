@@ -33,7 +33,7 @@
     <string name="d_sys_part_cmdline">命令行</string>
     <string name="d_sys_part_name">名称：%1$s</string>
     <string name="d_sys_part_no_boot">未找到本设备的 boot 分区</string>
-    <string name="d_sys_part_repack_note">重新打包 v1 镜像会丢弃 recovery dtbo。刷入错误的镜像可能导致手机变砖。</string>
+    <string name="d_sys_part_repack_note">重建的镜像不含签名和 AVB 元数据。刷入错误的镜像可能导致设备无法启动。</string>
     <string name="d_sys_part_unknown_size">未知大小</string>
     <string name="d_sys_part_flash_pick">请先选择一个镜像文件</string>
     <string name="d_sys_part_err_root">此操作需要 root</string>
@@ -99,4 +99,7 @@
     <string name="d_sys_appops_sms_send">发送短信</string>
     <string name="d_sys_appops_vibrate">振动</string>
     <string name="d_sys_appops_calendar">日历</string>
+    <string name="d_sys_part_dtbo">Recovery DTBO：%1$s</string>
+    <string name="d_sys_part_err_output_exists">输出路径已存在，请先移走旧输出。</string>
+    <string name="d_sys_part_err_invalid_component">启动镜像组件缺失、截断或无效。</string>
 </resources>

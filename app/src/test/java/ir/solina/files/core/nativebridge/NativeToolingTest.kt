@@ -297,7 +297,7 @@ class NativeToolingTest {
                 .putInt(16, 512).putInt(20, 0x4321).putInt(24, 80).putInt(36, 4096)
                 .putInt(40, if (version == 0) 300 else version).putInt(44, 0x128011)
             if (version == 1) b.putInt(1644, 1648)
-            if (version == 2) b.putInt(1656, 1660).putInt(1648, 125)
+            if (version == 2) b.putInt(1644, 1660).putInt(1648, 125)
             b.position(48); b.put("Solina".toByteArray())
             b.position(64); b.put("command".toByteArray())
             b.position(608); b.put("extra".toByteArray())
@@ -306,6 +306,103 @@ class NativeToolingTest {
             assertEquals(BootImage.parse(f, native = false), BootImage.parse(f))
             assertEquals(version, BootImage.parse(f).headerVersion)
         }
+    }
+
+    @Test fun bootReconstructionKeepsComponentsAndRejectsBrokenInputs() {
+        for (v in 0..4) {
+            val page = 4096
+            val sizes = intArrayOf(1632, 1648, 1660, 1580, 1584)
+            val h = ByteBuffer.allocate(sizes[v]).order(ByteOrder.LITTLE_ENDIAN)
+            h.put("ANDROID!".toByteArray()).putInt(8, if (v == 4) 0 else 7)
+            h.putInt(40, v)
+            val os = (13 shl 25) or (2 shl 18) or (3 shl 11) or (24 shl 4) or 11
+            if (v >= 3) {
+                h.putInt(12, 9).putInt(16, os).putInt(20, sizes[v])
+                if (v == 4) h.putInt(1580, 32)
+            } else {
+                h.putInt(16, 9).putInt(24, 11).putInt(36, page).putInt(44, os)
+                if (v > 0) h.putInt(1632, 13).putLong(1636, 5L * page).putInt(1644, sizes[v])
+                if (v == 2) h.putInt(1648, 17)
+            }
+            val image = temp.newFile()
+            val bytes = ByteArray(7 * page)
+            h.array().copyInto(bytes)
+            for (p in 1..6) bytes.fill(p.toByte(), p*page, (p+1)*page)
+            image.writeBytes(bytes)
+            val nativeDir = java.io.File(temp.root,"n$v")
+            val jvmDir = java.io.File(temp.root,"j$v")
+            assertNotNull(NativeBridge.tryToolBytes(NativeTooling.BOOT_LAYOUT, h.array()))
+            assertEquals(BootImage.parse(image,false), BootImage.parse(image))
+            val info = BootImage.parse(image)
+            assertEquals("13.2.3",info.osVersion); assertEquals("2024-11",info.osPatchLevel)
+            val nativeParts = BootImage.unpack(image,nativeDir)
+            val jvmParts = BootImage.unpack(image,jvmDir,false)
+            assertEquals(jvmParts.map { it.name }, nativeParts.map { it.name })
+            nativeParts.zip(jvmParts).forEach { (a,b) -> assertArrayEquals(a.file.readBytes(),b.file.readBytes()) }
+            if (v == 2) {
+                assertArrayEquals(ByteArray(13){5},java.io.File(nativeDir,"recovery_dtbo").readBytes())
+                assertArrayEquals(ByteArray(17){6},java.io.File(nativeDir,"dtb").readBytes())
+            }
+            val n = java.io.File(temp.root,"n$v.img")
+            val j = java.io.File(temp.root,"j$v.img")
+            val direct = java.io.File(temp.root,"direct$v.img")
+            assertEquals(0, NativeBridge.tryToolBootRepack(nativeDir.path,direct.path))
+            assertEquals(BootImage.repack(jvmDir,j,false),BootImage.repack(nativeDir,n))
+            assertArrayEquals(j.readBytes(),n.readBytes()); assertArrayEquals(direct.readBytes(),n.readBytes())
+            assertEquals(0L,BootImage.parse(n).signatureSize)
+            if (v == 2) assertEquals(4L * page,BootImage.parse(n).recoveryDtboOffset)
+            assertTrue(runCatching { BootImage.unpack(image,nativeDir) }.isFailure)
+            val truncated = temp.newFile().apply { writeBytes(bytes.copyOf(page + 1)) }
+            val bad = java.io.File(temp.root,"bad$v")
+            assertTrue(runCatching { BootImage.unpack(truncated,bad) }.isFailure)
+            assertFalse(bad.exists())
+            val before = n.readBytes()
+            java.io.File(nativeDir,"ramdisk").delete()
+            assertTrue(runCatching { BootImage.repack(nativeDir,n) }.isFailure)
+            assertArrayEquals(before,n.readBytes())
+            assertTrue(runCatching { BootImage.repack(nativeDir,n,false) }.isFailure)
+            assertArrayEquals(before,n.readBytes())
+        }
+    }
+
+    @Test fun axmlScannerHandlesScopedNamespacesAndAttributeStrides() {
+        val strings = listOf("root","child","p","urn:outer","urn:inner","a","فارسی &")
+        val poolData = ByteArrayOutputStream()
+        val offsets = strings.map { value ->
+            val start = poolData.size(); val bytes = value.toByteArray()
+            poolData.write(value.length); poolData.write(bytes.size); poolData.write(bytes); poolData.write(0); start
+        }
+        val poolSize = 28 + strings.size*4 + poolData.size()
+        val b = ByteBuffer.allocate(4096).order(ByteOrder.LITTLE_ENDIAN)
+        b.putShort(3).putShort(8).putInt(0)
+        b.putShort(1).putShort(28).putInt(poolSize).putInt(strings.size).putInt(0).putInt(0x100).putInt(28+4*strings.size).putInt(0)
+        offsets.forEach { b.putInt(it) }; b.put(poolData.toByteArray())
+        fun node(kind: Int, size: Int) { b.putShort(kind.toShort()).putShort(16).putInt(size).putInt(1).putInt(-1) }
+        fun ns(kind: Int, uri: Int) { node(kind,24); b.putInt(2).putInt(uri) }
+        fun elem(name: Int, uri: Int, typed: Boolean = false) {
+            node(0x102,if (typed) 64 else 36)
+            b.putInt(uri).putInt(name).putShort(if (typed) 24 else 20).putShort(if (typed) 24 else 20)
+            b.putShort(if (typed) 1 else 0).putShort(0).putShort(0).putShort(0)
+            if (typed) b.putInt(0).putInt(uri).putInt(5).putInt(-1).putShort(8).put(0).put(5).putInt(12 shl 8 or 1).putInt(0)
+        }
+        fun end(name: Int,uri: Int) { node(0x103,24); b.putInt(uri).putInt(name) }
+        ns(0x100,3); elem(0,3)
+        ns(0x100,4); elem(1,4,true)
+        node(0x104,28); b.putInt(6).putShort(8).put(0).put(3).putInt(6)
+        end(1,4); ns(0x101,4); elem(1,3); end(1,3); end(0,3); ns(0x101,3)
+        b.putInt(4,b.position())
+        val data = b.array().copyOf(b.position())
+        assertNotNull(NativeBridge.tryToolBytes(NativeTooling.AXML_EVENTS,data))
+        val xml = AxmlDecoder.decode(data)
+        assertEquals(AxmlDecoder.decode(data,false),xml)
+        assertTrue(xml.contains("<p:root xmlns:p=\"urn:outer\""))
+        assertTrue(xml.contains("<p:child xmlns:p=\"urn:inner\" p:a=\"12dip\">فارسی &amp;</p:child>"))
+        assertTrue(xml.contains("<p:child />"))
+        val broken = data.copyOf(data.size-24)
+        ByteBuffer.wrap(broken).order(ByteOrder.LITTLE_ENDIAN).putInt(4,broken.size)
+        assertNull(NativeBridge.tryToolBytes(NativeTooling.AXML_EVENTS,broken))
+        assertTrue(runCatching { AxmlDecoder.decode(broken) }.isFailure)
+        assertTrue(runCatching { AxmlDecoder.decode(broken,false) }.isFailure)
     }
 
     @Test fun il2cppNativeTablesMatchAcrossLayouts() {

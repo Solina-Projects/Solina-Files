@@ -79,6 +79,8 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         30 => crate::text_codec::literal(data, a),
         31 => crate::pdf_bidi::reorder(data, a != 0),
         32 => crate::json_tool::process(data, a),
+        33 => crate::boot_image::info(data),
+        34 => crate::axml::scan(data),
         _ => None,
     }
 }
@@ -758,7 +760,7 @@ fn page_chunk(data: &[u8], mode: i32) -> Option<Vec<u8>> {
 
 // Android binary XML string pool: parse length prefixes and bounds, returning
 // original byte ranges instead of transcoding malformed Unicode differently.
-fn axml_pool(data: &[u8], start: usize, size: usize) -> Option<Vec<u8>> {
+pub(crate) fn axml_pool(data: &[u8], start: usize, size: usize) -> Option<Vec<u8>> {
     let r = Reader { data, le: true };
     let pool = r.at(start, size)?;
     let q = Reader {
@@ -772,11 +774,13 @@ fn axml_pool(data: &[u8], start: usize, size: usize) -> Option<Vec<u8>> {
     if n > 200_000 {
         return None;
     }
+    let style_count = q.u32(12)? as usize;
+    if style_count > 200_000 { return None; }
     let utf8 = q.u32(16)? & 0x100 != 0;
     let base = q.u32(20)? as usize;
     let styles = q.u32(24)? as usize;
     let limit = if styles > 0 { styles } else { size };
-    if base < 28 + n.checked_mul(4)? || base > limit || limit > size {
+    if base < 28 + n.checked_add(style_count)?.checked_mul(4)? || base > limit || limit > size {
         return None;
     }
     let mut out = Vec::with_capacity(4 + n * 8);
@@ -789,8 +793,10 @@ fn axml_pool(data: &[u8], start: usize, size: usize) -> Option<Vec<u8>> {
             Some((a, at + 1))
         }
     };
+    let mut total = 0usize;
     for i in 0..n {
         let pos = base.checked_add(q.u32(28 + i * 4)? as usize)?;
+        if pos >= limit { return None; }
         let (len, at) = if utf8 {
             let (_, p) = len8(pos)?;
             len8(p)?
@@ -805,6 +811,8 @@ fn axml_pool(data: &[u8], start: usize, size: usize) -> Option<Vec<u8>> {
                 (a.checked_mul(2)?, pos + 2)
             }
         };
+        total = total.checked_add(len)?;
+        if total > 32 * 1024 * 1024 { return None; }
         let end = at.checked_add(len)?;
         let terminator = if utf8 { 1 } else { 2 };
         if end.checked_add(terminator)? > limit || !q.at(end, terminator)?.iter().all(|&b| b == 0) {
@@ -857,7 +865,7 @@ fn legacy_boot_header(data: &[u8]) -> Option<Vec<u8>> {
     let version = match field {
         3 | 4 => return None,
         1 if r.u32(1644)? == 1648 => 1,
-        2 if r.u32(1656)? == 1660 => 2,
+        2 if r.u32(1644)? == 1660 => 2,
         _ => 0,
     };
     let page = r.u32(36)?;

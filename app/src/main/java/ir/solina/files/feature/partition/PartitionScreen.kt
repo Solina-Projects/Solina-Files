@@ -220,6 +220,7 @@ private fun BootCard(s: PartitionUiState, vm: PartitionViewModel) {
                 Text(stringResource(R.string.d_sys_part_kernel, Formatters.size(info.kernelSize)), style = MaterialTheme.typography.bodySmall)
                 Text(stringResource(R.string.d_sys_part_ramdisk, Formatters.size(info.ramdiskSize)), style = MaterialTheme.typography.bodySmall)
                 if (info.hasSecond) Text(stringResource(R.string.d_sys_part_second, Formatters.size(info.secondSize)), style = MaterialTheme.typography.bodySmall)
+                if (info.recoveryDtboSize > 0) Text(stringResource(R.string.d_sys_part_dtbo, Formatters.size(info.recoveryDtboSize)), style = MaterialTheme.typography.bodySmall)
                 if (info.hasDtb) Text(stringResource(R.string.d_sys_part_dtb, Formatters.size(info.dtbSize)), style = MaterialTheme.typography.bodySmall)
                 if (info.osVersion.isNotEmpty()) Text(stringResource(R.string.d_sys_part_os_version, info.osVersion), style = MaterialTheme.typography.bodySmall)
                 if (info.name.isNotEmpty()) Text(stringResource(R.string.d_sys_part_name, info.name), style = MaterialTheme.typography.bodySmall)

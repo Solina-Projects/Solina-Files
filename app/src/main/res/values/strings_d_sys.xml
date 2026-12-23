@@ -33,7 +33,7 @@
     <string name="d_sys_part_cmdline">Command line</string>
     <string name="d_sys_part_name">Name: %1$s</string>
     <string name="d_sys_part_no_boot">Boot partition not found on this device</string>
-    <string name="d_sys_part_repack_note">Repacking a v1 image drops its recovery dtbo. Flashing a wrong image can brick the device.</string>
+    <string name="d_sys_part_repack_note">Rebuilt images are unsigned and do not include AVB metadata. Flashing a wrong image can brick the device.</string>
     <string name="d_sys_part_unknown_size">Unknown size</string>
     <string name="d_sys_part_flash_pick">Pick an image file first</string>
     <string name="d_sys_part_err_root">Root is needed for this</string>
@@ -99,4 +99,7 @@
     <string name="d_sys_appops_sms_send">Send SMS</string>
     <string name="d_sys_appops_vibrate">Vibrate</string>
     <string name="d_sys_appops_calendar">Calendar</string>
+    <string name="d_sys_part_dtbo">Recovery DTBO: %1$s</string>
+    <string name="d_sys_part_err_output_exists">Output already exists; move the old output first.</string>
+    <string name="d_sys_part_err_invalid_component">Missing, truncated or invalid boot image component.</string>
 </resources>

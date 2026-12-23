@@ -33,7 +33,7 @@
     <string name="d_sys_part_cmdline">خط فرمان</string>
     <string name="d_sys_part_name">نام: %1$s</string>
     <string name="d_sys_part_no_boot">پارتیشن بوت در این گوشی پیدا نشد</string>
-    <string name="d_sys_part_repack_note">بستن دوباره ایمیج نسخه ۱، بخش recovery dtbo را حذف می‌کند. فلش کردن ایمیج اشتباه می‌تواند گوشی را بریک کند.</string>
+    <string name="d_sys_part_repack_note">ایمیج بازسازی‌شده بدون امضا و اطلاعات AVB است. فلش کردن ایمیج اشتباه می‌تواند دستگاه را از کار بیندازد.</string>
     <string name="d_sys_part_unknown_size">حجم نامشخص</string>
     <string name="d_sys_part_flash_pick">اول یک فایل ایمیج انتخاب کن</string>
     <string name="d_sys_part_err_root">این کار روت می‌خواهد</string>
@@ -99,4 +99,7 @@
     <string name="d_sys_appops_sms_send">ارسال پیامک</string>
     <string name="d_sys_appops_vibrate">لرزش</string>
     <string name="d_sys_appops_calendar">تقویم</string>
+    <string name="d_sys_part_dtbo">ریکاوری DTBO: %1$s</string>
+    <string name="d_sys_part_err_output_exists">مسیر خروجی از قبل وجود دارد؛ ابتدا خروجی قبلی را جابجا کنید.</string>
+    <string name="d_sys_part_err_invalid_component">بخشی از ایمیج بوت وجود ندارد، ناقص است یا ساختار معتبری ندارد.</string>
 </resources>

@@ -33,7 +33,7 @@
     <string name="d_sys_part_cmdline">Командная строка</string>
     <string name="d_sys_part_name">Имя: %1$s</string>
     <string name="d_sys_part_no_boot">Раздел boot на этом устройстве не найден</string>
-    <string name="d_sys_part_repack_note">Повторная сборка образа v1 удаляет recovery dtbo. Прошивка неверного образа может превратить телефон в кирпич.</string>
+    <string name="d_sys_part_repack_note">Пересобранный образ не подписан и не содержит метаданные AVB. Прошивка неверного образа может вывести устройство из строя.</string>
     <string name="d_sys_part_unknown_size">Неизвестный размер</string>
     <string name="d_sys_part_flash_pick">Сначала выберите файл образа</string>
     <string name="d_sys_part_err_root">Для этого нужен root</string>
@@ -99,4 +99,7 @@
     <string name="d_sys_appops_sms_send">Отправка SMS</string>
     <string name="d_sys_appops_vibrate">Вибрация</string>
     <string name="d_sys_appops_calendar">Календарь</string>
+    <string name="d_sys_part_dtbo">Recovery DTBO: %1$s</string>
+    <string name="d_sys_part_err_output_exists">Выходной путь уже существует; сначала переместите старый результат.</string>
+    <string name="d_sys_part_err_invalid_component">Компонент загрузочного образа отсутствует, обрезан или недопустим.</string>
 </resources>

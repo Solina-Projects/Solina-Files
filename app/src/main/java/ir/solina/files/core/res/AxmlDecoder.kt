@@ -4,29 +4,10 @@ import ir.solina.files.core.nativebridge.NativeTooling
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/**
- * Batch B1: decode binary Android XML (AXML) — the format AndroidManifest.xml
- * and every res/<name>.xml file inside an APK is stored in — back to readable XML
- * text. Pure Kotlin, no new dependency.
- *
- * Encoding back to binary AXML is the job of [AxmlCodec] (which already
- * existed); this decoder is its counterpart, so a manifest can be decoded,
- * edited as text and re-encoded.
- *
- * The decoder is intentionally forgiving: unknown chunks are skipped, and a
- * value whose type it does not know is rendered as its raw hex so the
- * document stays readable instead of failing the whole decode.
- */
+/** Bounded binary XML scan with native event planning and scoped text rendering. */
 object AxmlDecoder {
-
-    private const val CHUNK_STRING_POOL = 0x0001
-    private const val CHUNK_RESOURCE_MAP = 0x0180
-    private const val CHUNK_START_NAMESPACE = 0x0100
-    private const val CHUNK_END_NAMESPACE = 0x0101
-    private const val CHUNK_START_ELEMENT = 0x0102
-    private const val CHUNK_END_ELEMENT = 0x0103
-    private const val CHUNK_CDATA = 0x0104
-
+    private const val MAX_ROWS = 200_000
+    private const val MAX_TEXT = 32 * 1024 * 1024
     private const val TYPE_NULL = 0
     private const val TYPE_REFERENCE = 1
     private const val TYPE_ATTRIBUTE = 2
@@ -42,205 +23,220 @@ object AxmlDecoder {
     private const val TYPE_INT_COLOR_ARGB4 = 30
     private const val TYPE_INT_COLOR_RGB4 = 31
 
-    private val RADIX_MULTS = floatArrayOf(1f, 1f / 128f, 1f / 32768f, 1f / 8388608f)
+    private val RADIX_MULTS = floatArrayOf(1f / 256f, 1f / 32768f, 1f / 8388608f, 1f / 2147483648f)
     private val DIMENSION_UNITS = arrayOf("px", "dip", "sp", "pt", "in", "mm")
 
-    fun decode(bytes: ByteArray): String {
-        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        require(buf.remaining() >= 8) { "File too short for binary XML" }
-        val magic = buf.int
-        require(magic == 0x00080003) { "Not binary XML (bad magic 0x${magic.toString(16)})" }
-        buf.int // file size
-        val root = Node("document", null, null)
-        val stack = ArrayDeque<Node>().apply { addLast(root) }
-        var strings = emptyList<String>()
-        val namespaces = LinkedHashMap<String, String>() // uri -> prefix
-        while (buf.remaining() >= 8) {
-            val chunkStart = buf.position()
-            val type = buf.short.toInt() and 0xFFFF
-            buf.short // header size
-            val size = buf.int
-            if (size < 8 || size > bytes.size - chunkStart) break
-            val bodyEnd = chunkStart + size
-            when (type) {
-                CHUNK_STRING_POOL -> strings = readNativeStringPool(bytes, chunkStart, size) ?: readStringPool(buf, chunkStart)
-                CHUNK_RESOURCE_MAP -> Unit // id map, not needed for text
-                CHUNK_START_NAMESPACE -> {
-                    buf.int // line number
-                    buf.int // comment
-                    val prefix = stringAt(strings, buf.int)
-                    val uri = stringAt(strings, buf.int)
-                    if (uri != null) namespaces[uri] = prefix ?: ""
-                }
-                CHUNK_END_NAMESPACE -> {
-                    buf.int; buf.int; buf.int; buf.int
-                }
-                CHUNK_START_ELEMENT -> {
-                    buf.int // line number
-                    buf.int // comment
-                    val ns = stringAt(strings, buf.int)
-                    val name = stringAt(strings, buf.int) ?: "?"
-                    buf.short // attributeStart
-                    buf.short // attributeSize
-                    val attrCount = buf.short.toInt() and 0xFFFF
-                    buf.short // id index
-                    buf.short // class index
-                    buf.short // style index
-                    val attrs = ArrayList<Attr>(attrCount)
-                    repeat(attrCount) {
-                        val aNs = stringAt(strings, buf.int)
-                        val aName = stringAt(strings, buf.int) ?: "?"
-                        val raw = buf.int
-                        buf.short // value size (always 8)
-                        buf.get() // res0
-                        val dataType = buf.get().toInt() and 0xFF
-                        val data = buf.int
-                        val value = valueText(strings, raw, dataType, data)
-                        attrs += Attr(aNs, aName, value)
-                    }
-                    val node = Node(name, ns, attrs)
-                    stack.last().children += node
-                    stack.addLast(node)
-                }
-                CHUNK_END_ELEMENT -> {
-                    buf.int; buf.int
-                    buf.int // ns
-                    buf.int // name
-                    if (stack.size > 1) stack.removeLast()
-                }
-                CHUNK_CDATA -> {
-                    buf.int // line number
-                    buf.int // comment
-                    val raw = buf.int
-                    buf.short // value size
-                    buf.get()
-                    val dataType = buf.get().toInt() and 0xFF
-                    val data = buf.int
-                    val text = valueText(strings, raw, dataType, data)
-                    stack.last().children += Node("#text", null, null, text)
-                }
-                else -> Unit // unknown chunk: skip
-            }
-            buf.position(bodyEnd)
-        }
-        val out = StringBuilder()
-        out.append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
-        for (child in root.children) writeNode(child, namespaces, out, 0)
-        return out.toString()
-    }
-
-    private class Node(
-        val name: String,
-        val ns: String?,
-        val attrs: List<Attr>?,
-        val text: String? = null,
-    ) {
-        val children = ArrayList<Node>()
-    }
-
-    private class Attr(val ns: String?, val name: String, val value: String)
-
-    private fun writeNode(node: Node, namespaces: Map<String, String>, out: StringBuilder, depth: Int) {
-        if (node.name == "#text") {
-            out.append(escapeText(node.text ?: ""))
-            return
-        }
-        val indent = "  ".repeat(depth)
-        out.append(indent).append('<').append(qualifiedName(namespaces, node.ns, node.name))
-        if (depth == 0) {
-            for ((uri, prefix) in namespaces) {
-                if (prefix.isEmpty()) out.append(" xmlns=\"").append(escapeAttr(uri)).append('"')
-                else out.append(" xmlns:").append(prefix).append("=\"").append(escapeAttr(uri)).append('"')
-            }
-        }
-        node.attrs?.forEach { attr ->
-            out.append(' ').append(qualifiedName(namespaces, attr.ns, attr.name))
-                .append("=\"").append(escapeAttr(attr.value)).append('"')
-        }
-        val content = node.children
-        if (content.isEmpty()) {
-            out.append(" />\n")
-            return
-        }
-        if (content.size == 1 && content[0].name == "#text") {
-            out.append('>').append(escapeText(content[0].text ?: "")).append("</")
-                .append(qualifiedName(namespaces, node.ns, node.name)).append(">\n")
-            return
-        }
-        out.append(">\n")
-        for (child in content) writeNode(child, namespaces, out, depth + 1)
-        out.append(indent).append("</").append(qualifiedName(namespaces, node.ns, node.name)).append(">\n")
-    }
-
-    private fun qualifiedName(namespaces: Map<String, String>, ns: String?, name: String): String {
-        if (ns == null) return name
-        val prefix = namespaces[ns] ?: return name
-        return if (prefix.isEmpty()) name else "$prefix:$name"
-    }
-
-    private fun readNativeStringPool(bytes: ByteArray, start: Int, size: Int): List<String>? {
-        val raw = NativeTooling.bytes(NativeTooling.AXML_POOL, bytes, start, size) ?: return null
+    private data class Event(val kind: Int, val body: Int, val end: Int, val attr: Int, val count: Int, val stride: Int)
+    private data class Scan(val pool: Int, val poolSize: Int, val events: List<Event>)
+    private fun ByteBuffer.u16(at: Int) = getShort(at).toInt() and 65535
+    private fun nativeScan(bytes: ByteArray): Scan? {
+        val raw = NativeTooling.bytes(NativeTooling.AXML_EVENTS, bytes) ?: return null
         return runCatching {
             val p = NativeTooling.packet(raw)
-            val charset = when (p.int) { 0 -> Charsets.UTF_16LE; 1 -> Charsets.UTF_8; else -> error("Invalid string pool encoding") }
-            require(p.remaining() % 8 == 0 && p.remaining() / 8 <= 200_000)
-            List(p.remaining() / 8) {
-                if (charset == Charsets.UTF_8) NativeTooling.sourceText(bytes, p, charset)
-                else {
-                    val at = p.int
-                    val len = p.int
-                    require(at >= 0 && len >= 0 && len % 2 == 0 && at <= bytes.size && len <= bytes.size - at)
-                    // Match old readPoolString exactly, including unpaired UTF-16 units.
-                    CharArray(len / 2) { i ->
-                        ((bytes[at + i * 2].toInt() and 255) or ((bytes[at + i * 2 + 1].toInt() and 255) shl 8)).toChar()
-                    }.concatToString()
-                }
+            val pool = p.int; val size = p.int; val n = p.int
+            require(pool >= 0 && size >= 28 && pool <= bytes.size - size && n in 1..MAX_ROWS && p.remaining() == n * 24)
+            var budget = n
+            val events = List(n) {
+                val e = Event(p.int, p.int, p.int, p.int, p.int, p.int)
+                require(e.kind in 0x100..0x104 && e.body >= 0 && e.end <= bytes.size && e.end - e.body >= 8)
+                require(e.count in 0..65535)
+                if (e.kind == 0x102) require(e.stride >= 20 && e.attr >= e.body + 20 && e.attr.toLong() + e.count.toLong() * e.stride <= e.end)
+                budget += e.count; require(budget <= MAX_ROWS)
+                e
             }
+            Scan(pool, size, events)
         }.getOrNull()
     }
 
-    private fun readStringPool(buf: ByteBuffer, chunkStart: Int): List<String> {
-        val stringCount = buf.int
-        require(stringCount in 0..200_000) { "Binary XML string pool limit" }
-        buf.int // style count
-        val flags = buf.int
-        val stringsStart = buf.int
-        buf.int // styles start
-        val utf8 = (flags and 0x100) != 0
-        val offsets = IntArray(stringCount) { if (buf.remaining() >= 4) buf.int else 0 }
-        val base = chunkStart + stringsStart
-        val out = ArrayList<String>(stringCount)
-        for (i in 0 until stringCount) {
-            out += runCatching {
-                val start = base + offsets[i]
-                if (start < 0 || start >= buf.capacity()) "" else readPoolString(buf, start, utf8)
-            }.getOrDefault("")
+    private fun scanJvm(b: ByteBuffer): Scan {
+        require(b.capacity() >= 8 && b.u16(0) == 3)
+        var at = b.u16(2); val limit = b.getInt(4)
+        require(at in 8..limit && limit <= b.capacity())
+        var pool = -1; var poolSize = 0; var budget = 0
+        val events = ArrayList<Event>()
+        while (at < limit) {
+            require(limit - at >= 8)
+            val kind = b.u16(at); val hs = b.u16(at + 2); val size = b.getInt(at + 4)
+            require(hs >= 8 && size >= hs && size <= limit - at)
+            val end = at + size; val body = at + hs
+            when (kind) {
+                1 -> { require(pool < 0 && events.isEmpty()); pool = at; poolSize = size }
+                0x180 -> require(pool >= 0 && (size - hs) % 4 == 0)
+                in 0x100..0x104 -> {
+                    require(pool >= 0 && hs >= 16)
+                    val min = if (kind == 0x102) 20 else if (kind == 0x104) 12 else 8
+                    require(end - body >= min)
+                    var attr = 0; var count = 0; var stride = 0
+                    if (kind == 0x102) {
+                        val start = b.u16(body + 8); stride = b.u16(body + 10); count = b.u16(body + 12)
+                        require(start >= 20 && stride >= 20 && body.toLong() + start + count.toLong() * stride <= end)
+                        attr = body + start
+                    }
+                    budget += 1 + count; require(budget <= MAX_ROWS)
+                    events += Event(kind, body, end, attr, count, stride)
+                }
+            }
+            at = end
         }
-        return out
+        require(pool >= 0)
+        return Scan(pool, poolSize, events)
     }
 
-    private fun readPoolString(buf: ByteBuffer, start: Int, utf8: Boolean): String {
-        val saved = buf.position()
-        try {
-            buf.position(start)
-            return if (utf8) {
-                var len = buf.get().toInt() and 0xFF
-                if (len and 0x80 != 0) len = ((len and 0x7F) shl 8) or (buf.get().toInt() and 0xFF)
-                var byteLen = buf.get().toInt() and 0xFF
-                if (byteLen and 0x80 != 0) byteLen = ((byteLen and 0x7F) shl 8) or (buf.get().toInt() and 0xFF)
-                val bytes = ByteArray(byteLen.coerceAtMost(buf.remaining()))
-                buf.get(bytes)
-                String(bytes, Charsets.UTF_8)
+    /** String pool offsets are bounded within the pool, including terminators and expansion. */
+    private fun strings(bytes: ByteArray, b: ByteBuffer, scan: Scan, native: Boolean): List<String> {
+        val start = scan.pool; val size = scan.poolSize
+        require(size >= 28 && b.u16(start) == 1 && b.u16(start + 2) == 28)
+        val count = b.getInt(start + 8); val styles = b.getInt(start + 12)
+        val utf8 = b.getInt(start + 16) and 0x100 != 0
+        val base = b.getInt(start + 20); val styleAt = b.getInt(start + 24)
+        val limit = if (styleAt == 0) size else styleAt
+        require(count in 0..MAX_ROWS && styles in 0..MAX_ROWS && base >= 28L + (count.toLong() + styles) * 4 && base <= limit && limit <= size)
+        val ranges = if (native) NativeTooling.bytes(NativeTooling.AXML_POOL, bytes, start, size)?.let { NativeTooling.packet(it) } else null
+        if (ranges != null) require(ranges.int == (if (utf8) 1 else 0))
+        var total = 0L
+        return List(count) { i ->
+            var at: Int
+            val len: Int
+            if (ranges != null) {
+                at = ranges.int; len = ranges.int
             } else {
-                var len = buf.short.toInt() and 0xFFFF
-                if (len and 0x8000 != 0) len = ((len and 0x7FFF) shl 16) or (buf.short.toInt() and 0xFFFF)
-                val chars = CharArray(len.coerceAtMost(buf.remaining() / 2))
-                for (i in chars.indices) chars[i] = buf.char
-                String(chars)
+                val relative = b.getInt(start + 28 + i * 4)
+                require(relative >= 0 && relative < limit - base)
+                at = start + base + relative
+                fun len8(): Int {
+                    require(at < start + limit)
+                    val a = b.get(at++).toInt() and 255
+                    if (a < 128) return a
+                    require(at < start + limit)
+                    return ((a and 127) shl 8) or (b.get(at++).toInt() and 255)
+                }
+                if (utf8) { len8(); len = len8() } else {
+                    require(at <= start + limit - 2)
+                    var n = b.u16(at); at += 2
+                    if (n and 0x8000 != 0) {
+                        require(at <= start + limit - 2)
+                        n = ((n and 0x7fff) shl 16) or b.u16(at); at += 2
+                    }
+                    require(n <= MAX_TEXT / 2); len = n * 2
+                }
             }
-        } finally {
-            buf.position(saved)
+            val term = if (utf8) 1 else 2
+            require(at >= start + base && len >= 0 && at.toLong() + len + term <= start + limit)
+            repeat(term) { require(bytes[at + len + it] == 0.toByte()) }
+            total += len; require(total <= MAX_TEXT)
+            if (utf8) String(bytes, at, len, Charsets.UTF_8)
+            else {
+                require(len % 2 == 0)
+                CharArray(len / 2) { b.getChar(at + it * 2) }.concatToString()
+            }
+        }.also { require(ranges == null || !ranges.hasRemaining()) }
+    }
+
+    private data class Ns(val prefix: Int, val uri: Int, val depth: Int)
+    private class Node(val ns: Int, val name: Int, val qname: String, val attrs: List<Pair<String,String>>, val declarations: List<Pair<String,String>>, val text: String? = null) {
+        val children = ArrayList<Node>()
+    }
+
+    fun decode(bytes: ByteArray, native: Boolean = true): String {
+        require(bytes.size <= MAX_TEXT)
+        val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val scan = (if (native) nativeScan(bytes) else null) ?: scanJvm(b)
+        val strings = strings(bytes, b, scan, native)
+        fun index(i: Int, optional: Boolean = false): Int {
+            require(i in strings.indices || optional && i == -1)
+            return i
         }
+        val stack = ArrayDeque<Node>()
+        val active = ArrayList<Ns>()
+        val pending = ArrayList<Ns>()
+        var root: Node? = null
+        var expanded = 0L
+        fun charge(s: String): String { expanded += s.length; require(expanded <= MAX_TEXT); return s }
+        fun prefix(n: Ns) = if (n.prefix == -1) "" else strings[n.prefix]
+        fun qname(ns: Int, name: Int, attr: Boolean = false): String {
+            val local = strings[index(name)]
+            require(local.isNotEmpty())
+            if (index(ns, true) == -1) return charge(local)
+            val seen = HashSet<String>()
+            val found = active.asReversed().firstOrNull { n ->
+                val p = prefix(n)
+                seen.add(p) && strings[n.uri] == strings[ns] && (!attr || p.isNotEmpty())
+            } ?: error("Unbound XML namespace")
+            val p = prefix(found)
+            return charge(if (p.isEmpty()) local else "$p:$local")
+        }
+        fun typed(raw: Int, at: Int, end: Int): String {
+            index(raw, true)
+            require(end - at >= 8 && b.u16(at) in 8..(end - at) && b.get(at + 2) == 0.toByte())
+            val type = b.get(at + 3).toInt() and 255
+            val data = b.getInt(at + 4)
+            if (type == TYPE_STRING) index(data)
+            return charge(valueText(strings, raw, type, data))
+        }
+        for (e in scan.events) {
+            val a = b.getInt(e.body)
+            val c = b.getInt(e.body + 4)
+            when (e.kind) {
+                0x100 -> {
+                    require(active.size < 512)
+                    val n = Ns(index(a, true), index(c), stack.size)
+                    active += n; pending += n
+                }
+                0x101 -> {
+                    require(pending.isEmpty() && active.removeLastOrNull() == Ns(index(a,true), index(c), stack.size))
+                }
+                0x102 -> {
+                    require(stack.size < 128 && pending.all { it.depth == stack.size })
+                    val q = qname(a, c)
+                    val declarations = pending.map { charge(prefix(it)) to charge(strings[it.uri]) }
+                    require(declarations.map { it.first }.distinct().size == declarations.size)
+                    pending.clear()
+                    val attrs = List(e.count) { i ->
+                        val at = e.attr + i * e.stride
+                        qname(b.getInt(at), b.getInt(at + 4), true) to typed(b.getInt(at + 8), at + 12, at + e.stride)
+                    }
+                    require(attrs.map { it.first }.distinct().size == attrs.size)
+                    val node = Node(a, c, q, attrs, declarations)
+                    if (stack.isEmpty()) { require(root == null); root = node } else stack.last().children += node
+                    stack.addLast(node)
+                }
+                0x103 -> {
+                    require(pending.isEmpty())
+                    val n = stack.removeLast()
+                    require(n.ns == a && n.name == c)
+                }
+                0x104 -> {
+                    require(pending.isEmpty() && stack.isNotEmpty())
+                    stack.last().children += Node(-1,-1,"",emptyList(),emptyList(), typed(a,e.body+4,e.end))
+                }
+            }
+        }
+        require(stack.isEmpty() && active.isEmpty() && pending.isEmpty())
+        val out = StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
+        writeNode(requireNotNull(root), out, 0, true)
+        return out.toString()
+    }
+
+    private fun writeNode(node: Node, out: StringBuilder, depth: Int, pretty: Boolean) {
+        require(out.length <= MAX_TEXT)
+        if (node.text != null) { out.append(escapeText(node.text)); return }
+        val indent = if (pretty) "  ".repeat(depth) else ""
+        out.append(indent).append('<').append(node.qname)
+        node.declarations.forEach { (p,u) ->
+            out.append(" xmlns"); if (p.isNotEmpty()) out.append(':').append(p)
+            out.append("=\"").append(escapeAttr(u)).append('"')
+        }
+        node.attrs.forEach { (name,value) -> out.append(' ').append(name).append("=\"").append(escapeAttr(value)).append('"') }
+        if (node.children.isEmpty()) out.append(" />")
+        else {
+            val nestedPretty = pretty && node.children.none { it.text != null }
+            out.append('>'); if (nestedPretty) out.append('\n')
+            for (child in node.children) writeNode(child,out,depth+1,nestedPretty)
+            if (nestedPretty) out.append(indent)
+            out.append("</").append(node.qname).append('>')
+        }
+        if (pretty) out.append('\n')
+        require(out.length <= MAX_TEXT)
     }
 
     private fun stringAt(strings: List<String>, index: Int): String? =
@@ -255,20 +251,20 @@ object AxmlDecoder {
             TYPE_DIMENSION -> complexToString(data, DIMENSION_UNITS, isFraction = false)
             TYPE_FRACTION -> complexToString(data, arrayOf("%", "%p"), isFraction = true)
             TYPE_INT_DEC -> data.toString()
-            TYPE_INT_HEX -> "0x" + data.toString(16)
+            TYPE_INT_HEX -> "0x" + data.toUInt().toString(16)
             TYPE_INT_BOOLEAN -> if (data != 0) "true" else "false"
             TYPE_INT_COLOR_ARGB8, TYPE_INT_COLOR_RGB8, TYPE_INT_COLOR_ARGB4, TYPE_INT_COLOR_RGB4 ->
                 String.format("#%08x", data)
             TYPE_NULL -> if (raw >= 0) stringAt(strings, raw) ?: "" else ""
-            else -> if (raw >= 0) stringAt(strings, raw) ?: "0x" + data.toString(16)
-            else "0x" + data.toString(16)
+            else -> if (raw >= 0) stringAt(strings, raw) ?: "0x" + data.toUInt().toString(16)
+            else "0x" + data.toUInt().toString(16)
         }
     }
 
     private fun complexToString(data: Int, units: Array<String>, isFraction: Boolean): String {
         val mantissa = data and -256 // top 24 bits
         val radix = (data shr 4) and 0x3
-        val value = mantissa * RADIX_MULTS[radix]
+        val value = mantissa * RADIX_MULTS[radix] * if (isFraction) 100 else 1
         val unit = units.getOrNull(data and 0xF) ?: ""
         return trimFloat(value) + unit
     }

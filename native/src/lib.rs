@@ -24,6 +24,8 @@ mod rar;
 mod search;
 mod name_match;
 mod tooling;
+mod axml;
+mod boot_image;
 mod arm64;
 mod pdf_lexer;
 mod pdf_xref;
@@ -185,6 +187,25 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolI
         Some(result.into_raw())
     };
     run().unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolBootRepack(
+    mut env: JNIEnv,
+    _this: JObject,
+    dir: JString,
+    stage: JString,
+) -> jint {
+    let Some(dir) = java_string(&mut env, &dir) else {
+        return -1;
+    };
+    let Some(stage) = java_string(&mut env, &stage) else {
+        return -1;
+    };
+    match boot_image::repack(std::path::Path::new(&dir), std::path::Path::new(&stage)) {
+        Ok(()) => 0,
+        Err(_) => -1,
+    }
 }
 
 fn null_bytes() -> jbyteArray {
