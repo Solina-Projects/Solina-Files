@@ -121,6 +121,8 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // x86 has only transitive libraries, not Solina JNI or PDFium.
+            excludes += "**/x86/*.so"
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"

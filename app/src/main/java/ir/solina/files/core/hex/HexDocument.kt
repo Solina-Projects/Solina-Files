@@ -58,8 +58,10 @@ class HexDocument(
 
     fun write(offset: Long, bytes: ByteArray): Boolean {
         synchronized(lock) {
-            if (bytes.isEmpty() || offset < 0 || offset + bytes.size > source.size) return false
+            val total = source.size
+            if (bytes.isEmpty() || offset < 0 || offset > total || bytes.size.toLong() > total - offset) return false
             val before = read(offset, bytes.size)
+            if (before.size != bytes.size) return false
             if (before.contentEquals(bytes)) return true
             applyRaw(offset, bytes)
             undoStack.addLast(Edit(offset, before, bytes.copyOf()))
@@ -129,7 +131,7 @@ class HexDocument(
             while (count < limit) {
                 val hit = find(pattern, pos, forward = true)
                 if (hit < 0) break
-                write(hit, replacement)
+                if (!write(hit, replacement)) break
                 count++
                 pos = hit + pattern.size
             }

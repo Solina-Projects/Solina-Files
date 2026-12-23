@@ -38,10 +38,15 @@ class ChannelByteSource(
     override fun write(offset: Long, data: ByteArray) {
         synchronized(channel) {
             if (!isWritable) throw IOException(tr(R.string.hex_file_read_only))
-            if (offset < 0 || offset + data.size > channel.size()) throw IOException(tr(R.string.hex_write_past_end))
+            val total = channel.size()
+            if (offset < 0 || offset > total || data.size.toLong() > total - offset) throw IOException(tr(R.string.hex_write_past_end))
             val buf = ByteBuffer.wrap(data)
             var pos = offset
-            while (buf.hasRemaining()) pos += channel.write(buf, pos)
+            while (buf.hasRemaining()) {
+                val n = channel.write(buf, pos)
+                if (n <= 0) throw IOException(tr(R.string.hex_native_write_failed))
+                pos += n
+            }
             channel.force(false)
         }
     }

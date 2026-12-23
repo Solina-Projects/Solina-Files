@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import android.system.Os
 import android.system.OsConstants
 import android.webkit.MimeTypeMap
+import androidx.annotation.RequiresApi
 import ir.solina.files.core.nativebridge.NativeBridge
 import java.io.File
 import java.io.FileOutputStream
@@ -35,6 +36,7 @@ internal class DownloadPublication(private val context: Context, directory: File
     }
 
     private data class MediaRow(val name: String, val pending: Boolean)
+    @RequiresApi(Build.VERSION_CODES.Q)
     private fun mediaRowOrMissing(uri: Uri): MediaRow? {
         val columns = arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.IS_PENDING,
             MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.OWNER_PACKAGE_NAME)
@@ -46,8 +48,10 @@ internal class DownloadPublication(private val context: Context, directory: File
         } ?: throw IOException("download destination")
     }
 
+    @RequiresApi(Build.VERSION_CODES.Q)
     private fun mediaRow(uri: Uri): MediaRow = mediaRowOrMissing(uri) ?: throw IOException("download destination missing")
 
+    @RequiresApi(Build.VERSION_CODES.Q)
     private fun publishMedia(
         item: DownloadItem, journal: DownloadJournal, checkpoint: DownloadCheckpoint,
         active: () -> Unit, record: (DownloadItem) -> Unit,

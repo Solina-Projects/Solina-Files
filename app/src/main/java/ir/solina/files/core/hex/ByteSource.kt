@@ -50,7 +50,8 @@ class FileChannelByteSource(file: File) : ByteSource {
     override fun write(offset: Long, data: ByteArray) {
         synchronized(raf) {
             if (!isWritable) throw IOException(tr(R.string.hex_file_read_only))
-            if (offset < 0 || offset + data.size > raf.length()) throw IOException(tr(R.string.hex_write_past_end))
+            val total = raf.length()
+            if (offset < 0 || offset > total || data.size.toLong() > total - offset) throw IOException(tr(R.string.hex_write_past_end))
             raf.seek(offset)
             raf.write(data)
             raf.fd.sync()
