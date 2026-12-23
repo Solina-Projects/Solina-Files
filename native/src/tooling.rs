@@ -67,6 +67,13 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         18 => crate::il2cpp::rows(data, a, b),
         19 => legacy_boot_header(data),
         20 => crate::payload::manifest(data),
+        21 => crate::pdf_lexer::parse_object(data, a != 0),
+        22 => crate::pdf_lexer::render_object(data),
+        23 => crate::pdf_xref::stream(data),
+        24 => crate::pdf_xref::repair(data, usize::try_from(a).ok()?),
+        25 => crate::pdf_xref::classic(data),
+        26 => crate::office::extract(data, a),
+        27 => crate::svg_path::parse(data),
         _ => None,
     }
 }

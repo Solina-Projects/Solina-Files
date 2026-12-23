@@ -29,6 +29,13 @@ internal object NativeTooling {
     const val IL2CPP_ROWS = 18
     const val BOOT_LEGACY = 19
     const val PAYLOAD = 20
+    const val PDF_OBJECT = 21
+    const val PDF_RENDER = 22
+    const val PDF_XREF = 23
+    const val PDF_REPAIR = 24
+    const val PDF_XREF_WRITE = 25
+    const val OFFICE_XML = 26
+    const val SVG_PATH = 27
     val enabled: Boolean get() = BuildConfig.NATIVE_TOOLING && NativeBridge.available
     const val LINE_ENDING = 1
     const val CONVERT_ENDINGS = 2

@@ -26,6 +26,9 @@ mod name_match;
 mod tooling;
 mod arm64;
 mod pdf_lexer;
+mod pdf_xref;
+mod office;
+mod svg_path;
 mod il2cpp;
 mod payload;
 

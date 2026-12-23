@@ -13,6 +13,15 @@ import ir.solina.files.core.archive.PayloadBin
 import java.security.MessageDigest
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream
 import org.apache.commons.compress.compressors.xz.XZCompressorOutputStream
+import ir.solina.files.core.pdf.PdfNativeObjects
+import ir.solina.files.core.pdf.PdfNativeIndex
+import ir.solina.files.core.pdf.PdfFile
+import ir.solina.files.core.pdf.PdfWriter
+import ir.solina.files.core.pdf.PdfObject
+import ir.solina.files.core.docs.OfficePreview
+import ir.solina.files.core.docs.SvgPathCodec
+import java.util.zip.ZipOutputStream
+import java.util.zip.ZipEntry
 import ir.solina.files.core.pdf.PdfLexer
 import ir.solina.files.core.pdf.BytesSource
 import ir.solina.files.core.pdf.Token
@@ -403,6 +412,133 @@ class NativeToolingTest {
         val outOfBounds = make("bounds.bin", field(3,4096) + part("bad",4096,
             listOf(op(PayloadBin.OP_REPLACE, 4000, plain, 0))), plain)
         assertTrue(runCatching { PayloadBin.parse(outOfBounds) }.isFailure)
+    }
+
+
+    @Test fun pdfObjectTreesAndWriterMatchJvm() {
+        fun encode(value: PdfObject): ByteArray = PdfNativeObjects.encode(value)!!
+        val rng = Random(53)
+        val inputs = listOf(
+            "<< /Type /Catalog /Pages 2 0 R /X [1 -2.0 .3 true false null (A\\nB) <F F 3>] /X /Last >>",
+            "[1 0 R 10 -2 R << /A /#FF /B (escaped\\053) >>]",
+            "<< /A [1 2 stream", "[] endobj", "/#41#20B", "1 2 R", "1 endobj", "(unfinished"
+        ).map { it.toByteArray(Charsets.ISO_8859_1) } + List(300) {
+            ByteArray(rng.nextInt(300)).also(rng::nextBytes)
+        }
+        for (input in inputs) {
+            val jvm = PdfLexer(BytesSource(input), native = false)
+            val a = jvm.readObject()
+            val raw = NativeBridge.tryToolBytes(21, input, 1)
+            assertNotNull("native object packet", raw)
+            val b = PdfNativeObjects.decode(raw!!, input.size)!!
+            assertEquals(jvm.position, b.consumed.toLong())
+            assertArrayEquals(encode(a), encode(b.value))
+            val direct = NativeBridge.tryToolBytes(22, encode(a))!!
+            val body = ByteArrayOutputStream().also { out ->
+                val w = PdfWriter(out, native = false)
+                w.write(1, a)
+                w.finish(1, 2, byteArrayOf())
+            }.toByteArray()
+            val start = "1 0 obj\n".length
+            assertArrayEquals(body.copyOfRange(start, start + direct.size), direct)
+            assertEquals("\nendobj\n", String(body.copyOfRange(start + direct.size, start + direct.size + 8), Charsets.US_ASCII))
+        }
+        fun doc(native: Boolean): ByteArray {
+            val out = ByteArrayOutputStream()
+            val w = PdfWriter(out, native)
+            fun write(n: Int, value: String) = w.write(n, PdfLexer(BytesSource(value.toByteArray()), native = false).readObject())
+            w.header("1.7")
+            write(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            write(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            write(3, "<< /Type /Page /Parent 2 0 R >>")
+            w.finish(1, 5, byteArrayOf(123, -1))
+            return out.toByteArray()
+        }
+        val pdf = doc(false)
+        assertArrayEquals(pdf, doc(true))
+        val broken = String(pdf, Charsets.ISO_8859_1).replace(Regex("startxref\\n[0-9]+"), "startxref\n0").toByteArray(Charsets.ISO_8859_1)
+        for (file in listOf(pdf, broken)) {
+            for (native in listOf(false, true)) {
+                PdfFile.open(BytesSource(file), native = native).use {
+                    val page = it.pages().single()
+                    assertEquals(3, page.ref.number)
+                    assertArrayEquals(encode(PdfLexer(BytesSource("[0 0 612 792]".toByteArray()), native = false).readObject()),
+                        encode(page.dictionary["MediaBox"]!!))
+                }
+            }
+        }
+        assertEquals(listOf(PdfNativeIndex.Row(1, 1, 42, 0), PdfNativeIndex.Row(2, 2, 9, 3)),
+            PdfNativeIndex.stream(listOf(1, 2, 1), listOf(0, 3), byteArrayOf(0,0,0,-1,1,0,42,0,2,0,9,3)))
+        assertEquals("0000000042 00000 n\r\n0000000000 65535 f\r\n",
+            String(PdfNativeIndex.classic(longArrayOf(42, -1))!!, Charsets.US_ASCII))
+        val repair = "a12 0 obj 3 2 object 4\r\n5 obj trailer"
+        val rows = PdfNativeIndex.repair(repair.toByteArray(), repair.length)!!
+        assertEquals(listOf(12,4), rows.rows.map { it.number })
+        assertEquals(listOf(repair.indexOf("trailer")), rows.trailers)
+    }
+
+    @Test fun officePreviewNativeMatchesJvm() {
+        val props = "<r><title>سولینا &amp; PDF</title><creator>A</creator></r>"
+        val doc = "<w:document xmlns:w='urn:w'><w:p><w:t>سلام &amp; 🙂</w:t><w:tab/><w:t>A</w:t></w:p><w:p><![CDATA[second]]></w:p></w:document>"
+        val shared = "<sst><si><t>سلام</t></si><si><t>🙂</t></si></sst>"
+        val sheet = "<sheet><c><v>99</v></c><row><c t='s'><v>0</v></c><c><v>42</v></c></row><row><c t='s'><v>1</v></c></row></sheet>"
+        val slide = "<p:sld xmlns:p='urn:p' xmlns:a='urn:a'><a:p><a:r><a:t>سلام</a:t></a:r></a:p></p:sld>"
+        val odf = "<office:document xmlns:office='urn:office' xmlns:text='urn:text'><text:p>سلام &amp; A</text:p><text:p>دوم</text:p></office:document>"
+        fun file(ext: String, entries: Map<String,String>): java.io.File = temp.newFile("example.$ext").also { f ->
+            ZipOutputStream(f.outputStream()).use { z ->
+                for ((name, value) in entries + ("docProps/core.xml" to props)) {
+                    z.putNextEntry(ZipEntry(name)); z.write(value.toByteArray()); z.closeEntry()
+                }
+            }
+        }
+        val fixtures = listOf(
+            file("docx", mapOf("word/document.xml" to doc)) to listOf("سلام & 🙂\tA", "second"),
+            file("xlsx", mapOf("xl/sharedStrings.xml" to shared, "xl/worksheets/sheet1.xml" to sheet)) to listOf("سلام\t42", "🙂"),
+            file("pptx", mapOf("ppt/slides/slide1.xml" to slide)) to listOf("سلام"),
+        ) + listOf("odt","ods","odp").map { file(it, mapOf("content.xml" to odf)) to listOf("سلام & A","دوم") }
+        for ((f, expected) in fixtures) {
+            val a = OfficePreview.read(f, native = false)
+            val b = OfficePreview.read(f)
+            assertNull(a.note); assertEquals(expected, a.textLines); assertEquals(a, b)
+            assertEquals("سولینا & PDF", b.title)
+        }
+        for ((xml, mode) in listOf(props to 0, doc to 1, shared to 2, slide to 4, odf to 5))
+            assertNotNull(NativeBridge.tryToolBytes(26, xml.toByteArray(), mode))
+        // XPP3's old host parser truncates supplementary numeric references.
+        // Test the correct Unicode scalar directly on real JNI, independently.
+        val numeric = NativeBridge.tryToolBytes(26, "<r><p>&#x1F642;</p></r>".toByteArray(), 1)!!
+        val packet = NativeTooling.packet(numeric)
+        assertEquals(1, packet.int)
+        assertEquals("🙂", String(ByteArray(packet.int).also { packet.get(it) }, Charsets.UTF_8))
+        val x = "<!DOCTYPE x [<!ENTITY z 'x'>]><x>&z;</x>"
+        assertNull(NativeBridge.tryToolBytes(26, x.toByteArray(), 1))
+        assertNull(NativeBridge.tryToolBytes(26, "<x><p></x>".toByteArray(), 1))
+    }
+
+    @Test fun svgPathNativeParityAndArcs() {
+        val rng = Random(8)
+        val paths = listOf("M1,2 3,4 l5-6 H9 v10 Q5,6 7,8 t2,3 C1,2 3,4 5,6 s3,4 5,6 z",
+            "m0 0 l1e2 -.5 L3.2.7 z") + List(200) {
+            "M 0 0 " + List(20) {
+                val n = rng.nextInt(100) - 50
+                "l$n $n h$n v$n q$n $n $n $n t$n $n "
+            }.joinToString("") + "z"
+        }
+        for (path in paths) {
+            assertNotNull(NativeBridge.tryToolBytes(27, path.toByteArray()))
+            val a = SvgPathCodec.parse(path, linkedSetOf(), native = false)
+            val b = SvgPathCodec.parse(path, linkedSetOf())
+            assertEquals(a.map { it.cmd }, b.map { it.cmd })
+            a.zip(b).forEach { (x,y) -> assertArrayEquals(x.pts, y.pts, 0f) }
+        }
+        val arc = "M 10 0 A 10 10 0 0 1 0 10"
+        assertNotNull(NativeBridge.tryToolBytes(27, arc.toByteArray()))
+        val warnings = linkedSetOf<String>()
+        val b = SvgPathCodec.parse(arc, warnings)
+        assertTrue(warnings.isEmpty()); assertEquals(listOf('M','C'), b.map { it.cmd })
+        assertArrayEquals(floatArrayOf(10f, 5.522847f, 5.522847f, 10f, 0f, 10f), b.last().pts, 0.0001f)
+        assertEquals('L', SvgPathCodec.parse(arc, warnings, native = false).last().cmd)
+        assertFalse(warnings.isEmpty())
     }
 
 }

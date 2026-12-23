@@ -16,7 +16,8 @@ sources=(
     "$core"/image/{PngChunks,ImageLimits}.kt
     "$core"/media/FontInfo.kt
     "$core"/native/{ElfFile,Arm64Disassembler}.kt
-    "$core"/pdf/{PdfFilters,PdfLexer,PdfObjects}.kt
+    "$core"/pdf/{PdfFilters,PdfLexer,PdfObjects,PdfNativeObjects,PdfNativeIndex,PdfFile,PdfWriter,PdfSecurity}.kt
+    "$core"/docs/{OfficePreview,SvgPathCodec}.kt
     "$core"/res/AxmlDecoder.kt
     "$core"/sys/BootImage.kt
     "$core"/text/{TextEncoding,TextPager}.kt

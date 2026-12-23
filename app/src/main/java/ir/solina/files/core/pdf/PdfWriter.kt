@@ -4,7 +4,7 @@ import ir.solina.files.R
 import ir.solina.files.core.i18n.tr
 import java.io.OutputStream
 
-class PdfWriter(output: OutputStream) {
+class PdfWriter(output: OutputStream, private val native: Boolean = true) {
 
     private val out = CountingStream(output.buffered(64 * 1024))
     private val offsets = HashMap<Int, Long>()
@@ -53,12 +53,23 @@ class PdfWriter(output: OutputStream) {
     }
 
     fun finish(root: Int, size: Int, id: ByteArray) {
+        require(size > 0)
+        if (offsets.values.any { it !in 0..9_999_999_999L }) throw PdfException("Classic xref offset out of range")
         val xref = out.count
         text("xref\n0 $size\n")
         text("0000000000 65535 f\r\n")
-        for (n in 1 until size) {
-            val offset = offsets[n]
-            if (offset == null) text("0000000000 65535 f\r\n") else text(String.format(java.util.Locale.ROOT, "%010d 00000 n\r\n", offset))
+        var first = 1
+        while (first < size) {
+            val count = minOf(4096, size - first)
+            val batch = LongArray(count) { offsets[first + it] ?: -1L }
+            if (batch.any { it < -1 || it > 9_999_999_999L }) throw PdfException("Classic xref offset out of range")
+            val encoded = if (native) PdfNativeIndex.classic(batch) else null
+            if (encoded != null) out.write(encoded)
+            else for (offset in batch) {
+                if (offset == -1L) text("0000000000 65535 f\r\n")
+                else text(String.format(java.util.Locale.ROOT, "%010d 00000 n\r\n", offset))
+            }
+            first += count
         }
         text("trailer\n")
         val hex = PdfString(id, hex = true)
@@ -82,6 +93,11 @@ class PdfWriter(output: OutputStream) {
     private fun text(s: String) = out.write(s.toByteArray(Charsets.ISO_8859_1))
 
     private fun value(obj: PdfObject) {
+        if (native) PdfNativeObjects.render(obj)?.let { out.write(it); return }
+        valueJvm(obj)
+    }
+
+    private fun valueJvm(obj: PdfObject) {
         when (obj) {
             PdfNull -> text("null")
             is PdfBoolean -> text(if (obj.value) "true" else "false")
@@ -93,7 +109,7 @@ class PdfWriter(output: OutputStream) {
                 text("[")
                 obj.items.forEachIndexed { i, item ->
                     if (i > 0) text(" ")
-                    value(item)
+                    valueJvm(item)
                 }
                 text("]")
             }
@@ -102,11 +118,11 @@ class PdfWriter(output: OutputStream) {
                 for ((k, v) in obj.entries) {
                     name(k)
                     text(" ")
-                    value(v)
+                    valueJvm(v)
                 }
                 text(">>")
             }
-            is PdfStream -> value(obj.dictionary)
+            is PdfStream -> valueJvm(obj.dictionary)
         }
     }
 

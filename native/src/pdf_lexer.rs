@@ -277,3 +277,298 @@ mod tests {
         assert_eq!(p.len(), 17);
     }
 }
+
+// Object packets use a deliberately tiny tagged tree format. All scalar
+// strings remain raw Latin-1 bytes, including names with # escapes.
+const OBJ_NULL: u8 = 0;
+const OBJ_FALSE: u8 = 1;
+const OBJ_TRUE: u8 = 2;
+const OBJ_NUM: u8 = 3;
+const OBJ_NAME: u8 = 4;
+const OBJ_STR: u8 = 5;
+const OBJ_HEX: u8 = 6;
+const OBJ_REF: u8 = 7;
+const OBJ_ARRAY: u8 = 8;
+const OBJ_DICT: u8 = 9;
+const MAX_NODES: usize = 32_768;
+const MAX_DEPTH: usize = 200;
+fn int_out(out: &mut Vec<u8>, v: u32) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+fn sized_out(out: &mut Vec<u8>, value: &[u8]) {
+    int_out(out, value.len() as u32);
+    out.extend_from_slice(value);
+}
+fn stop_word(t: &(u32, Vec<u8>)) -> bool {
+    t.0 == WORD
+        && matches!(
+            t.1.as_slice(),
+            b"endobj" | b"stream" | b"endstream" | b"obj" | b"xref" | b"trailer" | b"startxref"
+        )
+}
+fn nonnegative(t: &(u32, Vec<u8>)) -> Option<u32> {
+    if t.0 != NUM {
+        return None;
+    }
+    let n: i32 = std::str::from_utf8(&t.1).ok()?.parse().ok()?;
+    u32::try_from(n).ok()
+}
+fn object(s: &mut Scanner<'_>, out: &mut Vec<u8>, depth: usize, budget: &mut usize) -> Option<()> {
+    if depth > MAX_DEPTH || *budget == 0 {
+        return None;
+    }
+    *budget -= 1;
+    let t = s.token()?;
+    match t.0 {
+        NUM => {
+            if let Some(first) = nonnegative(&t) {
+                let save = s.at;
+                if let Some(generation) = nonnegative(&s.token()?) {
+                    let third = s.token()?;
+                    if third.0 == WORD && third.1 == b"R" {
+                        out.push(OBJ_REF);
+                        int_out(out, first);
+                        int_out(out, generation);
+                        return Some(());
+                    }
+                }
+                s.at = save;
+            }
+            out.push(OBJ_NUM);
+            sized_out(out, &t.1);
+        }
+        NAME => {
+            out.push(OBJ_NAME);
+            sized_out(out, &t.1);
+        }
+        LITERAL | HEX => {
+            out.push(if t.0 == HEX { OBJ_HEX } else { OBJ_STR });
+            sized_out(out, &t.1);
+        }
+        ARRAY_OPEN => {
+            out.push(OBJ_ARRAY);
+            let count_at = out.len();
+            int_out(out, 0);
+            let mut count = 0u32;
+            loop {
+                let save = s.at;
+                let next = s.token()?;
+                if matches!(next.0, ARRAY_CLOSE | END | DICT_CLOSE) {
+                    break;
+                }
+                s.at = save;
+                if stop_word(&next) {
+                    break;
+                }
+                object(s, out, depth + 1, budget)?;
+                count += 1;
+            }
+            out[count_at..count_at + 4].copy_from_slice(&count.to_le_bytes());
+        }
+        DICT_OPEN => {
+            out.push(OBJ_DICT);
+            let count_at = out.len();
+            int_out(out, 0);
+            let mut count = 0u32;
+            loop {
+                let save = s.at;
+                let key = s.token()?;
+                if matches!(key.0, DICT_CLOSE | END) {
+                    break;
+                }
+                if key.0 == NAME {
+                    let value_start = s.at;
+                    let v = s.token()?;
+                    if v.0 == DICT_CLOSE {
+                        if *budget == 0 {
+                            return None;
+                        }
+                        *budget -= 1;
+                        sized_out(out, &key.1);
+                        out.push(OBJ_NULL);
+                        count += 1;
+                        break;
+                    }
+                    s.at = value_start;
+                    if stop_word(&v) {
+                        break;
+                    }
+                    sized_out(out, &key.1);
+                    object(s, out, depth + 1, budget)?;
+                    count += 1;
+                } else if stop_word(&key) {
+                    s.at = save;
+                    break;
+                }
+            }
+            out[count_at..count_at + 4].copy_from_slice(&count.to_le_bytes());
+        }
+        WORD if t.1 == b"true" => out.push(OBJ_TRUE),
+        WORD if t.1 == b"false" => out.push(OBJ_FALSE),
+        _ => out.push(OBJ_NULL),
+    }
+    Some(())
+}
+/// Parse one object; no partial tree is returned at a non-EOF window edge.
+/// First four bytes of the packet are the precise consumed byte count.
+pub fn parse_object(data: &[u8], eof: bool) -> Option<Vec<u8>> {
+    if data.len() > MAX_WINDOW {
+        return None;
+    }
+    let mut s = Scanner {
+        bytes: data,
+        at: 0,
+        eof,
+    };
+    let mut out = vec![0; 4];
+    let mut budget = MAX_NODES;
+    object(&mut s, &mut out, 0, &mut budget)?;
+    out[..4].copy_from_slice(&(s.at as u32).to_le_bytes());
+    Some(out)
+}
+
+struct Packet<'a> {
+    data: &'a [u8],
+    at: usize,
+    budget: usize,
+}
+impl<'a> Packet<'a> {
+    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
+        let end = self.at.checked_add(n)?;
+        let b = self.data.get(self.at..end)?;
+        self.at = end;
+        Some(b)
+    }
+    fn int(&mut self) -> Option<u32> {
+        Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+    fn sized(&mut self) -> Option<&'a [u8]> {
+        let n = self.int()? as usize;
+        self.take(n)
+    }
+}
+const HEX_DIGITS: &[u8; 16] = b"0123456789ABCDEF";
+const MAX_RENDER: usize = 4 * 1024 * 1024;
+fn hex_out(out: &mut Vec<u8>, c: u8) {
+    out.push(HEX_DIGITS[(c >> 4) as usize]);
+    out.push(HEX_DIGITS[(c & 15) as usize]);
+}
+fn name_out(out: &mut Vec<u8>, name: &[u8]) {
+    out.push(b'/');
+    for &c in name {
+        if !(0x21..=0x7e).contains(&c) || c == b'#' || delimiter(c) {
+            out.push(b'#');
+            hex_out(out, c);
+        } else {
+            out.push(c);
+        }
+    }
+}
+fn render(p: &mut Packet<'_>, out: &mut Vec<u8>, depth: usize) -> Option<()> {
+    if depth > MAX_DEPTH || p.budget == 0 || out.len() > MAX_RENDER {
+        return None;
+    }
+    p.budget -= 1;
+    match p.take(1)?[0] {
+        OBJ_NULL => out.extend_from_slice(b"null"),
+        OBJ_FALSE => out.extend_from_slice(b"false"),
+        OBJ_TRUE => out.extend_from_slice(b"true"),
+        OBJ_NUM => out.extend_from_slice(p.sized()?),
+        OBJ_NAME => name_out(out, p.sized()?),
+        OBJ_REF => {
+            let n = p.int()? as i32;
+            let g = p.int()? as i32;
+            out.extend_from_slice(format!("{n} {g} R").as_bytes());
+        }
+        OBJ_STR => {
+            out.push(b'(');
+            for &c in p.sized()? {
+                match c {
+                    b'\\' | b'(' | b')' => {
+                        out.push(b'\\');
+                        out.push(c);
+                    }
+                    13 => out.extend_from_slice(b"\\r"),
+                    10 => out.extend_from_slice(b"\\n"),
+                    _ => out.push(c),
+                }
+            }
+            out.push(b')');
+        }
+        OBJ_HEX => {
+            out.push(b'<');
+            for &c in p.sized()? {
+                hex_out(out, c);
+            }
+            out.push(b'>');
+        }
+        OBJ_ARRAY => {
+            let n = p.int()?;
+            if n as usize > p.budget {
+                return None;
+            }
+            out.push(b'[');
+            for i in 0..n {
+                if i != 0 {
+                    out.push(b' ');
+                }
+                render(p, out, depth + 1)?;
+            }
+            out.push(b']');
+        }
+        OBJ_DICT => {
+            let n = p.int()?;
+            if n as usize > p.budget {
+                return None;
+            }
+            out.extend_from_slice(b"<<");
+            for _ in 0..n {
+                name_out(out, p.sized()?);
+                out.push(b' ');
+                render(p, out, depth + 1)?;
+            }
+            out.extend_from_slice(b">>");
+        }
+        _ => return None,
+    }
+    (out.len() <= MAX_RENDER).then_some(())
+}
+pub fn render_object(data: &[u8]) -> Option<Vec<u8>> {
+    if data.len() > 1024 * 1024 {
+        return None;
+    }
+    let mut p = Packet {
+        data,
+        at: 0,
+        budget: MAX_NODES,
+    };
+    let mut out = Vec::new();
+    render(&mut p, &mut out, 0)?;
+    (p.at == data.len()).then_some(out)
+}
+
+#[cfg(test)]
+mod object_tests {
+    use super::*;
+    #[test]
+    fn object_roundtrip_and_window_edges() {
+        let data = b"<< /A#20B [1 2 R -3 (a\\n) <F> true false null] /Z << /X 9 >> >>";
+        let packet = parse_object(data, true).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(packet[..4].try_into().unwrap()) as usize,
+            data.len()
+        );
+        assert_eq!(
+            render_object(&packet[4..]).unwrap(),
+            b"<</A#20B [1 2 R -3 (a\\n) <F0> true false null]/Z <</X 9>>>>"
+        );
+        assert!(parse_object(b"<< /Length 4", false).is_none());
+        assert!(render_object(&packet[4..packet.len() - 1]).is_none());
+    }
+    #[test]
+    fn recursive_limit_and_recovery() {
+        assert!(parse_object(&[b'['; 250], true).is_none());
+        let p = parse_object(b"<< /Missing >> stream", true).unwrap();
+        assert_eq!(render_object(&p[4..]).unwrap(), b"<</Missing null>>");
+    }
+}

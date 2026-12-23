@@ -3,10 +3,12 @@ package ir.solina.files.core.pdf
 import ir.solina.files.R
 import ir.solina.files.core.i18n.tr
 import java.io.Closeable
+import ir.solina.files.core.nativebridge.NativeBridge
+import ir.solina.files.core.nativebridge.NativeTooling
 
 data class PdfPage(val ref: PdfReference, val dictionary: PdfDictionary)
 
-class PdfFile private constructor(private val source: PdfSource, val version: String, private val password: String) : Closeable {
+class PdfFile private constructor(private val source: PdfSource, val version: String, private val password: String, private val native: Boolean) : Closeable {
 
     private sealed interface Entry {
         data class InFile(val offset: Long, val generation: Int) : Entry
@@ -74,7 +76,9 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
     fun streamBytes(stream: PdfStream): ByteArray = when (val d = stream.data) {
         is StreamData.Bytes -> d.bytes
         is StreamData.Range -> {
-            val raw = source.readFully(d.offset, d.length.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+            if (d.length !in 0..64L * 1024 * 1024) throw PdfException("Stream exceeds in-memory limit")
+            val raw = source.readFully(d.offset, d.length.toInt())
+            if (raw.size.toLong() != d.length) throw PdfException("Truncated stream")
             val s = security
             if (s != null && d.owner != null) s.decryptStream(raw, d.owner) else raw
         }
@@ -93,7 +97,7 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
         var left = d.length
         while (left > 0) {
             val n = source.read(position, buf, 0, minOf(buf.size.toLong(), left).toInt())
-            if (n <= 0) break
+            if (n <= 0) throw PdfException("Truncated stream")
             out.write(buf, 0, n)
             position += n
             left -= n
@@ -152,7 +156,7 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
 
     override fun close() = source.close()
 
-    private fun lexerAt(position: Long) = PdfLexer(source, position)
+    private fun lexerAt(position: Long) = PdfLexer(source, position, native)
 
     private fun readIndirect(offset: Long, expected: Int?): PdfObject {
         val lexer = lexerAt(offset)
@@ -213,7 +217,7 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
     }
 
     private fun streamLength(dataStart: Long, declared: Long?): Long {
-        if (declared != null && declared >= 0 && dataStart + declared <= source.size && endstreamAt(dataStart + declared)) return declared
+        if (declared != null && declared >= 0 && dataStart <= source.size && declared <= source.size - dataStart && endstreamAt(dataStart + declared)) return declared
         val found = findEndstream(dataStart) ?: return (declared ?: 0).coerceIn(0, source.size - dataStart)
         var end = found
         if (end > dataStart && byteAt(end - 1) == 10) end--
@@ -248,6 +252,9 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
     }
 
     private fun indexOf(data: ByteArray, needle: ByteArray, from: Int = 0): Int {
+        if (native && NativeTooling.enabled && from == 0 && data.size >= 1024) {
+            NativeBridge.tryToolSearch(data, data.size, needle, false)?.let { return it }
+        }
         outer@ for (i in from..data.size - needle.size) {
             for (j in needle.indices) if (data[i + j] != needle[j]) continue@outer
             return i
@@ -259,7 +266,7 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
         val os = objectStream(streamNumber) ?: return null
         val i = if (index in os.numbers.indices && os.numbers[index] == number) index else os.numbers.indexOf(number)
         if (i < 0) return null
-        val lexer = PdfLexer(BytesSource(os.data), (os.first + os.offsets[i]).toLong())
+        val lexer = PdfLexer(BytesSource(os.data), os.first.toLong() + os.offsets[i], native)
         return lexer.readObject()
     }
 
@@ -269,13 +276,15 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
         val count = (resolve(stream.dictionary["N"]) as? PdfNumber)?.int ?: return null
         val first = (resolve(stream.dictionary["First"]) as? PdfNumber)?.int ?: return null
         val data = decoded(stream)
-        val lexer = PdfLexer(BytesSource(data))
+        if (first !in 0..data.size || count !in 0..PdfNativeIndex.MAX_ROWS || count > first / 3) return null
+        val lexer = PdfLexer(BytesSource(data), native = native)
         val numbers = IntArray(count)
         val offsets = IntArray(count)
         for (k in 0 until count) {
-            numbers[k] = (lexer.nextToken() as? Token.Num)?.text?.toIntOrNull() ?: break
-            offsets[k] = (lexer.nextToken() as? Token.Num)?.text?.toIntOrNull() ?: break
+            numbers[k] = (lexer.nextToken() as? Token.Num)?.text?.toIntOrNull()?.takeIf { it >= 0 } ?: return null
+            offsets[k] = (lexer.nextToken() as? Token.Num)?.text?.toIntOrNull()?.takeIf { it in 0 until data.size - first } ?: return null
         }
+        if (lexer.position > first) return null
         return ObjectStream(numbers, offsets, data, first).also { objectStreams[number] = it }
     }
 
@@ -305,7 +314,7 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
         val text = String(data, Charsets.ISO_8859_1)
         val i = text.lastIndexOf("startxref")
         if (i < 0) return null
-        val lexer = PdfLexer(BytesSource(data), (i + "startxref".length).toLong())
+        val lexer = PdfLexer(BytesSource(data), (i + "startxref".length).toLong(), native)
         return (lexer.nextToken() as? Token.Num)?.text?.toLongOrNull()
     }
 
@@ -324,6 +333,8 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
             if (t is Token.Word && t.text == "trailer") break
             val start = (t as? Token.Num)?.text?.toIntOrNull() ?: throw PdfException("Broken cross-reference table")
             val count = (lexer.nextToken() as? Token.Num)?.text?.toIntOrNull() ?: throw PdfException("Broken cross-reference table")
+            if (start < 0 || count !in 0..PdfNativeIndex.MAX_ROWS || count > Int.MAX_VALUE - start ||
+                entries.size.toLong() + count > PdfNativeIndex.MAX_ROWS) throw PdfException("Cross-reference table too large")
             for (i in 0 until count) {
                 val off = (lexer.nextToken() as? Token.Num)?.text?.toLongOrNull() ?: throw PdfException("Broken cross-reference table")
                 val gen = (lexer.nextToken() as? Token.Num)?.text?.toIntOrNull() ?: throw PdfException("Broken cross-reference table")
@@ -340,11 +351,26 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
         val stream = readIndirect(offset, null) as? PdfStream ?: throw PdfException("Broken cross-reference stream")
         val dict = stream.dictionary
         val widths = (dict["W"] as? PdfArray)?.items?.map { (it as? PdfNumber)?.int ?: 0 } ?: throw PdfException("Broken cross-reference stream")
-        if (widths.size < 3 || widths.any { it < 0 || it > 8 }) throw PdfException("Broken cross-reference stream")
+        if (widths.size != 3 || widths.any { it < 0 || it > 8 } || widths.sum() == 0) throw PdfException("Broken cross-reference stream")
         val size = (dict["Size"] as? PdfNumber)?.int ?: 0
         val index = (dict["Index"] as? PdfArray)?.items?.mapNotNull { (it as? PdfNumber)?.int } ?: listOf(0, size)
         val data = PdfFilters.decode(streamBytes(stream), dict, ::resolve)
         val rowSize = widths.sum()
+        if (index.size % 2 != 0 || index.chunked(2).any { (start, count) ->
+                start < 0 || count < 0 || count > Int.MAX_VALUE - start
+            }) throw PdfException("Broken cross-reference ranges")
+        val total = index.chunked(2).sumOf { it[1].toLong() }
+        if (total + entries.size > PdfNativeIndex.MAX_ROWS || total * rowSize > data.size)
+            throw PdfException("Broken cross-reference rows")
+        val rows = if (native) PdfNativeIndex.stream(widths, index, data) else null
+        if (rows != null) {
+            for (r in rows) when (r.kind) {
+                0 -> entries.putIfAbsent(r.number, Entry.Free)
+                1 -> entries.putIfAbsent(r.number, Entry.InFile(r.second, r.third.toInt()))
+                2 -> entries.putIfAbsent(r.number, Entry.InStream(r.second.toInt(), r.third.toInt()))
+            }
+            return dict.copy()
+        }
         var p = 0
         for (pair in index.chunked(2)) {
             if (pair.size < 2) break
@@ -360,8 +386,14 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
                 if (number == 0) continue
                 when (type) {
                     0L -> entries.putIfAbsent(number, Entry.Free)
-                    1L -> entries.putIfAbsent(number, Entry.InFile(f2, f3.toInt()))
-                    2L -> entries.putIfAbsent(number, Entry.InStream(f2.toInt(), f3.toInt()))
+                    1L -> {
+                        if (f2 < 0 || f3 !in 0..Int.MAX_VALUE.toLong()) throw PdfException("Invalid xref row")
+                        entries.putIfAbsent(number, Entry.InFile(f2, f3.toInt()))
+                    }
+                    2L -> {
+                        if (f2 !in 0..Int.MAX_VALUE.toLong() || f3 !in 0..Int.MAX_VALUE.toLong()) throw PdfException("Invalid xref row")
+                        entries.putIfAbsent(number, Entry.InStream(f2.toInt(), f3.toInt()))
+                    }
                 }
             }
         }
@@ -386,19 +418,27 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
         var base = 0L
         while (base < source.size) {
             val data = source.readFully(base, chunk + overlap)
-            val text = String(data, Charsets.ISO_8859_1)
             val limit = minOf(chunk, data.size)
-            for (m in objectHeader.findAll(text)) {
-                if (m.range.first >= limit) break
-                val number = m.groupValues[1].toIntOrNull() ?: continue
-                val gen = m.groupValues[2].toIntOrNull() ?: continue
-                if (number > 0) entries[number] = Entry.InFile(base + m.range.first, gen)
+            val scanned = if (native) PdfNativeIndex.repair(data, limit) else null
+            if (scanned != null) {
+                for (r in scanned.rows) entries[r.number] = Entry.InFile(base + r.offset, r.generation)
+                for (t in scanned.trailers) trailers += base + t
+            } else {
+                val text = String(data, Charsets.ISO_8859_1)
+                for (m in objectHeader.findAll(text)) {
+                    if (m.range.first >= limit) break
+                    val number = m.groupValues[1].toIntOrNull() ?: continue
+                    val gen = m.groupValues[2].toIntOrNull() ?: continue
+                    if (number > 0) entries[number] = Entry.InFile(base + m.range.first, gen)
+                }
+                var t = text.indexOf("trailer")
+                while (t in 0 until limit) {
+                    trailers += base + t
+                    t = text.indexOf("trailer", t + 1)
+                }
             }
-            var t = text.indexOf("trailer")
-            while (t in 0 until limit) {
-                trailers += base + t
-                t = text.indexOf("trailer", t + 1)
-            }
+            if (entries.size > PdfNativeIndex.MAX_ROWS || trailers.size > PdfNativeIndex.MAX_ROWS)
+                throw PdfException("Too many PDF objects")
             if (data.size < chunk + overlap) break
             base += chunk
         }
@@ -463,9 +503,9 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
             return Regex("^\\d\\.\\d").find(head.substring(i + 5))?.value ?: "1.4"
         }
 
-        fun open(source: PdfSource, password: String = ""): PdfFile {
+        fun open(source: PdfSource, password: String = "", native: Boolean = true): PdfFile {
             val version = header(source) ?: throw PdfException(tr(R.string.pdf_error_not_pdf))
-            val file = PdfFile(source, version, password)
+            val file = PdfFile(source, version, password, native)
             val read = try {
                 file.readXref()
                 true

@@ -175,6 +175,14 @@ class PdfLexer(private val source: PdfSource, start: Long = 0, private val nativ
 
     fun readObject(depth: Int = 0): PdfObject {
         if (depth > MAX_DEPTH) throw PdfException("Objects are nested too deeply")
+        if (depth == 0 && native && NativeTooling.enabled && position in 0 until source.size) {
+            val start = position
+            val window = source.readFully(start, minOf(32 * 1024L, source.size - start).toInt())
+            PdfNativeObjects.parse(window, start + window.size == source.size)?.let {
+                position = start + it.consumed
+                return it.value
+            }
+        }
         return when (val t = nextToken()) {
             is Token.Num -> {
                 val first = t.text.toIntOrNull()

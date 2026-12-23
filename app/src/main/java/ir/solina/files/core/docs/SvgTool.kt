@@ -5,7 +5,8 @@
 // COVERAGE (recorded honestly in the UI):
 // Supported elements: svg, g, rect, circle, ellipse, line, polyline, polygon,
 // path. Supported path commands: M L H V C S Q T Z (absolute and relative);
-// A (arc) is replaced by a straight line to its end point.
+// A (arc) is approximated with cubic Béziers by the native path engine;
+// the compatibility parser still draws a straight line and warns.
 // Supported attributes: viewBox, width, height, x, y, fill, fill-opacity,
 // fill-rule, stroke, stroke-width, stroke-opacity, opacity, transform
 // (translate, scale, rotate, matrix, skew), and the same properties inside
@@ -24,13 +25,11 @@ import android.util.Xml
 import java.io.StringReader
 import kotlin.math.tan
 
-data class PathSeg(val cmd: Char, val pts: FloatArray) {
-    fun transformed(m: Matrix): PathSeg {
-        if (cmd == 'Z') return this
-        val out = pts.copyOf()
-        m.mapPoints(out)
-        return PathSeg(cmd, out)
-    }
+private fun PathSeg.transformed(m: Matrix): PathSeg {
+    if (cmd == 'Z') return this
+    val out = pts.copyOf()
+    m.mapPoints(out)
+    return PathSeg(cmd, out)
 }
 
 data class SvgShape(
@@ -156,7 +155,7 @@ object SvgTool {
                         local.setRotate(args[0])
                     }
                 }
-                "matrix" -> if (args.size == 6) local.setValues(floatArrayOf(args[0], args[1], args[2], args[3], args[4], args[5], 0f, 0f, 1f))
+                "matrix" -> if (args.size == 6) local.setValues(floatArrayOf(args[0], args[2], args[4], args[1], args[3], args[5], 0f, 0f, 1f))
                 "skewX" -> if (args.size >= 1) {
                     local.setValues(floatArrayOf(1f, tan(Math.toRadians(args[0].toDouble())).toFloat(), 0f, 0f, 1f, 0f, 0f, 0f, 1f))
                 }
@@ -429,137 +428,6 @@ object SvgTool {
     }
 
     object PathParser {
-        private val TOKEN = Regex("[AaCcHhLlMmQqSsTtVvZz]|-?\\d*\\.?\\d+(?:[eE][+-]?\\d+)?")
-
-        fun parse(d: String, warnings: MutableSet<String>): List<PathSeg> {
-            val tokens = TOKEN.findAll(d).map { it.value }.toList()
-            val segs = ArrayList<PathSeg>()
-            var i = 0
-            var cmd = ' '
-            var cx = 0f
-            var cy = 0f
-            var startX = 0f
-            var startY = 0f
-            var prevCubicX = 0f
-            var prevCubicY = 0f
-            var prevQuadX = 0f
-            var prevQuadY = 0f
-            var prevCmd = ' '
-            fun num(): Float {
-                val v = tokens[i].toFloatOrNull() ?: 0f
-                i++
-                return v
-            }
-            fun isNumberToken(): Boolean = i < tokens.size && tokens[i][0] != 'A' && tokens[i][0] !in 'a'..'z' && tokens[i][0] !in 'A'..'Z'
-            while (i < tokens.size) {
-                val token = tokens[i]
-                if (token.length == 1 && token[0].isLetter()) {
-                    cmd = token[0]
-                    i++
-                } else if (cmd == ' ') {
-                    i++
-                    continue
-                }
-                val relative = cmd.isLowerCase()
-                when (cmd.uppercaseChar()) {
-                    'M' -> {
-                        val x = num()
-                        val y = num()
-                        val ax = if (relative) cx + x else x
-                        val ay = if (relative) cy + y else y
-                        segs += PathSeg('M', floatArrayOf(ax, ay))
-                        cx = ax
-                        cy = ay
-                        startX = ax
-                        startY = ay
-                        cmd = if (relative) 'l' else 'L'
-                    }
-                    'L' -> {
-                        val x = num()
-                        val y = num()
-                        val ax = if (relative) cx + x else x
-                        val ay = if (relative) cy + y else y
-                        segs += PathSeg('L', floatArrayOf(ax, ay))
-                        cx = ax
-                        cy = ay
-                    }
-                    'H' -> {
-                        val x = num()
-                        val ax = if (relative) cx + x else x
-                        segs += PathSeg('L', floatArrayOf(ax, cy))
-                        cx = ax
-                    }
-                    'V' -> {
-                        val y = num()
-                        val ay = if (relative) cy + y else y
-                        segs += PathSeg('L', floatArrayOf(cx, ay))
-                        cy = ay
-                    }
-                    'C' -> {
-                        val x1 = num(); val y1 = num(); val x2 = num(); val y2 = num(); val x = num(); val y = num()
-                        val pts = if (relative) floatArrayOf(cx + x1, cy + y1, cx + x2, cy + y2, cx + x, cy + y)
-                        else floatArrayOf(x1, y1, x2, y2, x, y)
-                        segs += PathSeg('C', pts)
-                        prevCubicX = pts[2]
-                        prevCubicY = pts[3]
-                        cx = pts[4]
-                        cy = pts[5]
-                    }
-                    'S' -> {
-                        val x2 = num(); val y2 = num(); val x = num(); val y = num()
-                        val rx = if (prevCmd == 'C' || prevCmd == 'S') 2 * cx - prevCubicX else cx
-                        val ry = if (prevCmd == 'C' || prevCmd == 'S') 2 * cy - prevCubicY else cy
-                        val pts = if (relative) floatArrayOf(rx, ry, cx + x2, cy + y2, cx + x, cy + y)
-                        else floatArrayOf(rx, ry, x2, y2, x, y)
-                        segs += PathSeg('C', pts)
-                        prevCubicX = pts[2]
-                        prevCubicY = pts[3]
-                        cx = pts[4]
-                        cy = pts[5]
-                    }
-                    'Q' -> {
-                        val x1 = num(); val y1 = num(); val x = num(); val y = num()
-                        val pts = if (relative) floatArrayOf(cx + x1, cy + y1, cx + x, cy + y)
-                        else floatArrayOf(x1, y1, x, y)
-                        segs += PathSeg('Q', pts)
-                        prevQuadX = pts[0]
-                        prevQuadY = pts[1]
-                        cx = pts[2]
-                        cy = pts[3]
-                    }
-                    'T' -> {
-                        val x = num(); val y = num()
-                        val qx = if (prevCmd == 'Q' || prevCmd == 'T') 2 * cx - prevQuadX else cx
-                        val qy = if (prevCmd == 'Q' || prevCmd == 'T') 2 * cy - prevQuadY else cy
-                        val pts = if (relative) floatArrayOf(qx, qy, cx + x, cy + y) else floatArrayOf(qx, qy, x, y)
-                        segs += PathSeg('Q', pts)
-                        prevQuadX = pts[0]
-                        prevQuadY = pts[1]
-                        cx = pts[2]
-                        cy = pts[3]
-                    }
-                    'A' -> {
-                        warnings += "arc commands are drawn as straight lines"
-                        num(); num(); num(); num(); num()
-                        val x = num(); val y = num()
-                        val ax = if (relative) cx + x else x
-                        val ay = if (relative) cy + y else y
-                        segs += PathSeg('L', floatArrayOf(ax, ay))
-                        cx = ax
-                        cy = ay
-                    }
-                    'Z' -> {
-                        segs += PathSeg('Z', floatArrayOf())
-                        cx = startX
-                        cy = startY
-                    }
-                    else -> i++
-                }
-                prevCmd = cmd.uppercaseChar()
-                if (!isNumberToken() && i < tokens.size && tokens[i].length == 1 && tokens[i][0].isLetter()) continue
-                if (cmd.uppercaseChar() == 'Z') cmd = ' '
-            }
-            return segs
-        }
+        fun parse(d: String, warnings: MutableSet<String>): List<PathSeg> = SvgPathCodec.parse(d, warnings)
     }
 }
