@@ -803,6 +803,126 @@ class NativeToolingTest {
         assertEquals((0 until a.length).map(a::box),(0 until b.length).map(b::box))
     }
 
+    @Test fun pdfNativeGeometryMatchesComplexPages() {
+        val rng = Random(230)
+        val alphabet = listOf(0x0628,0x0644,0x0627,0x064e,0x0650,0x062a,0x1f642,65,66,49,32,0x20,0x2d,0x28,0x29,0x200b)
+        repeat(160) { example ->
+            val count = 10 + rng.nextInt(160)
+            val chars = FloatArray(count * PageChars.STRIDE)
+            val rtl = example % 2 == 0
+            val vertical = example % 5 == 0
+            for (i in 0 until count) {
+                val at = i * PageChars.STRIDE
+                val slot = i % 23
+                val line = i / 23
+                val offset = (if (rtl) 22-slot else slot)*8f
+                val x = if (vertical) line*18f else offset
+                val y = if (vertical) offset else line*18f
+                chars[at] = alphabet[rng.nextInt(alphabet.size)].toFloat()
+                chars[at+1] = if (i%37==0) PageChars.GENERATED.toFloat() else if (i%17==0) PageChars.HYPHEN.toFloat() else 0f
+                chars[at+2]=x;chars[at+3]=y;chars[at+4]=x+6;chars[at+5]=y+10
+                chars[at+6]=x;chars[at+7]=y+10;chars[at+8]=if (i%19==0) Float.NaN else 10f
+                chars[at+9]=if (vertical) 0f else 1f
+                chars[at+10]=if (vertical) 1f else 0f
+                if (i>0 && i%13==0) {
+                    // Same-box cluster, not a byte-for-byte identical glyph.
+                    for (j in 2..10) chars[at+j]=chars[at-PageChars.STRIDE+j]
+                }
+            }
+            val page = PageChars(chars)
+            val expected = PdfTextLayout.build(page,false)
+            val actual = PdfTextLayout.nativePage(page)
+            assertNotNull("native geometry path $example",actual)
+            assertEquals("text $example",expected.text, actual!!.text)
+            assertArrayEquals(expected.lineStarts,actual.lineStarts)
+            assertArrayEquals(expected.lineRtl,actual.lineRtl)
+            assertArrayEquals(expected.softHyphens,actual.softHyphens)
+            assertEquals("rects $example",(0 until expected.length).map(expected::box),(0 until actual.length).map(actual::box))
+        }
+        // Ligature with two glyphs occupying the same rectangle.
+        val chars=FloatArray(2*PageChars.STRIDE)
+        for ((i,cp) in listOf(0x0644,0x0627).withIndex()) {
+            val at=i*PageChars.STRIDE
+            chars[at]=cp.toFloat();chars[at+4]=9f;chars[at+5]=10f;chars[at+7]=10f;chars[at+8]=10f;chars[at+9]=1f
+        }
+        assertEquals(PdfTextLayout.build(PageChars(chars),false).text,PdfTextLayout.nativePage(PageChars(chars))!!.text)
+        chars[2]=Float.POSITIVE_INFINITY
+        assertNull(PdfTextLayout.nativePage(PageChars(chars)))
+    }
+
+    @Test fun pdfNativePageTreeAndReferenceRemapping() {
+        fun obj(text:String)=PdfLexer(BytesSource(text.toByteArray()),native=false).readObject()
+        val objs=mapOf(
+            1 to obj("<< /Type /Pages /Kids [2 0 R 4 0 R 3 7 R] /MediaBox [0 0 612 792] /Resources 5 0 R >>"),
+            2 to obj("<< /Type /Pages /Kids [1 0 R 3 6 R 999 0 R] /MediaBox [0 0 320 480] /Rotate 90 >>"),
+            3 to obj("<< /Type /Page /Resources null >>"),
+            4 to obj("<< /Type /Page >>"),
+        )
+        val plan=ir.solina.files.core.pdf.PdfPageTree.nativePlan(ir.solina.files.core.pdf.PdfReference(1,0)) {
+            if (it is ir.solina.files.core.pdf.PdfReference) objs[it.number] else it
+        }
+        assertNotNull(plan)
+        assertEquals(setOf(1,2),plan!!.tree)
+        assertEquals(listOf(3,4),plan.pages.map {it.ref.number})
+        assertEquals(6,plan.pages.first().ref.generation)
+        assertEquals(ir.solina.files.core.pdf.PdfNull,plan.pages.first().dictionary["Resources"])
+        assertEquals(ir.solina.files.core.pdf.PdfNumber(90),plan.pages.first().dictionary["Rotate"])
+        assertEquals(ir.solina.files.core.pdf.PdfReference(5,0),plan.pages.last().dictionary["Resources"])
+        val source=obj("<< /X [4 2 R 2 0 R 4 0 R] /Y (literal 2 0 R) /Z 9 0 R >>")
+        val calls=ArrayList<Int>()
+        val mapped=PdfNativeObjects.remapReferences(source) { old ->
+            calls+=old
+            if (old==2) ir.solina.files.core.pdf.PdfNull else ir.solina.files.core.pdf.PdfReference(old+10,0)
+        }
+        assertNotNull(mapped)
+        assertEquals(listOf(4,2,9),calls)
+        val expected=obj("<< /X [14 0 R null 14 0 R] /Y (literal 2 0 R) /Z 19 0 R >>")
+        assertArrayEquals(PdfNativeObjects.encode(expected),PdfNativeObjects.encode(mapped!!))
+    }
+
+    @Test fun mergePdfPublishesOnlyCompleteOutput() = kotlinx.coroutines.runBlocking {
+        fun document(text:String):java.io.File {
+            val f=temp.newFile()
+            f.outputStream().use { out ->
+                val w=PdfWriter(out)
+                fun write(n:Int,value:String)=w.write(n,PdfLexer(BytesSource(value.toByteArray()),native=false).readObject())
+                w.header("1.7")
+                write(1,"<< /Type /Catalog /Pages 2 0 R >>")
+                write(2,"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> >>")
+                write(3,"<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>")
+                val bytes="BT /F1 12 Tf ($text) Tj ET".toByteArray()
+                w.writeStream(4,ir.solina.files.core.pdf.PdfDictionary(),bytes.size.toLong()) {it.write(bytes)}
+                write(5,"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+                w.finish(1,6,byteArrayOf(1,2))
+            }
+            return f
+        }
+        val a=document("hello")
+        val b=document("world")
+        val output=java.io.File(temp.root,"merged.pdf")
+        val progress=ArrayList<ir.solina.files.core.fs.OpProgress>()
+        ir.solina.files.core.pdf.PdfMerger.merge(listOf(a.path,b.path),output.path).collect {progress+=it}
+        assertTrue(progress.last() is ir.solina.files.core.fs.OpProgress.Finished)
+        PdfFile.open(BytesSource(output.readBytes())).use { doc ->
+            val pages=doc.pages()
+            assertEquals(2,pages.size)
+            val contents=pages.map { page ->
+                val stream=doc.resolve(page.dictionary["Contents"]) as ir.solina.files.core.pdf.PdfStream
+                doc.streamBytes(stream).toString(Charsets.UTF_8)
+            }
+            assertTrue(contents[0].contains("hello"))
+            assertTrue(contents[1].contains("world"))
+        }
+        val broken=temp.newFile().apply {writeText("%PDF-1.7\nbroken")}
+        val bad=java.io.File(temp.root,"bad.pdf")
+        assertTrue(runCatching {ir.solina.files.core.pdf.PdfMerger.merge(listOf(a.path,broken.path),bad.path).collect {}}.isFailure)
+        assertFalse(bad.exists())
+        assertFalse(temp.root.listFiles()!!.any {it.name.startsWith(".solina-")})
+        val before=output.readBytes()
+        assertTrue(runCatching {ir.solina.files.core.pdf.PdfMerger.merge(listOf(a.path,b.path),output.path).collect {}}.isFailure)
+        assertArrayEquals(before,output.readBytes())
+    }
+
     @Test fun nativeOrthogonalGeometryIsExact() {
         val rng = Random(38)
         repeat(60) {

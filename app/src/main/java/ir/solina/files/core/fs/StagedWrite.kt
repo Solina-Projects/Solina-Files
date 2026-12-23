@@ -7,11 +7,11 @@ import java.io.OutputStream
 import java.util.UUID
 
 /** Publish only after closing the complete sibling. Never unlink the old destination. */
-internal fun FileAccess.stagedWrite(
+internal inline fun FileAccess.stagedWrite(
     target: File,
     replace: Boolean = true,
     expected: Pair<Long, Long>? = null,
-    verify: ((File) -> Unit)? = null,
+    noinline verify: ((File) -> Unit)? = null,
     write: (OutputStream) -> Unit,
 ) {
     val parent = target.parentFile ?: throw IOException(target.path)

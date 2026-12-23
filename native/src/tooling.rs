@@ -83,6 +83,10 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         34 => crate::axml::scan(data),
         35 => crate::text_diff::diff(data),
         36 => crate::smali_flow::scan(data),
+        37 => crate::pdf_layout::layout(data),
+        38 => crate::pdf_pages::plan(data),
+        39 => crate::pdf_lexer::references(data),
+        40 => crate::pdf_lexer::remap(data),
         _ => None,
     }
 }

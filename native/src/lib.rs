@@ -36,6 +36,8 @@ mod office;
 mod svg_path;
 mod text_codec;
 mod pdf_bidi;
+mod pdf_layout;
+mod pdf_pages;
 mod image_geometry;
 mod json_tool;
 mod il2cpp;

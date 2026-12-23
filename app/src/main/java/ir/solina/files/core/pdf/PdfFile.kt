@@ -129,7 +129,7 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
             if (type == "Pages" || (type != "Page" && kids != null)) {
                 pageTreeNodes += ref.number
                 val next = HashMap(inherited)
-                for (key in INHERITABLE) dict[key]?.let { next[key] = it }
+                for (key in PdfPageTree.keys) dict[key]?.let { next[key] = it }
                 kids?.items?.forEach { walk(it, next, depth + 1) }
             } else {
                 val page = dict.copy()
@@ -138,7 +138,12 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
             }
         }
 
-        walk(catalog["Pages"], emptyMap(), 0)
+        val root = catalog["Pages"]
+        val nativePlan = if (native && root is PdfReference) PdfPageTree.nativePlan(root, ::resolve) else null
+        if (nativePlan != null) {
+            result += nativePlan.pages
+            pageTreeNodes += nativePlan.tree
+        } else walk(root, emptyMap(), 0)
         if (result.isEmpty()) {
             for (number in entries.keys.sorted()) {
                 val dict = getObject(number) as? PdfDictionary ?: continue
@@ -494,7 +499,6 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
     }
 
     companion object {
-        private val INHERITABLE = listOf("Resources", "MediaBox", "CropBox", "Rotate")
 
         fun header(source: PdfSource): String? {
             val head = String(source.readFully(0, minOf(source.size, 1024L).toInt()), Charsets.ISO_8859_1)

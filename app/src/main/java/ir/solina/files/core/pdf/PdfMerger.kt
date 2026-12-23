@@ -5,6 +5,7 @@ import ir.solina.files.core.fs.FileAccess
 import ir.solina.files.core.fs.FsUtil
 import ir.solina.files.core.fs.LocalFileAccess
 import ir.solina.files.core.fs.OpProgress
+import ir.solina.files.core.fs.stagedWrite
 import ir.solina.files.core.i18n.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -50,87 +51,82 @@ object PdfMerger {
             ChannelSource(from.openReadChannel(f)).use { PdfFile.header(it) } ?: throw PdfException(tr(R.string.pdf_not_pdf_named, f.name))
         }
         val total = files.sumOf { it.length() }.coerceAtLeast(1)
-        try {
-            to.openOutput(out).use { stream ->
-                val writer = PdfWriter(stream)
-                writer.header(versions.maxOrNull()?.takeIf { it > "1.4" } ?: "1.4")
-                val catalog = 1
-                val pagesRoot = 2
-                val outlines = 3
-                var next = 4
-                val kids = ArrayList<Int>()
-                val marks = ArrayList<Pair<String, Int>>()
-                var done = 0L
-                files.forEachIndexed { index, file ->
-                    emit(OpProgress.Running(file.name, done, total, index, files.size))
-                    ChannelSource(from.openReadChannel(file)).use { source ->
-                        val doc = try {
-                            PdfFile.open(source)
-                        } catch (e: PdfPasswordException) {
-                            throw PdfPasswordException(tr(R.string.pdf_password_named, file.name))
-                        } catch (e: IOException) {
-                            throw PdfException("${file.name}: ${e.message}")
-                        }
-                        val pages = try {
-                            doc.pages()
-                        } catch (e: IOException) {
-                            throw PdfException("${file.name}: ${e.message}")
-                        }
-                        val copier = Copier(doc, writer, pagesRoot, catalog) { next++ }
-                        val numbers = copier.reserve(pages)
-                        pages.forEachIndexed { i, page ->
-                            currentCoroutineContext().ensureActive()
-                            copier.writePage(page, numbers[i])
-                        }
-                        kids += numbers
-                        marks += file.name.substringBeforeLast('.', file.name) to numbers.first()
+        to.stagedWrite(out, replace = false) { stream ->
+            val writer = PdfWriter(stream)
+            writer.header(versions.maxOrNull()?.takeIf { it > "1.4" } ?: "1.4")
+            val catalog = 1
+            val pagesRoot = 2
+            val outlines = 3
+            var next = 4
+            val kids = ArrayList<Int>()
+            val marks = ArrayList<Pair<String, Int>>()
+            var done = 0L
+            files.forEachIndexed { index, file ->
+                emit(OpProgress.Running(file.name, done, total, index, files.size))
+                ChannelSource(from.openReadChannel(file)).use { source ->
+                    val doc = try {
+                        PdfFile.open(source)
+                    } catch (e: PdfPasswordException) {
+                        throw PdfPasswordException(tr(R.string.pdf_password_named, file.name))
+                    } catch (e: IOException) {
+                        throw PdfException("${file.name}: ${e.message}")
                     }
-                    done += file.length()
-                    emit(OpProgress.Running(file.name, done, total, index + 1, files.size))
-                }
-                if (bookmarks) {
-                    val items = marks.map { next++ }
-                    marks.forEachIndexed { i, (title, page) ->
-                        val item = PdfDictionary()
-                        item["Title"] = textString(title)
-                        item["Parent"] = PdfReference(outlines, 0)
-                        if (i > 0) item["Prev"] = PdfReference(items[i - 1], 0)
-                        if (i < items.lastIndex) item["Next"] = PdfReference(items[i + 1], 0)
-                        item["Dest"] = PdfArray(mutableListOf(PdfReference(page, 0), PdfName("Fit")))
-                        writer.write(items[i], item)
+                    val pages = try {
+                        doc.pages()
+                    } catch (e: IOException) {
+                        throw PdfException("${file.name}: ${e.message}")
                     }
-                    writer.write(
-                        outlines,
-                        PdfDictionary().apply {
-                            this["Type"] = PdfName("Outlines")
-                            this["First"] = PdfReference(items.first(), 0)
-                            this["Last"] = PdfReference(items.last(), 0)
-                            this["Count"] = PdfNumber(items.size.toLong())
-                        },
-                    )
+                    val copier = Copier(doc, writer, pagesRoot, catalog) { next++ }
+                    val numbers = copier.reserve(pages)
+                    pages.forEachIndexed { i, page ->
+                        currentCoroutineContext().ensureActive()
+                        copier.writePage(page, numbers[i])
+                    }
+                    kids += numbers
+                    marks += file.name.substringBeforeLast('.', file.name) to numbers.first()
                 }
-                writer.write(
-                    pagesRoot,
-                    PdfDictionary().apply {
-                        this["Type"] = PdfName("Pages")
-                        this["Kids"] = PdfArray(kids.mapTo(ArrayList()) { PdfReference(it, 0) })
-                        this["Count"] = PdfNumber(kids.size.toLong())
-                    },
-                )
-                writer.write(
-                    catalog,
-                    PdfDictionary().apply {
-                        this["Type"] = PdfName("Catalog")
-                        this["Pages"] = PdfReference(pagesRoot, 0)
-                        if (bookmarks) this["Outlines"] = PdfReference(outlines, 0)
-                    },
-                )
-                val id = MessageDigest.getInstance("MD5").digest((outputPath + System.nanoTime() + inputs.joinToString("\u0000")).toByteArray())
-                writer.finish(catalog, next, id)
+                done += file.length()
+                emit(OpProgress.Running(file.name, done, total, index + 1, files.size))
             }
-        } catch (e: Throwable) {
-            runCatching { FsUtil.deleteRecursively(out, to) }
-            throw e
+            if (bookmarks) {
+                val items = marks.map { next++ }
+                marks.forEachIndexed { i, (title, page) ->
+                    val item = PdfDictionary()
+                    item["Title"] = textString(title)
+                    item["Parent"] = PdfReference(outlines, 0)
+                    if (i > 0) item["Prev"] = PdfReference(items[i - 1], 0)
+                    if (i < items.lastIndex) item["Next"] = PdfReference(items[i + 1], 0)
+                    item["Dest"] = PdfArray(mutableListOf(PdfReference(page, 0), PdfName("Fit")))
+                    writer.write(items[i], item)
+                }
+                writer.write(
+                    outlines,
+                    PdfDictionary().apply {
+                        this["Type"] = PdfName("Outlines")
+                        this["First"] = PdfReference(items.first(), 0)
+                        this["Last"] = PdfReference(items.last(), 0)
+                        this["Count"] = PdfNumber(items.size.toLong())
+                    },
+                )
+            }
+            writer.write(
+                pagesRoot,
+                PdfDictionary().apply {
+                    this["Type"] = PdfName("Pages")
+                    this["Kids"] = PdfArray(kids.mapTo(ArrayList()) { PdfReference(it, 0) })
+                    this["Count"] = PdfNumber(kids.size.toLong())
+                },
+            )
+            writer.write(
+                catalog,
+                PdfDictionary().apply {
+                    this["Type"] = PdfName("Catalog")
+                    this["Pages"] = PdfReference(pagesRoot, 0)
+                    if (bookmarks) this["Outlines"] = PdfReference(outlines, 0)
+                },
+            )
+            val id = MessageDigest.getInstance("MD5").digest((outputPath + System.nanoTime() + inputs.joinToString("\u0000")).toByteArray())
+            writer.finish(catalog, next, id)
         }
         emit(OpProgress.Finished(1, emptyList(), created = listOf(out.absolutePath)))
     }.flowOn(Dispatchers.IO)
@@ -155,8 +151,9 @@ object PdfMerger {
         fun reserve(pages: List<PdfPage>): List<Int> = pages.map { p -> numbers.getOrPut(p.ref.number) { allocate() } }
 
         fun writePage(page: PdfPage, number: Int) {
-            val d = PdfDictionary()
-            for ((k, v) in page.dictionary.entries) if (k !in DROPPED) d[k] = map(v)
+            val filtered = PdfDictionary()
+            for ((k, v) in page.dictionary.entries) if (k !in DROPPED) filtered[k] = v
+            val d = map(filtered) as PdfDictionary
             d["Type"] = PdfName("Page")
             d["Parent"] = PdfReference(pagesRoot, 0)
             writer.write(number, d)
@@ -176,8 +173,9 @@ object PdfMerger {
         }
 
         private fun stream(number: Int, s: PdfStream) {
-            val dict = PdfDictionary()
-            for ((k, v) in s.dictionary.entries) if (k != "Length") dict[k] = map(v)
+            val filtered = PdfDictionary()
+            for ((k, v) in s.dictionary.entries) if (k != "Length") filtered[k] = v
+            val dict = map(filtered) as PdfDictionary
             dropCrypt(dict)
             val raw = doc.rawLength(s)
             if (raw != null) {
@@ -209,11 +207,18 @@ object PdfMerger {
             }
         }
 
-        fun map(o: PdfObject): PdfObject = when (o) {
+        fun map(o: PdfObject): PdfObject {
+            if (o is PdfArray || o is PdfDictionary || o is PdfStream) {
+                PdfNativeObjects.remapReferences(o) { old -> reference(PdfReference(old,0)) }?.let { return it }
+            }
+            return mapJvm(o)
+        }
+
+        private fun mapJvm(o: PdfObject): PdfObject = when (o) {
             is PdfReference -> reference(o)
-            is PdfArray -> PdfArray(o.items.mapTo(ArrayList(o.items.size)) { map(it) })
-            is PdfDictionary -> PdfDictionary(LinkedHashMap<String, PdfObject>(o.entries.size).also { m -> for ((k, v) in o.entries) m[k] = map(v) })
-            is PdfStream -> map(o.dictionary)
+            is PdfArray -> PdfArray(o.items.mapTo(ArrayList(o.items.size)) { mapJvm(it) })
+            is PdfDictionary -> PdfDictionary(LinkedHashMap<String, PdfObject>(o.entries.size).also { m -> for ((k, v) in o.entries) m[k] = mapJvm(v) })
+            is PdfStream -> mapJvm(o.dictionary)
             else -> o
         }
 

@@ -16,7 +16,7 @@ sources=(
     "$core"/image/{PngChunks,ImageLimits,ImageGeometry}.kt
     "$core"/media/FontInfo.kt
     "$core"/native/{ElfFile,Arm64Disassembler}.kt
-    "$core"/pdf/{PdfFilters,PdfLexer,PdfObjects,PdfNativeObjects,PdfNativeIndex,PdfFile,PdfWriter,PdfSecurity}.kt
+    "$core"/pdf/{PdfFilters,PdfLexer,PdfObjects,PdfNativeObjects,PdfNativeIndex,PdfFile,PdfWriter,PdfSecurity,PdfPageTree,PdfMerger}.kt
     "$core"/pdf/view/{PdfBidiOrder,PdfSearch,PdfTextLayout,PdfDocument,Pdfium}.kt
     "$core"/docs/{OfficePreview,SvgPathCodec,JsonTool,JsonNative}.kt
     "$core"/fs/{FileAccess,StagedWrite}.kt
@@ -57,9 +57,21 @@ import java.nio.file.Files
 import java.nio.file.Paths
 object FsUtil {
     fun isSymlink(file: File): Boolean = Files.isSymbolicLink(file.toPath())
+    fun exists(file: File, access: FileAccess): Boolean = file.exists() || access.isSymlink(file)
     fun createSymlink(link: File, target: String) { Files.createSymbolicLink(link.toPath(), Paths.get(target)) }
 }
 KT
+# Progress values only, no Android behavior. Extract the actual sealed
+# declarations and CopyResult model from project sources.
+python3 - "$work/Progress.kt" "$core/fs/FileOperations.kt" <<'PYMODEL'
+from pathlib import Path
+import sys
+out, source = map(Path, sys.argv[1:])
+s = source.read_text()
+a=s.index("sealed interface OpProgress")
+b=s.index("enum class Conflict", a)
+out.write_text("package ir.solina.files.core.fs\nclass CopyResult\n"+s[a:b])
+PYMODEL
 cat > "$work/StringRes.kt" <<'KT'
 package androidx.annotation
 annotation class StringRes

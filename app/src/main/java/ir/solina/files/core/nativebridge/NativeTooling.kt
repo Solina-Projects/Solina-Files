@@ -45,6 +45,10 @@ internal object NativeTooling {
     const val AXML_EVENTS = 34
     const val TEXT_DIFF = 35
     const val SMALI_FLOW = 36
+    const val PDF_LAYOUT = 37
+    const val PDF_PAGES = 38
+    const val PDF_REFERENCES = 39
+    const val PDF_REMAP = 40
     val enabled: Boolean get() = BuildConfig.NATIVE_TOOLING && NativeBridge.available
     const val LINE_ENDING = 1
     const val CONVERT_ENDINGS = 2

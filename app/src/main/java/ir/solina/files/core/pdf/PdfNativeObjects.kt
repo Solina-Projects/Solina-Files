@@ -59,6 +59,36 @@ internal object PdfNativeObjects {
         return NativeTooling.bytes(NativeTooling.PDF_RENDER, packet)
     }
 
+    /** Assignments happen in original first-visit order. Resolution and
+     * allocation are still owned by the caller, not by the native parser. */
+    fun remapReferences(value: PdfObject, resolve: (Int) -> PdfObject): PdfObject? {
+        if (!NativeTooling.enabled) return null
+        val tree = encode(value) ?: return null
+        val refs = NativeTooling.bytes(NativeTooling.PDF_REFERENCES, tree) ?: return null
+        val ids = runCatching {
+            val p = NativeTooling.packet(refs)
+            val count = p.int
+            require(count in 0..MAX_NODES && p.remaining() == count * 4)
+            IntArray(count) { p.int }.also { require(it.toSet().size == count) }
+        }.getOrNull() ?: return null
+        val packet = java.nio.ByteBuffer.allocate(4 + ids.size * 8 + tree.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        packet.putInt(ids.size)
+        for (old in ids) {
+            val mapped = when (val v = resolve(old)) {
+                PdfNull -> -1
+                is PdfReference -> {
+                    require(v.number > 0 && v.generation == 0)
+                    v.number
+                }
+                else -> return null
+            }
+            packet.putInt(old).putInt(mapped)
+        }
+        packet.put(tree)
+        val raw = NativeTooling.bytes(NativeTooling.PDF_REMAP, packet.array()) ?: return null
+        return decode(raw,0)?.value
+    }
+
     internal fun encode(value: PdfObject): ByteArray? = runCatching {
         val out = ByteArrayOutputStream()
         var budget = MAX_NODES

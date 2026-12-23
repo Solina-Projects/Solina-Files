@@ -1,5 +1,8 @@
 package ir.solina.files.core.pdf.view
 
+import ir.solina.files.core.nativebridge.NativeTooling
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.text.Normalizer
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -166,6 +169,8 @@ object PdfTextLayout {
 
     private class Unit(val text: String, val l: Float, val t: Float, val r: Float, val b: Float, val kind: Char, val hyphen: Boolean)
 
+    private class Prepared(val units: List<Unit>, val rtl: Boolean)
+
     private fun kindOf(cp: Int): Char = when (Character.getDirectionality(cp)) {
         Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> 'R'
         Character.DIRECTIONALITY_LEFT_TO_RIGHT -> 'L'
@@ -184,7 +189,87 @@ object PdfTextLayout {
         cp < 0x20 || cp in 0x7F..0x9F || cp == 0xFFFD || cp == 0xFEFF || cp == 0x200B || cp == 0x200C || cp == 0x200D ||
             cp == 0x200E || cp == 0x200F || cp == 0x061C || cp in 0x202A..0x202E || cp in 0x2066..0x2069 || cp == 0
 
+    /** Entire native geometry path; null allows the untouched JVM heuristic. */
+    internal fun nativePage(chars: PageChars): PageText? {
+        if (!NativeTooling.enabled || chars.count > 100_000) return null
+        return runCatching {
+            val sequences = ligatures.map { text ->
+                val cps = ArrayList<Int>()
+                var i = 0
+                while (i < text.length) {
+                    val cp = Character.codePointAt(text, i)
+                    cps += cp
+                    i += Character.charCount(cp)
+                }
+                cps
+            }.filter { it.size >= 2 }
+            require(sequences.size <= 4096 && sequences.all { it.size <= 64 })
+            val packet = ByteBuffer.allocate(8 + sequences.sumOf { 4 + it.size * 4 } + chars.count * 52).order(ByteOrder.LITTLE_ENDIAN)
+            packet.putInt(0).putInt(sequences.size)
+            for (seq in sequences) {
+                packet.putInt(seq.size)
+                for (cp in seq) packet.putInt(cp)
+            }
+            var count = 0
+            for (i in 0 until chars.count) {
+                val flags = chars.flags(i)
+                if (flags and PageChars.GENERATED != 0) continue
+                val cp = chars.codepoint(i)
+                if (cp !in 0..0x10FFFF) continue
+                val space = isSpace(cp)
+                if (!space && ignorable(cp)) continue
+                var dx = chars.dirX(i)
+                var dy = chars.dirY(i)
+                if (dx.isNaN() || dy.isNaN() || (dx == 0f && dy == 0f)) {
+                    dx = 1f
+                    dy = 0f
+                }
+                val angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).roundToInt()
+                val nativeFlags = kindOf(cp).code or (if (isMark(cp)) 256 else 0) or
+                    (if (flags and PageChars.HYPHEN != 0) 512 else 0) or (if (space) 1024 else 0)
+                packet.putInt(cp).putInt(i).putInt(nativeFlags).putInt(angle)
+                packet.putFloat(chars.left(i)).putFloat(chars.top(i)).putFloat(chars.right(i)).putFloat(chars.bottom(i))
+                packet.putFloat(chars.originX(i)).putFloat(chars.originY(i)).putFloat(chars.size(i)).putFloat(dx).putFloat(dy)
+                count++
+            }
+            packet.putInt(0, count)
+            val raw = NativeTooling.bytes(NativeTooling.PDF_LAYOUT, packet.array().copyOf(packet.position())) ?: return null
+            val p = NativeTooling.packet(raw)
+            val lineCount = p.int
+            require(lineCount in 0..count)
+            var remaining = count * 2
+            var remainingCps = count * 2
+            val lines = List(lineCount) {
+                val rtl = p.int
+                val n = p.int
+                require(rtl in 0..1 && n in 1..remaining)
+                remaining -= n
+                val units = List(n) {
+                    val kind = p.int
+                    val hyphen = p.int
+                    require(kind in 0..127 && kind.toChar() in "RLDN" && hyphen in 0..1)
+                    val l=p.float; val t=p.float; val r=p.float; val b=p.float
+                    require(l.isFinite() && t.isFinite() && r.isFinite() && b.isFinite())
+                    val cps=p.int
+                    require(cps in 1..remainingCps && cps <= p.remaining()/4)
+                    remainingCps -= cps
+                    val text=StringBuilder()
+                    repeat(cps) {
+                        val cp=p.int
+                        require(cp in 0..0x10FFFF)
+                        text.appendCodePoint(cp)
+                    }
+                    Unit(text.toString(),l,t,r,b,kind.toChar(),hyphen==1)
+                }
+                Prepared(units,rtl==1)
+            }
+            require(!p.hasRemaining())
+            if (lines.isEmpty()) PageText.EMPTY else assemble(lines.asSequence(), native = true)
+        }.getOrNull()
+    }
+
     fun build(chars: PageChars, native: Boolean = true): PageText {
+        if (native) nativePage(chars)?.let { return it }
         val glyphs = ArrayList<Glyph>(chars.count)
         val hints = ArrayList<Hint>()
         var rtlCount = 0
@@ -274,17 +359,7 @@ object PdfTextLayout {
         val rtlStyle = style(upright.filter { it.rtlLetters > 0 && it.ltrLetters == 0 })
         val ltrStyle = style(upright.filter { it.ltrLetters > 0 && it.rtlLetters == 0 })
 
-        val text = StringBuilder()
-        val boxes = FloatArrayBuilder()
-        val starts = ArrayList<Int>()
-        val rtl = ArrayList<Boolean>()
-        val hyphens = ArrayList<Int>()
-        for ((index, line) in lines.withIndex()) {
-            if (index > 0) {
-                text.append('\n')
-                boxes.add(0f, 0f, 0f, 0f)
-            }
-            starts += text.length
+        val prepared = lines.asSequence().map { line ->
             val units = units(line, hints)
             val a = align(line)
             val hinted = when {
@@ -296,6 +371,25 @@ object PdfTextLayout {
                 else -> null
             }
             val lineRtl = direction(units, hinted ?: pageRtl)
+            Prepared(units,lineRtl)
+        }
+        return assemble(prepared,native)
+    }
+
+    private fun assemble(lines: Sequence<Prepared>, native: Boolean): PageText {
+        val text = StringBuilder()
+        val boxes = FloatArrayBuilder()
+        val starts = ArrayList<Int>()
+        val rtl = ArrayList<Boolean>()
+        val hyphens = ArrayList<Int>()
+        for ((index, line) in lines.withIndex()) {
+            if (index > 0) {
+                text.append('\n')
+                boxes.add(0f, 0f, 0f, 0f)
+            }
+            starts += text.length
+            val lineRtl = line.rtl
+            val units = line.units
             rtl += lineRtl
             val ordered = reorder(units, lineRtl, native)
             val lineStart = text.length

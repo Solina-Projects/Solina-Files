@@ -572,3 +572,173 @@ mod object_tests {
         assert_eq!(render_object(&p[4..]).unwrap(), b"<</Missing null>>");
     }
 }
+
+// Merge-time reference mapping uses the same bounded tagged object format.
+// Keep the traversal order (including dictionary order); the JVM owns lazy
+// object resolution and allocation of destination object numbers.
+fn visit_refs(
+    p: &mut Packet<'_>,
+    depth: usize,
+    refs: &mut Vec<u32>,
+    seen: &mut std::collections::HashSet<u32>,
+) -> Option<()> {
+    if depth > MAX_DEPTH || p.budget == 0 {
+        return None;
+    }
+    p.budget -= 1;
+    match p.take(1)?[0] {
+        OBJ_NULL | OBJ_FALSE | OBJ_TRUE => {}
+        OBJ_NUM | OBJ_NAME | OBJ_STR | OBJ_HEX => {
+            p.sized()?;
+        }
+        OBJ_REF => {
+            let n = p.int()?;
+            p.int()?;
+            if seen.insert(n) {
+                refs.push(n);
+            }
+        }
+        tag @ (OBJ_ARRAY | OBJ_DICT) => {
+            let n = p.int()? as usize;
+            if n > p.budget {
+                return None;
+            }
+            for _ in 0..n {
+                if tag == OBJ_DICT {
+                    p.sized()?;
+                }
+                visit_refs(p, depth + 1, refs, seen)?;
+            }
+        }
+        _ => return None,
+    }
+    Some(())
+}
+const MAX_OBJECT_PACKET: usize = 1024 * 1024;
+pub fn references(data: &[u8]) -> Option<Vec<u8>> {
+    if data.len() > MAX_OBJECT_PACKET {
+        return None;
+    }
+    let mut p = Packet {
+        data,
+        at: 0,
+        budget: MAX_NODES,
+    };
+    let mut refs = Vec::new();
+    visit_refs(&mut p, 0, &mut refs, &mut std::collections::HashSet::new())?;
+    if p.at != data.len() {
+        return None;
+    }
+    let mut out = Vec::with_capacity(4 + refs.len() * 4);
+    int_out(&mut out, refs.len() as u32);
+    for n in refs {
+        int_out(&mut out, n);
+    }
+    Some(out)
+}
+fn remap_tree(
+    p: &mut Packet<'_>,
+    depth: usize,
+    out: &mut Vec<u8>,
+    numbers: &std::collections::HashMap<u32, u32>,
+) -> Option<()> {
+    if depth > MAX_DEPTH || p.budget == 0 || out.len() > MAX_OBJECT_PACKET {
+        return None;
+    }
+    p.budget -= 1;
+    let tag = p.take(1)?[0];
+    match tag {
+        OBJ_NULL | OBJ_FALSE | OBJ_TRUE => out.push(tag),
+        OBJ_NUM | OBJ_NAME | OBJ_STR | OBJ_HEX => {
+            out.push(tag);
+            sized_out(out, p.sized()?);
+        }
+        OBJ_REF => {
+            let old = p.int()?;
+            p.int()?;
+            let n = *numbers.get(&old)?;
+            if n == u32::MAX {
+                out.push(OBJ_NULL);
+            } else {
+                out.push(OBJ_REF);
+                int_out(out, n);
+                int_out(out, 0);
+            }
+        }
+        OBJ_ARRAY | OBJ_DICT => {
+            let n = p.int()?;
+            if n as usize > p.budget {
+                return None;
+            }
+            out.push(tag);
+            int_out(out, n);
+            for _ in 0..n {
+                if tag == OBJ_DICT {
+                    sized_out(out, p.sized()?);
+                }
+                remap_tree(p, depth + 1, out, numbers)?;
+            }
+        }
+        _ => return None,
+    }
+    Some(())
+}
+/// Packet: map count, pairs (old number, new number or -1 for null),
+/// then object. Return the existing decode-compatible object packet.
+pub fn remap(data: &[u8]) -> Option<Vec<u8>> {
+    let mut p = Packet {
+        data,
+        at: 0,
+        budget: MAX_NODES,
+    };
+    let count = p.int()? as usize;
+    if count > MAX_NODES || data.len() > MAX_OBJECT_PACKET + 4 + MAX_NODES * 8 {
+        return None;
+    }
+    let mut numbers = std::collections::HashMap::with_capacity(count);
+    for _ in 0..count {
+        let old = p.int()?;
+        let new = p.int()?;
+        if (new != u32::MAX && !(1..=i32::MAX as u32).contains(&new))
+            || numbers.insert(old, new).is_some()
+        {
+            return None;
+        }
+    }
+    let mut out = vec![0; 4]; // consumed field unused for already parsed objects
+    remap_tree(&mut p, 0, &mut out, &numbers)?;
+    if p.at != data.len() || out.len() > MAX_OBJECT_PACKET {
+        return None;
+    }
+    Some(out)
+}
+#[cfg(test)]
+mod merge_tests {
+    use super::*;
+    #[test]
+    fn refs_and_remap_order_and_null() {
+        let parsed = parse_object(
+            b"<< /X [4 2 R 2 0 R 4 0 R] /Y (literal 2 0 R) /Z 9 0 R >>",
+            true,
+        )
+        .unwrap();
+        let tree = &parsed[4..];
+        let refs = references(tree).unwrap();
+        let ids: Vec<_> = refs
+            .chunks_exact(4)
+            .map(|p| u32::from_le_bytes(p.try_into().unwrap()))
+            .collect();
+        assert_eq!(ids, [3, 4, 2, 9]);
+        let mut packet = Vec::new();
+        for n in [3, 4, 10, 2, u32::MAX, 9, 11] {
+            int_out(&mut packet, n);
+        }
+        packet.extend_from_slice(tree);
+        let rewritten = remap(&packet).unwrap();
+        assert_eq!(
+            render_object(&rewritten[4..]).unwrap(),
+            b"<</X [10 0 R null 10 0 R]/Y (literal 2 0 R)/Z 11 0 R>>"
+        );
+        assert!(remap(&packet[..packet.len() - 1]).is_none());
+    }
+}
