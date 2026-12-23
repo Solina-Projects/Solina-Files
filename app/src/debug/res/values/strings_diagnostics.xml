@@ -12,6 +12,7 @@
     <string name="diagnostics_stress">Stress · 100,000 files, 512 MiB</string>
     <string name="diagnostics_soak">Long stress · 100 rounds, 1 GiB</string>
     <string name="diagnostics_full">Full · 20 rounds, 10 GiB</string>
+    <string name="diagnostics_physical">Real 50 GiB · storage analysis</string>
     <string name="diagnostics_sparse">Also test 50 GiB logical sparse size (if supported)</string>
     <string name="diagnostics_start">Start test</string>
     <string name="diagnostics_saf">Test USB / SAF folder</string>

@@ -58,10 +58,14 @@ android {
     // Keep diagnostics entirely out of release. Debug instrumentation reuses
     // the debug implementation; minified/release instrumentation compiles it
     // into the test APK only, never the app APK.
-    val diagnosticsSources = project.file("src/diagnostics/java")
-    sourceSets.getByName("debug").java.srcDir(diagnosticsSources)
+    // AGP 9 built-in Kotlin reads extra Kotlin roots from .kotlin, not .java.
+    sourceSets.named("debug") {
+        kotlin.directories += "src/diagnostics/java"
+    }
     if (selectedTestBuildType != "debug") {
-        sourceSets.getByName("androidTest").java.srcDir(diagnosticsSources)
+        sourceSets.named("androidTest") {
+            kotlin.directories += "src/diagnostics/java"
+        }
     }
 
     signingConfigs {

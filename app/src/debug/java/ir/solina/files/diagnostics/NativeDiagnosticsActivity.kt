@@ -14,6 +14,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Process
+import android.os.PowerManager
+import android.os.SystemClock
+import android.content.IntentFilter
 import android.provider.DocumentsContract
 import android.system.Os
 import android.view.View
@@ -31,6 +34,7 @@ import ir.solina.files.R
 import ir.solina.files.core.fs.LocalReadBenchmark
 import ir.solina.files.core.nativebridge.NativeBridge
 import ir.solina.files.core.nativebridge.NativeSoak
+import ir.solina.files.core.nativebridge.PhysicalStatsFixture
 import ir.solina.files.ui.i18n.AppLocales
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -49,7 +53,7 @@ import kotlinx.coroutines.launch
 /** Explicitly launched debug-only utility. Intents never start an operation. */
 class NativeDiagnosticsActivity : Activity() {
     private data class Volume(val id: String, val label: String, val directory: File)
-    private data class Mode(val label: Int, val profile: NativeSoak.Profile?)
+    private data class Mode(val label: Int, val profile: NativeSoak.Profile?, val physical: Boolean = false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
     private lateinit var volumes: List<Volume>
@@ -71,6 +75,7 @@ class NativeDiagnosticsActivity : Activity() {
         Mode(R.string.diagnostics_stress, NativeSoak.Profile.named("stress")),
         Mode(R.string.diagnostics_soak, NativeSoak.Profile.named("stress").copy(rounds = 100, largeMiB = 1024)),
         Mode(R.string.diagnostics_full, NativeSoak.Profile.named("full")),
+        Mode(R.string.diagnostics_physical, null, physical = true),
     )
 
     override fun attachBaseContext(newBase: Context) {
@@ -121,10 +126,10 @@ class NativeDiagnosticsActivity : Activity() {
         status = TextView(this).apply {
             text = getString(when {
                 reportText.isBlank() -> R.string.diagnostics_ready
-                reportText.contains("RESULT=PASS_WITH_SKIPS") -> R.string.diagnostics_pass_with_skips
-                reportText.contains("RESULT=PASS") -> R.string.diagnostics_pass
-                reportText.contains("RESULT=FAILED") -> R.string.diagnostics_failed
-                reportText.contains("RESULT=CANCELLED") -> R.string.diagnostics_cancelled
+                reportText.lineSequence().any { it == "RESULT=PASS_WITH_SKIPS" } -> R.string.diagnostics_pass_with_skips
+                reportText.lineSequence().any { it == "RESULT=PASS" } -> R.string.diagnostics_pass
+                reportText.lineSequence().any { it.startsWith("RESULT=FAILED") } -> R.string.diagnostics_failed
+                reportText.lineSequence().any { it.startsWith("RESULT=CANCELLED") } -> R.string.diagnostics_cancelled
                 else -> R.string.diagnostics_interrupted
             })
         }.also(root::addView)
@@ -194,7 +199,11 @@ class NativeDiagnosticsActivity : Activity() {
         val mode = modes[modeSelector.selectedItemPosition]
         val sparse = logical.isChecked
         val profile = mode.profile
-        val needed = if (profile == null) 128L else 2L * profile.largeMiB + 768L
+        val needed = when {
+            mode.physical -> PhysicalStatsFixture.FULL_MIB + PhysicalStatsFixture.RESERVE_MIB
+            profile == null -> 128L
+            else -> 2L * profile.largeMiB + 768L
+        }
         AlertDialog.Builder(this)
             .setTitle(getString(mode.label))
             .setMessage(getString(R.string.diagnostics_confirm, volume.label, needed))
@@ -202,8 +211,10 @@ class NativeDiagnosticsActivity : Activity() {
             .setPositiveButton(R.string.diagnostics_start) { _, _ ->
                 runTest(volume.id) { report ->
                     check(volume.directory.usableSpace >= needed * 1024 * 1024) { "Insufficient free space" }
-                    report("volume=${volume.id} freeBytes=${volume.directory.usableSpace} mode=${profile ?: "baseline"}")
-                    if (profile == null) LocalReadBenchmark.run(volume.directory, report)
+                    report("volume=${volume.id} freeBytes=${volume.directory.usableSpace} mode=${if (mode.physical) "physical50GiB" else profile ?: "baseline"}")
+                    if (mode.physical) PhysicalStatsFixture.run(volume.directory, allocatedBytes =
+                        { file -> runCatching { Os.stat(file.path).st_blocks * 512L }.getOrNull() }, report = report)
+                    else if (profile == null) LocalReadBenchmark.run(volume.directory, report)
                     else NativeSoak.run(volume.directory, profile, sparse,
                         { file -> runCatching { Os.stat(file.path).st_blocks * 512L }.getOrNull() }, report)
                 }
@@ -258,18 +269,31 @@ class NativeDiagnosticsActivity : Activity() {
                     reportFile.writeText("")
                     val text = StringBuilder()
                     var skipped = false
+                    var truncated = false
+                    var lastUi = 0L
                     fun report(line: String) {
                         val clean = line.replace('\r', ' ').take(2000)
                         if (clean.contains(" SKIPPED:")) skipped = true
-                        if (text.length + clean.length + 1 <= MAX_REPORT_BYTES / 3) {
+                        val terminal = clean.startsWith("RESULT=") || clean.startsWith("cpuMs=")
+                        // Reserve space for the result and final metrics, even in a long run.
+                        if (terminal || text.length + clean.length + 1 <= MAX_REPORT_BYTES / 3 - 5000) {
                             text.appendLine(clean)
                             reportFile.appendText("$clean\n")
+                        } else if (!truncated) {
+                            truncated = true
+                            val marker = "REPORT_TRUNCATED (final result and metrics retained)"
+                            text.appendLine(marker)
+                            reportFile.appendText("$marker\n")
                         }
-                        val current = text.toString()
-                        runOnUiThread {
-                            if (!isDestroyed) {
-                                reportText = current
-                                output.text = current
+                        val now = SystemClock.elapsedRealtime()
+                        if (terminal || now - lastUi >= 500) {
+                            lastUi = now
+                            val current = text.toString()
+                            runOnUiThread {
+                                if (!isDestroyed) {
+                                    reportText = current
+                                    output.text = current
+                                }
                             }
                         }
                     }
@@ -277,11 +301,21 @@ class NativeDiagnosticsActivity : Activity() {
                     val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
                     val battery = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
                     fun charge(): Int? = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+                    fun thermal(): String {
+                        val temperature = runCatching {
+                            registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                                ?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+                                ?.takeIf { it != Int.MIN_VALUE }
+                        }.getOrNull()
+                        val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                            getSystemService(PowerManager::class.java)?.currentThermalStatus else null
+                        return "batteryTempTenthsC=$temperature thermalStatus=$thermal"
+                    }
                     val before = Process.getElapsedCpuTime()
                     report("START task=$name device=${Build.MODEL} sdk=${Build.VERSION.SDK_INT} " +
                         "abi=${Build.SUPPORTED_ABIS.joinToString()} build=${BuildConfig.BUILD_TYPE} " +
                         "version=${BuildConfig.VERSION_NAME} revision=${BuildConfig.DIAGNOSTICS_REVISION} native=${NativeBridge.nativeVersion()} " +
-                        "lowRam=${manager.isLowRamDevice} ramBytes=${memory.totalMem} chargeCounterBefore=${charge()}")
+                        "lowRam=${manager.isLowRamDevice} ramBytes=${memory.totalMem} chargeCounterBefore=${charge()} ${thermal()}")
                     try {
                         block(::report)
                         currentCoroutineContext().ensureActive()
@@ -299,7 +333,7 @@ class NativeDiagnosticsActivity : Activity() {
                         outcome = R.string.diagnostics_failed
                     } finally {
                         report("cpuMs=${Process.getElapsedCpuTime() - before} chargeCounterAfter=${charge()} " +
-                            "(microAh; unsupported may be null or Int.MIN_VALUE)")
+                            "(microAh; unsupported may be null or Int.MIN_VALUE) ${thermal()}")
                     }
                 }
             } catch (_: CancellationException) {

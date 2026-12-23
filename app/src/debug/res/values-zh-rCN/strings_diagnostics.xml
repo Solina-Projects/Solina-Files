@@ -12,6 +12,7 @@
     <string name="diagnostics_stress">压力 · 100,000 个文件，512 MiB</string>
     <string name="diagnostics_soak">长时压力 · 100 轮，1 GiB</string>
     <string name="diagnostics_full">完整 · 20 轮，10 GiB</string>
+    <string name="diagnostics_physical">存储分析 · 50 GiB 真实数据</string>
     <string name="diagnostics_sparse">额外测试 50 GiB 稀疏逻辑大小（如果支持）</string>
     <string name="diagnostics_start">开始测试</string>
     <string name="diagnostics_saf">测试 USB / SAF 文件夹</string>

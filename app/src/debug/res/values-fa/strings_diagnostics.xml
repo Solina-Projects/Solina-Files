@@ -12,6 +12,7 @@
     <string name="diagnostics_stress">فشار · ۱۰۰ هزار فایل، ۵۱۲ MiB</string>
     <string name="diagnostics_soak">طولانی · ۱۰۰ دور، ۱ GiB</string>
     <string name="diagnostics_full">کامل · ۲۰ دور، ۱۰ GiB</string>
+    <string name="diagnostics_physical">تحلیل حافظه · ۵۰ گیبی‌بایت دادهٔ واقعی</string>
     <string name="diagnostics_sparse">آزمون حجم منطقی ۵۰ GiB (در صورت پشتیبانی)</string>
     <string name="diagnostics_start">شروع آزمون</string>
     <string name="diagnostics_saf">آزمون پوشهٔ USB / SAF</string>

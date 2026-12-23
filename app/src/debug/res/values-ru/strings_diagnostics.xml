@@ -12,6 +12,7 @@
     <string name="diagnostics_stress">Нагрузка · 100 000 файлов, 512 MiB</string>
     <string name="diagnostics_soak">Длительный · 100 циклов, 1 GiB</string>
     <string name="diagnostics_full">Полный · 20 циклов, 10 GiB</string>
+    <string name="diagnostics_physical">Анализ хранилища · 50 ГиБ реальных данных</string>
     <string name="diagnostics_sparse">Проверить логический размер 50 GiB (если поддерживается)</string>
     <string name="diagnostics_start">Начать тест</string>
     <string name="diagnostics_saf">Проверить USB / SAF</string>

@@ -17,6 +17,31 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class NativeSoakDeviceTest {
+    @Test fun physicalStats(): Unit = runBlocking {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue("Explicit solina.physical=true required", args.getString("solina.physical") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val volume = args.getString("solina.volume", "internal")
+        val parent = if (volume == "internal") context.cacheDir else {
+            require(volume.startsWith("external:"))
+            requireNotNull(context.getExternalFilesDirs(null).getOrNull(volume.substringAfter(':').toInt()))
+        }
+        val battery = context.getSystemService(BatteryManager::class.java)
+        val power = context.getSystemService(android.os.PowerManager::class.java)
+        fun thermal() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) power?.currentThermalStatus else null
+        val before = Process.getElapsedCpuTime()
+        Log.i("SolinaSoak", "device=${Build.MODEL} sdk=${Build.VERSION.SDK_INT} abi=${Build.SUPPORTED_ABIS.joinToString()} build=${BuildConfig.BUILD_TYPE} volume=$volume chargeBefore=${battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)} thermalBefore=${thermal()}")
+        try {
+            withContext(Dispatchers.IO) {
+                PhysicalStatsFixture.run(parent, allocatedBytes =
+                    { file -> runCatching { Os.stat(file.path).st_blocks * 512L }.getOrNull() },
+                    report = { Log.i("SolinaSoak", it) })
+            }
+        } finally {
+            Log.i("SolinaSoak", "cpuMs=${Process.getElapsedCpuTime() - before} chargeAfter=${battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)} thermalAfter=${thermal()}")
+        }
+    }
+
     @Test fun selectedVolume(): Unit = runBlocking {
         val args = InstrumentationRegistry.getArguments()
         // Never run the intensive storage benchmark during ordinary test suites.
