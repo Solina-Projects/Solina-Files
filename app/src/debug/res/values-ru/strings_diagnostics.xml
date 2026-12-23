@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostics_title">Диагностика Solina (debug)</string>
+    <string name="diagnostics_description">Проверка движков на этом устройстве. Тестовые данные создаются в новой папке и удаляются. Выход со страницы останавливает тест. Отчёт не отправляется автоматически.</string>
+    <string name="diagnostics_volume">Накопитель</string>
+    <string name="diagnostics_mode">Профиль теста</string>
+    <string name="diagnostics_internal">Внутреннее хранилище приложения</string>
+    <string name="diagnostics_external">Внешнее хранилище · %1$d</string>
+    <string name="diagnostics_removable">Съёмный накопитель · %1$d</string>
+    <string name="diagnostics_baseline">Базовый · 10 000 файлов</string>
+    <string name="diagnostics_smoke">Быстрый · 10 000 файлов, 32 MiB</string>
+    <string name="diagnostics_stress">Нагрузка · 100 000 файлов, 512 MiB</string>
+    <string name="diagnostics_soak">Длительный · 100 циклов, 1 GiB</string>
+    <string name="diagnostics_full">Полный · 20 циклов, 10 GiB</string>
+    <string name="diagnostics_sparse">Проверить логический размер 50 GiB (если поддерживается)</string>
+    <string name="diagnostics_start">Начать тест</string>
+    <string name="diagnostics_saf">Проверить USB / SAF</string>
+    <string name="diagnostics_stop">Остановить</string>
+    <string name="diagnostics_share">Поделиться отчётом</string>
+    <string name="diagnostics_copy">Копировать отчёт</string>
+    <string name="diagnostics_ready">Готово</string>
+    <string name="diagnostics_running">Выполняется… не закрывайте страницу</string>
+    <string name="diagnostics_stopping">Остановка и удаление тестовых файлов…</string>
+    <string name="diagnostics_pass">Тест пройден</string>
+    <string name="diagnostics_pass_with_skips">Тест пройден с пропусками — см. отчёт</string>
+    <string name="diagnostics_failed">Ошибка теста — см. отчёт</string>
+    <string name="diagnostics_cancelled">Тест остановлен и не завершён</string>
+    <string name="diagnostics_copied">Отчёт скопирован</string>
+    <string name="diagnostics_already_running">Тест ещё выполняется или останавливается</string>
+    <string name="diagnostics_interrupted">Предыдущий отчёт может быть неполным</string>
+    <string name="diagnostics_confirm">Накопитель: %1$s. Нужно не менее %2$d MiB свободного места. Тест требует времени и заряда. Используйте тестовый накопитель; при перегреве остановите тест.</string>
+    <string name="diagnostics_saf_confirm">Выберите пустую тестовую папку на SD-карте или USB. В новой папке будет записан, прочитан, переименован и проверен файл 32 MiB. Удаляются только созданные тестовые данные.</string>
+    <string name="diagnostics_choose_folder">Выбрать тестовую папку</string>
+    <string name="diagnostics_no_picker">Выбор документов недоступен</string>
+    <string name="diagnostics_saf_grant_missing">Нет разрешения на чтение и запись</string>
+</resources>

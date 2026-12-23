@@ -47,11 +47,12 @@ internal object NativeSoak {
     private fun elapsed(start: Long) = (System.nanoTime() - start) / 1_000_000.0
     private fun filename(i: Int) = if (i % 1000 == 0) ".هدف-📁-$i.txt" else "فایل-$i.txt"
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it.toInt() and 255) }
-    private fun sha(file: File): String {
+    private fun sha(file: File, active: () -> Unit): String {
         val hash = MessageDigest.getInstance("SHA-256")
         val b = ByteArray(128 * 1024)
         file.inputStream().use { input ->
             while (true) {
+                active()
                 val n = input.read(b)
                 if (n < 0) break
                 hash.update(b, 0, n)
@@ -99,12 +100,14 @@ internal object NativeSoak {
         return SearchResult(paths, scanned, first)
     }
 
-    private fun jvmSearch(root: File): SearchResult {
+    private suspend fun jvmSearch(root: File): SearchResult {
         val paths = HashSet<String>()
         val start = System.nanoTime()
         var scanned = 0
         var first: Double? = null
+        val context = currentCoroutineContext()
         root.walkTopDown().onFail { _, e -> throw e }.forEach { file ->
+            if (scanned % 128 == 0) context.ensureActive()
             if (file != root) {
                 scanned++
                 if (file.isFile && file.name.contains("هدف-")) {
@@ -167,12 +170,13 @@ internal object NativeSoak {
         }
     }
 
-    private fun generatedLarge(file: File, bytes: Long): String {
+    private fun generatedLarge(file: File, bytes: Long, active: () -> Unit): String {
         val hash = MessageDigest.getInstance("SHA-256")
         val block = ByteArray(MIB.toInt()).also { Random(42).nextBytes(it) }
         file.outputStream().buffered().use { output ->
             var offset = 0L
             while (offset < bytes) {
+                active()
                 ByteBuffer.wrap(block).putLong(offset)
                 val n = minOf(block.size.toLong(), bytes - offset).toInt()
                 output.write(block, 0, n)
@@ -183,23 +187,27 @@ internal object NativeSoak {
         return hex(hash.digest())
     }
 
-    private fun copyAndFaults(root: File, largeBytes: Long, report: (String) -> Unit) {
+    private fun copyAndFaults(root: File, largeBytes: Long, active: () -> Unit, report: (String) -> Unit) {
         val source = root.resolve("حجیم.bin")
         val target = root.resolve("destination.bin")
         val part = root.resolve(".temporary.part")
         val old = "keep previous target".toByteArray()
-        val expected = generatedLarge(source, largeBytes)
+        report("copy_large_prepare bytes=$largeBytes")
+        val expected = generatedLarge(source, largeBytes, active)
         check(source.length() == largeBytes)
         target.writeBytes(old)
         val startCancel = System.nanoTime()
         var transferred = 0L
         try {
             NativeBridge.tryVerifiedCopy(source.path, target.path, part.path, true) {
+                active()
                 transferred += it
                 if (transferred >= minOf(largeBytes / 2, 8 * MIB)) throw CancellationException("soak")
             }
             error("Copy cancellation ignored")
         } catch (_: CancellationException) {}
+        // Propagate external cancellation instead of treating it as the injected fault.
+        active()
         check(!part.exists() && target.readBytes().contentEquals(old) && source.length() == largeBytes)
         report("copy_cancel bytes=$transferred ms=${elapsed(startCancel)} old_target_preserved=true")
 
@@ -208,6 +216,7 @@ internal object NativeSoak {
         val changed = root.resolve("changed.bin").apply { writeBytes(ByteArray(300_000) { 1 }) }
         var injected = false
         val status = NativeBridge.tryVerifiedCopy(changed.path, target.path, part.path, true) { n ->
+            active()
             if (n > 0 && !injected) { changed.appendBytes(byteArrayOf(2)); injected = true }
         }
         check(injected && status == 3 && !part.exists() && target.readBytes().contentEquals(old))
@@ -215,26 +224,39 @@ internal object NativeSoak {
 
         val start = System.nanoTime()
         var copied = 0L
-        check(NativeBridge.tryVerifiedCopy(source.path, target.path, part.path, true) { copied += it } == 0)
+        val step = minOf(128 * MIB, maxOf(MIB, largeBytes / 10))
+        var next = step
+        check(NativeBridge.tryVerifiedCopy(source.path, target.path, part.path, true) {
+            active()
+            copied += it
+            if (copied >= next) {
+                report("copy_large_progress bytes=$copied total=$largeBytes")
+                next = copied + step
+                active()
+            }
+        } == 0)
         val ms = elapsed(start)
         check(copied == largeBytes && target.length() == largeBytes && !part.exists())
-        check(sha(target) == expected && NativeBridge.hash(source.path, NativeBridge.HashAlgo.SHA256) == expected)
+        // Stream both hashes in Kotlin so an explicit stop is checked between blocks.
+        check(sha(target, active) == expected && sha(source, active) == expected)
         report("copy_large bytes=$copied ms=$ms MiBps=${copied / MIB.toDouble() / (ms / 1000)} sha256_ok=true")
         check(target.delete() && source.delete())
     }
 
-    private fun smallCopies(root: File, groups: List<File>, profile: Profile, report: (String) -> Unit) {
+    private fun smallCopies(root: File, groups: List<File>, profile: Profile, active: () -> Unit, report: (String) -> Unit) {
         val out = root.resolve("copies").apply { check(mkdir()) }
         val part = out.resolve(".temporary.part")
         val start = System.nanoTime()
         var bytes = 0L
         repeat(profile.smallCopies) { index ->
+            active()
             val src = groups[index / profile.width].resolve(filename(index % profile.width))
             val dst = out.resolve("$index.txt")
-            check(NativeBridge.tryVerifiedCopy(src.path, dst.path, part.path, false) { bytes += it } == 0) {
+            check(NativeBridge.tryVerifiedCopy(src.path, dst.path, part.path, false) { active(); bytes += it } == 0) {
                 "Small-file copy failed at $index"
             }
             check(dst.readBytes().contentEquals(payload(index / profile.width, index % profile.width)) && !part.exists())
+            if ((index + 1) % 1000 == 0) report("copy_small_progress files=${index + 1} total=${profile.smallCopies}")
         }
         check(out.list()!!.size == profile.smallCopies && bytes == profile.smallCopies * PAYLOAD_BYTES.toLong())
         report("copy_small files=${profile.smallCopies} bytes=$bytes ms=${elapsed(start)} all_verified=true")
@@ -252,6 +274,7 @@ internal object NativeSoak {
             report("logical_50GiB SKIPPED: sparse allocation not supported or not measurable")
         } else {
             repeat(10) { i ->
+                currentCoroutineContext().ensureActive()
                 RandomAccessFile(dir.resolve("$i.bin"), "rw").use {
                     it.setLength(5L * 1024 * MIB)
                     it.seek(it.length() - 1)
@@ -309,6 +332,7 @@ internal object NativeSoak {
                 val f = dir.resolve(filename(i))
                 f.writeBytes(payload(group, i))
                 if (i % 1000 == 0) expected.add(f.path)
+                if ((i + 1) % 10_000 == 0) report("fixture_progress files=${group * profile.width + i + 1}")
             }
             val totalFiles = profile.width * profile.groups
             report("fixture files=$totalFiles matching=${expected.size} setupMs=${elapsed(start)}")
@@ -378,8 +402,9 @@ internal object NativeSoak {
             if (fdBefore != null && fdAfter != null) check(fdAfter <= fdBefore + 8) { "Open descriptors grew: $fdBefore -> $fdAfter" }
             report("cursor_churn calls=${profile.rounds * 101} fdBefore=$fdBefore fdAfter=$fdAfter")
             if (logical) sparseStats(root, allocatedBytes, report)
-            copyAndFaults(root, largeBytes, report)
-            smallCopies(root, groups, profile, report)
+            val context = currentCoroutineContext()
+            copyAndFaults(root, largeBytes, { context.ensureActive() }, report)
+            smallCopies(root, groups, profile, { context.ensureActive() }, report)
             report("workload_complete elapsedMs=${elapsed(start)} ${snapshot()}")
         } finally {
             check(root.deleteRecursively()) { "Test cleanup failed: ${root.name}" }

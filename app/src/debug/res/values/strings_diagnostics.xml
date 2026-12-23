@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostics_title">Solina diagnostics (debug)</string>
+    <string name="diagnostics_description">Run file-engine tests on this device. Test data is generated in a new private folder, then removed. Leaving the page stops the test. No report is sent automatically.</string>
+    <string name="diagnostics_volume">Test storage</string>
+    <string name="diagnostics_mode">Test profile</string>
+    <string name="diagnostics_internal">Private internal storage</string>
+    <string name="diagnostics_external">App storage · external %1$d</string>
+    <string name="diagnostics_removable">Removable app storage · %1$d</string>
+    <string name="diagnostics_baseline">Baseline · 10,000 files</string>
+    <string name="diagnostics_smoke">Quick · 10,000 files, 32 MiB</string>
+    <string name="diagnostics_stress">Stress · 100,000 files, 512 MiB</string>
+    <string name="diagnostics_soak">Long stress · 100 rounds, 1 GiB</string>
+    <string name="diagnostics_full">Full · 20 rounds, 10 GiB</string>
+    <string name="diagnostics_sparse">Also test 50 GiB logical sparse size (if supported)</string>
+    <string name="diagnostics_start">Start test</string>
+    <string name="diagnostics_saf">Test USB / SAF folder</string>
+    <string name="diagnostics_stop">Stop</string>
+    <string name="diagnostics_share">Share report</string>
+    <string name="diagnostics_copy">Copy report</string>
+    <string name="diagnostics_ready">Ready</string>
+    <string name="diagnostics_running">Running… keep this page open</string>
+    <string name="diagnostics_stopping">Stopping and removing test files…</string>
+    <string name="diagnostics_pass">Test passed</string>
+    <string name="diagnostics_pass_with_skips">Passed with skipped checks — see report</string>
+    <string name="diagnostics_failed">Test failed — see report</string>
+    <string name="diagnostics_cancelled">Test stopped — not complete</string>
+    <string name="diagnostics_copied">Report copied</string>
+    <string name="diagnostics_already_running">A test is still stopping or running</string>
+    <string name="diagnostics_interrupted">Previous report may be incomplete</string>
+    <string name="diagnostics_confirm">Storage: %1$s. This profile needs at least %2$d MiB free. It can take time and use battery. Only start on a test volume; stop if the device gets hot.</string>
+    <string name="diagnostics_saf_confirm">Choose an empty disposable folder on the SD card or USB. The provider test writes, reads, renames and verifies a 32 MiB test file inside a new folder. It only deletes its generated files.</string>
+    <string name="diagnostics_choose_folder">Choose test folder</string>
+    <string name="diagnostics_no_picker">Document picker is unavailable</string>
+    <string name="diagnostics_saf_grant_missing">Read/write access was not granted</string>
+</resources>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostics_title">Solina 诊断（调试版）</string>
+    <string name="diagnostics_description">在本机测试文件引擎。测试数据只在新建文件夹内生成和删除。离开页面会停止测试，不会自动发送报告。</string>
+    <string name="diagnostics_volume">测试存储</string>
+    <string name="diagnostics_mode">测试配置</string>
+    <string name="diagnostics_internal">应用内部存储</string>
+    <string name="diagnostics_external">应用外部存储 · %1$d</string>
+    <string name="diagnostics_removable">可移除应用存储 · %1$d</string>
+    <string name="diagnostics_baseline">基线 · 10,000 个文件</string>
+    <string name="diagnostics_smoke">快速 · 10,000 个文件，32 MiB</string>
+    <string name="diagnostics_stress">压力 · 100,000 个文件，512 MiB</string>
+    <string name="diagnostics_soak">长时压力 · 100 轮，1 GiB</string>
+    <string name="diagnostics_full">完整 · 20 轮，10 GiB</string>
+    <string name="diagnostics_sparse">额外测试 50 GiB 稀疏逻辑大小（如果支持）</string>
+    <string name="diagnostics_start">开始测试</string>
+    <string name="diagnostics_saf">测试 USB / SAF 文件夹</string>
+    <string name="diagnostics_stop">停止</string>
+    <string name="diagnostics_share">分享报告</string>
+    <string name="diagnostics_copy">复制报告</string>
+    <string name="diagnostics_ready">就绪</string>
+    <string name="diagnostics_running">测试中…请保持页面打开</string>
+    <string name="diagnostics_stopping">正在停止并清理测试文件…</string>
+    <string name="diagnostics_pass">测试通过</string>
+    <string name="diagnostics_pass_with_skips">已通过，但有跳过的检查，请查看报告</string>
+    <string name="diagnostics_failed">测试失败，请查看报告</string>
+    <string name="diagnostics_cancelled">测试已停止，尚未完成</string>
+    <string name="diagnostics_copied">已复制报告</string>
+    <string name="diagnostics_already_running">测试正在运行或停止中</string>
+    <string name="diagnostics_interrupted">上一次报告可能未完成</string>
+    <string name="diagnostics_confirm">存储：%1$s。至少需要 %2$d MiB 可用空间。测试会耗费时间和电量。仅在测试存储上运行，设备过热时停止。</string>
+    <string name="diagnostics_saf_confirm">请选择 SD 卡或 USB 中的空测试文件夹。将在新建子文件夹中写入、读取、重命名并验证 32 MiB 测试文件，仅删除生成的测试数据。</string>
+    <string name="diagnostics_choose_folder">选择测试文件夹</string>
+    <string name="diagnostics_no_picker">文档选择器不可用</string>
+    <string name="diagnostics_saf_grant_missing">未授予读写权限</string>
+</resources>

@@ -12,6 +12,7 @@ val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) FileInputStream(keystorePropertiesFile).use { load(it) }
 }
 val hasReleaseKeystore = keystorePropertiesFile.exists()
+val selectedTestBuildType = providers.gradleProperty("solina.testBuildType").orElse("debug").get()
 
 // Redesign v2: fetch Vazirmatn TTFs into src/main/res/font/ before the build,
 // so Type.kt's R.font references resolve on any clean checkout or CI runner.
@@ -54,6 +55,15 @@ android {
     // Share the real RAR regression fixtures with the native test suite.
     sourceSets.getByName("androidTest").assets.srcDir(rootProject.file("native/tests/fixtures"))
 
+    // Keep diagnostics entirely out of release. Debug instrumentation reuses
+    // the debug implementation; minified/release instrumentation compiles it
+    // into the test APK only, never the app APK.
+    val diagnosticsSources = project.file("src/diagnostics/java")
+    sourceSets.getByName("debug").java.srcDir(diagnosticsSources)
+    if (selectedTestBuildType != "debug") {
+        sourceSets.getByName("androidTest").java.srcDir(diagnosticsSources)
+    }
+
     signingConfigs {
         if (hasReleaseKeystore) {
             create("release") {
@@ -69,6 +79,9 @@ android {
         debug {
             isDebuggable = true
             applicationIdSuffix = ".debug"
+            val revision = project.providers.environmentVariable("GITHUB_SHA").orNull
+                ?.takeIf { it.matches(Regex("[0-9a-f]{40}")) } ?: "local"
+            buildConfigField("String", "DIAGNOSTICS_REVISION", "\"$revision\"")
         }
         release {
             isMinifyEnabled = true
@@ -91,7 +104,7 @@ android {
             matchingFallbacks += "release"
         }
     }
-    testBuildType = (findProperty("solina.testBuildType") as String?) ?: "debug"
+    testBuildType = selectedTestBuildType
 
     splits {
         abi {

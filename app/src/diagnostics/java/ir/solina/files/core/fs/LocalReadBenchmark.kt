@@ -3,6 +3,7 @@ package ir.solina.files.core.fs
 import ir.solina.files.core.nativebridge.NativeBridge
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
@@ -10,6 +11,7 @@ import kotlinx.coroutines.withContext
 internal object LocalReadBenchmark {
     suspend fun run(cache: File, report: (String) -> Unit) = withContext(Dispatchers.IO) {
         check(NativeBridge.available) { "Build and package solina_native first" }
+        check(cache.isDirectory && cache.canWrite() && cache.usableSpace >= 128L * 1024 * 1024) { "Insufficient free space" }
         val root = File(cache, "solina-bench-${java.util.UUID.randomUUID()}")
         check(root.mkdir())
         try {
@@ -62,6 +64,7 @@ internal object LocalReadBenchmark {
     ) {
         val samples = listOf(mutableListOf<Long>(), mutableListOf<Long>())
         suspend fun timed(native: Boolean, record: Boolean): T {
+            currentCoroutineContext().ensureActive()
             val start = System.nanoTime()
             val result = read(native)
             val elapsed = System.nanoTime() - start

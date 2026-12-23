@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostics_title">آزمون سولینا (دیباگ)</string>
+    <string name="diagnostics_description">موتور فایل را روی همین دستگاه آزمایش کنید. داده‌ها در پوشهٔ آزمایشی جدید ساخته و پاک می‌شوند. خروج از صفحه آزمون را متوقف می‌کند؛ گزارشی خودکار ارسال نمی‌شود.</string>
+    <string name="diagnostics_volume">حافظهٔ آزمون</string>
+    <string name="diagnostics_mode">نوع آزمون</string>
+    <string name="diagnostics_internal">حافظهٔ داخلی خصوصی</string>
+    <string name="diagnostics_external">حافظهٔ خارجی برنامه · %1$d</string>
+    <string name="diagnostics_removable">حافظهٔ جداشدنی برنامه · %1$d</string>
+    <string name="diagnostics_baseline">خط مبنا · ۱۰ هزار فایل</string>
+    <string name="diagnostics_smoke">سریع · ۱۰ هزار فایل، ۳۲ MiB</string>
+    <string name="diagnostics_stress">فشار · ۱۰۰ هزار فایل، ۵۱۲ MiB</string>
+    <string name="diagnostics_soak">طولانی · ۱۰۰ دور، ۱ GiB</string>
+    <string name="diagnostics_full">کامل · ۲۰ دور، ۱۰ GiB</string>
+    <string name="diagnostics_sparse">آزمون حجم منطقی ۵۰ GiB (در صورت پشتیبانی)</string>
+    <string name="diagnostics_start">شروع آزمون</string>
+    <string name="diagnostics_saf">آزمون پوشهٔ USB / SAF</string>
+    <string name="diagnostics_stop">توقف</string>
+    <string name="diagnostics_share">اشتراک گزارش</string>
+    <string name="diagnostics_copy">کپی گزارش</string>
+    <string name="diagnostics_ready">آماده</string>
+    <string name="diagnostics_running">در حال اجرا… صفحه را باز نگه دارید</string>
+    <string name="diagnostics_stopping">در حال توقف و پاک‌سازی فایل‌های آزمایشی…</string>
+    <string name="diagnostics_pass">آزمون موفق</string>
+    <string name="diagnostics_pass_with_skips">موفق با آزمون‌های اجرا نشده؛ گزارش را ببینید</string>
+    <string name="diagnostics_failed">آزمون ناموفق؛ گزارش را ببینید</string>
+    <string name="diagnostics_cancelled">آزمون متوقف شد؛ کامل نیست</string>
+    <string name="diagnostics_copied">گزارش کپی شد</string>
+    <string name="diagnostics_already_running">آزمونی هنوز در حال اجرا یا توقف است</string>
+    <string name="diagnostics_interrupted">گزارش قبلی ممکن است ناقص باشد</string>
+    <string name="diagnostics_confirm">حافظه: %1$s. حداقل %2$d MiB فضای آزاد لازم است. آزمون ممکن است طول بکشد و باتری مصرف کند. فقط روی حافظهٔ آزمایشی شروع کنید و در صورت گرم شدن دستگاه، متوقف کنید.</string>
+    <string name="diagnostics_saf_confirm">یک پوشهٔ خالی آزمایشی روی کارت حافظه یا USB انتخاب کنید. در پوشه‌ای جدید، فایل ۳۲ MiB نوشته، خوانده، تغییرنام و بررسی می‌شود. فقط داده‌های تولیدشده پاک می‌شوند.</string>
+    <string name="diagnostics_choose_folder">انتخاب پوشهٔ آزمون</string>
+    <string name="diagnostics_no_picker">انتخاب‌گر پوشه در دسترس نیست</string>
+    <string name="diagnostics_saf_grant_missing">مجوز خواندن و نوشتن داده نشد</string>
+</resources>
