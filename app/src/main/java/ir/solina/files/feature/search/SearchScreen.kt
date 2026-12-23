@@ -93,7 +93,7 @@ fun SearchScreen(
             QueryForm(ui, vm)
             StatusBar(ui, vm)
             HorizontalDivider()
-            if (ui.finished && ui.results.isEmpty()) {
+            if (ui.finished && !ui.failed && ui.results.isEmpty()) {
                 ExpressiveEmptyState(
                     stringResource(R.string.search_nothing_found),
                     Modifier.fillMaxSize().padding(24.dp),
@@ -193,7 +193,10 @@ private fun StatusBar(ui: SearchUiState, vm: SearchViewModel) {
                 Icon(Icons.Rounded.Search, contentDescription = null)
                 Text(stringResource(R.string.common_search))
             }
-            if (ui.finished) {
+            if (ui.failed) {
+                Text(stringResource(R.string.search_incomplete), color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            } else if (ui.finished) {
                 val summary = if (ui.stoppedEarly) R.string.search_results_limit else R.string.search_results
                 Text(stringResource(summary, ui.results.size), style = MaterialTheme.typography.bodySmall)
             }

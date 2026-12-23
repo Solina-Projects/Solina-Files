@@ -37,6 +37,7 @@
     <string name="props_now">现在</string>
     <string name="search_nothing_found">未找到任何结果</string>
     <string name="search_nothing_found_body">试试其他名称、显示隐藏文件，或同时搜索子文件夹。</string>
+    <string name="search_incomplete">搜索未完成。请检查文件夹或缩小搜索范围。</string>
     <string name="search_file_name">文件名</string>
     <string name="search_file_name_hint">例如 *.kt</string>
     <string name="search_mode_glob">通配符</string>

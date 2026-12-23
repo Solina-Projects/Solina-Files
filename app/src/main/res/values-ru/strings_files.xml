@@ -37,6 +37,7 @@
     <string name="props_now">Сейчас</string>
     <string name="search_nothing_found">Ничего не найдено</string>
     <string name="search_nothing_found_body">Попробуйте другое имя, включите скрытые файлы или ищите и во вложенных папках.</string>
+    <string name="search_incomplete">Поиск не завершён. Проверьте папку или сузьте область поиска.</string>
     <string name="search_file_name">Имя файла</string>
     <string name="search_file_name_hint">например, *.kt</string>
     <string name="search_mode_glob">Маска</string>

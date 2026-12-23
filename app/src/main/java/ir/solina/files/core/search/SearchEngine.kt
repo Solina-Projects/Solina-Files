@@ -81,7 +81,8 @@ object SearchEngine {
             outer@ while (stack.isNotEmpty()) {
                 currentCoroutineContext().ensureActive()
                 val (dir, depth) = stack.removeLast()
-                for (child in dir.listFiles() ?: continue) {
+                val children = dir.listFiles() ?: if (depth == 0) throw IOException("Search root unavailable") else continue
+                for (child in children) {
                     currentCoroutineContext().ensureActive()
                     if (exclude.any { child.absolutePath == it || child.absolutePath.startsWith(it.trimEnd('/') + "/") }) continue
                     if (!query.includeHidden && child.name.startsWith('.')) continue

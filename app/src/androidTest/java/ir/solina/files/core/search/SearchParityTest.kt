@@ -10,6 +10,19 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class SearchParityTest {
+    @Test fun missingSearchRootIsNotAnEmptySuccess() = runBlocking {
+        val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val root = File(cache, "missing-${UUID.randomUUID()}")
+        check(!root.exists() && NativeBridge.available)
+        for (native in listOf(false, true)) {
+            try {
+                SearchEngine.search(SearchQuery(root.path), native).toList()
+                error("Missing root returned a successful search")
+            } catch (_: java.io.IOException) { }
+        }
+    }
+
+
     @Test fun streamingText() = runBlocking {
         val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
         val file = File.createTempFile("solina-content", ".txt", cache)

@@ -37,6 +37,7 @@
     <string name="props_now">Now</string>
     <string name="search_nothing_found">Nothing found</string>
     <string name="search_nothing_found_body">Try another name, turn on hidden files or search the subfolders too.</string>
+    <string name="search_incomplete">Search incomplete. Check the folder or try a narrower search.</string>
     <string name="search_file_name">File name</string>
     <string name="search_file_name_hint">e.g. *.kt</string>
     <string name="search_mode_glob">Glob</string>

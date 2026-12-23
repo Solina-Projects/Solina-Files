@@ -37,6 +37,7 @@
     <string name="props_now">اکنون</string>
     <string name="search_nothing_found">چیزی پیدا نشد</string>
     <string name="search_nothing_found_body">نام دیگری را امتحان کنید، فایل‌های پنهان را روشن کنید یا زیرپوشه‌ها را هم جستجو کنید.</string>
+    <string name="search_incomplete">جست‌وجو کامل نشد. پوشه را بررسی کنید یا محدودهٔ جست‌وجو را کوچک‌تر کنید.</string>
     <string name="search_file_name">نام فایل</string>
     <string name="search_file_name_hint">مثلاً \u200E*.kt</string>
     <string name="search_mode_glob">وایلدکارت</string>

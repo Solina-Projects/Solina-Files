@@ -7,10 +7,12 @@ import ir.solina.files.core.search.SearchEngine
 import ir.solina.files.core.search.SearchEvent
 import ir.solina.files.core.search.SearchQuery
 import ir.solina.files.core.search.SearchResult
+import java.io.IOException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -36,6 +38,7 @@ data class SearchUiState(
     val results: List<SearchResult> = emptyList(),
     val finished: Boolean = false,
     val stoppedEarly: Boolean = false,
+    val failed: Boolean = false,
 )
 
 class SearchViewModel : ViewModel() {
@@ -82,10 +85,15 @@ class SearchViewModel : ViewModel() {
             contentRegex = s.contentRegex,
             searchArchives = s.searchArchives,
         )
-        _state.update { it.copy(running = true, results = emptyList(), scanned = 0, finished = false, stoppedEarly = false) }
+        _state.update { it.copy(running = true, results = emptyList(), scanned = 0, finished = false, stoppedEarly = false, failed = false) }
         job = viewModelScope.launch {
             val acc = ArrayList<SearchResult>()
-            SearchEngine.search(query).collect { event ->
+            SearchEngine.search(query).catch { error ->
+                // Keep already delivered results, but never mark a failed cursor
+                // as an empty or complete search. Cancellation is not failure.
+                if (error !is IOException && error !is SecurityException) throw error
+                _state.update { it.copy(results = acc.toList(), running = false, finished = true, failed = true) }
+            }.collect { event ->
                 when (event) {
                     is SearchEvent.Progress -> _state.update { it.copy(scanned = event.scanned) }
                     is SearchEvent.Found -> {
