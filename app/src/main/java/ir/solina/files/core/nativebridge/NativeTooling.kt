@@ -1,0 +1,52 @@
+package ir.solina.files.core.nativebridge
+
+import ir.solina.files.BuildConfig
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** Shared read-only specialist-tool boundary. Null means use the existing path.
+ * Never use for an operation which already wrote data. Input/output are bounded
+ * in Rust as well as here; UTF-16 code units preserve even lone surrogates.
+ */
+internal object NativeTooling {
+    const val UTF8 = 1
+    const val HEX_FORMAT = 2
+    const val HEX_PARSE = 3
+    const val PRINTABLE = 4
+    const val ELF = 5
+    const val PNG = 6
+    const val PDF_HEX = 7
+    const val PDF_ASCII85 = 8
+    const val PDF_TIFF = 9
+    const val PDF_PNG = 10
+    const val FONT = 11
+    const val PAGE_CHUNK = 12
+    const val AXML_POOL = 13
+    const val BOOT_HEADER = 14
+    const val PDF_INFLATE = 15
+    val enabled: Boolean get() = BuildConfig.NATIVE_TOOLING && NativeBridge.available
+    const val LINE_ENDING = 1
+    const val CONVERT_ENDINGS = 2
+
+    private const val MAX_BYTES = 32 * 1024 * 1024
+    private const val MAX_CHARS = 8_000_000
+
+    fun bytes(op: Int, data: ByteArray, a: Int = 0, b: Int = 0): ByteArray? {
+        if (!BuildConfig.NATIVE_TOOLING || data.size > MAX_BYTES) return null
+        return NativeBridge.tryToolBytes(op, data, a, b)
+    }
+
+    fun text(op: Int, data: String, arg: Int = 0): CharArray? {
+        if (!BuildConfig.NATIVE_TOOLING || data.length > MAX_CHARS || data.length < 1024) return null
+        return NativeBridge.tryToolText(op, data.toCharArray(), arg)
+    }
+
+    fun packet(bytes: ByteArray): ByteBuffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+
+    fun sourceText(source: ByteArray, packet: ByteBuffer, charset: java.nio.charset.Charset = Charsets.UTF_8): String {
+        val at = packet.int
+        val len = packet.int
+        require(at >= 0 && len >= 0 && at <= source.size && len <= source.size - at)
+        return String(source, at, len, charset)
+    }
+}

@@ -2,6 +2,7 @@ package ir.solina.files.core.image
 
 import ir.solina.files.BuildConfig
 import ir.solina.files.core.nativebridge.NativeBridge
+import ir.solina.files.core.nativebridge.NativeTooling
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.EOFException
@@ -42,6 +43,25 @@ object PngChunks {
      * Validate geometry and all chunk CRCs before handing a PNG to a decoder.
      */
     fun metadata(png: ByteArray): Metadata {
+        if (BuildConfig.NATIVE_IMAGE) NativeTooling.bytes(NativeTooling.PNG, png)?.let { packet ->
+            val result = runCatching {
+                val p = NativeTooling.packet(packet)
+                val width = p.int
+                val height = p.int
+                require(ImageLimits.fits(width, height, MAX_SIDE, MAX_PIXELS))
+                require(p.remaining() % 12 == 0 && p.remaining() / 12 <= 2)
+                val chunks = List(p.remaining() / 12) {
+                    val kind = String(ByteArray(4).also { p.get(it) }, Charsets.US_ASCII)
+                    val at = p.int
+                    val len = p.int
+                    require(kind == "npTc" || kind == "npLb")
+                    require(at >= 0 && len in 0..EXTRA_BYTES && at <= png.size && len <= png.size - at)
+                    Chunk(kind, png.copyOfRange(at, at + len))
+                }
+                Metadata(width, height, chunks)
+            }.getOrNull()
+            if (result != null) return result
+        }
         require(png.size in 8..MAX_INPUT_BYTES && png.copyOf(8).contentEquals(SIGNATURE)) { "Not a bounded PNG" }
         var i = 8
         var width = 0

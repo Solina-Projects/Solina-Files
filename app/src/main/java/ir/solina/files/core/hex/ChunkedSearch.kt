@@ -1,5 +1,8 @@
 package ir.solina.files.core.hex
 
+import ir.solina.files.core.nativebridge.NativeBridge
+import ir.solina.files.core.nativebridge.NativeTooling
+
 object ChunkedSearch {
 
     const val DEFAULT_CHUNK = 64 * 1024
@@ -54,6 +57,9 @@ object ChunkedSearch {
     }
 
     fun indexIn(haystack: ByteArray, length: Int, pattern: ByteArray): Int {
+        if (length >= 4096 && pattern.isNotEmpty() && NativeTooling.enabled) {
+            NativeBridge.tryToolSearch(haystack, length, pattern, false)?.let { return it }
+        }
         val last = length - pattern.size
         if (last < 0) return -1
         val first = pattern[0]
@@ -75,6 +81,9 @@ object ChunkedSearch {
     }
 
     fun lastIndexIn(haystack: ByteArray, length: Int, pattern: ByteArray): Int {
+        if (length >= 4096 && pattern.isNotEmpty() && NativeTooling.enabled) {
+            NativeBridge.tryToolSearch(haystack, length, pattern, true)?.let { return it }
+        }
         var i = length - pattern.size
         if (i < 0) return -1
         val first = pattern[0]

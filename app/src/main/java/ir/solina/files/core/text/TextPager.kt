@@ -1,6 +1,8 @@
 package ir.solina.files.core.text
 
+import ir.solina.files.core.nativebridge.NativeTooling
 import java.io.OutputStream
+import java.nio.ByteOrder
 import java.nio.ByteBuffer
 import java.nio.channels.SeekableByteChannel
 import java.nio.charset.Charset
@@ -42,8 +44,14 @@ object TextPager {
         charset: Charset,
         target: Int = TARGET,
         hardMax: Int = HARD_MAX,
+        native: Boolean = true,
     ): List<TextPage> {
         val mode = mode(charset) ?: throw IllegalArgumentException("${charset.name()} can't be paged")
+        if (native && target > 0 && hardMax > 0 && size - bomLength >= TARGET && NativeTooling.enabled) {
+            // A missing/unsupported engine may restart this read-only index.
+            // An IOException from the channel itself is never retried.
+            indexNative(channel, size, bomLength, mode, target, hardMax)?.let { return it }
+        }
         val unit = if (mode == Mode.UTF16LE || mode == Mode.UTF16BE) 2 else 1
         val pages = ArrayList<TextPage>()
         var pageStart = bomLength.toLong()
@@ -94,6 +102,55 @@ object TextPager {
             }
         }
         if (pos > pageStart || pages.isEmpty()) close(maxOf(pos, pageStart))
+        return pages
+    }
+
+    /** Direct engine entry for compatibility tests; no JVM fallback. */
+    internal fun nativeIndex(channel: SeekableByteChannel, size: Long, bomLength: Int, charset: Charset,
+                             target: Int = TARGET, hardMax: Int = HARD_MAX): List<TextPage>? {
+        if (!NativeTooling.enabled || target <= 0 || hardMax <= 0) return null
+        return indexNative(channel, size, bomLength, mode(charset) ?: return null, target, hardMax)
+    }
+
+    private fun indexNative(channel: SeekableByteChannel, size: Long, bomLength: Int, mode: Mode,
+                            target: Int, hardMax: Int): List<TextPage>? {
+        val pages = ArrayList<TextPage>()
+        var pos = bomLength.toLong()
+        var start = pos
+        var first = 0L
+        var lines = 0L
+        var carry = -1
+        val buf = ByteBuffer.allocate(44 + 64 * 1024).order(ByteOrder.LITTLE_ENDIAN)
+        channel.position(pos)
+        while (pos < size) {
+            buf.clear()
+            buf.putInt(target).putInt(hardMax).putLong(pos).putLong(start).putLong(first).putLong(lines).putInt(carry)
+            val read = channel.read(buf)
+            if (read <= 0) break
+            val result = NativeTooling.bytes(NativeTooling.PAGE_CHUNK, buf.array().copyOf(44 + read), mode.ordinal)
+                ?: return null
+            val valid = runCatching {
+                val packet = NativeTooling.packet(result)
+                val nextPos = packet.long
+                val nextStart = packet.long
+                val nextFirst = packet.long
+                val nextLines = packet.long
+                val nextCarry = packet.int
+                require(nextPos == pos + read && nextStart in start..nextPos && nextFirst >= first &&
+                    nextLines >= 0 && nextCarry in -1..255 && packet.remaining() % 32 == 0)
+                while (packet.hasRemaining()) {
+                    val page = TextPage(packet.long, packet.long, packet.long, packet.long)
+                    require(page.start == start && page.end in start..nextPos && page.firstLine == first && page.lines >= 0)
+                    pages += page
+                    start = page.end
+                    first += page.lines
+                }
+                require(start == nextStart && first == nextFirst)
+                pos = nextPos; lines = nextLines; carry = nextCarry
+            }.isSuccess
+            if (!valid) return null
+        }
+        if (pos > start || pages.isEmpty()) pages += TextPage(start, maxOf(pos, start), first, lines)
         return pages
     }
 

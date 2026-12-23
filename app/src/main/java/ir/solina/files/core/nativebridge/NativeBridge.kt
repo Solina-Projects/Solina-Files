@@ -37,6 +37,24 @@ object NativeBridge {
         null
     }
 
+    private external fun toolBytes(op: Int, data: ByteArray, a: Int, b: Int): ByteArray?
+    private external fun toolText(op: Int, data: CharArray, arg: Int): CharArray?
+    private external fun toolSearch(data: ByteArray, length: Int, pattern: ByteArray, reverse: Boolean): Int
+    private external fun toolNineColors(pixels: IntArray, width: Int, height: Int, xs: IntArray, ys: IntArray): IntArray?
+
+    internal fun tryToolBytes(op: Int, data: ByteArray, a: Int = 0, b: Int = 0): ByteArray? =
+        if (!ensureLoaded()) null else try { toolBytes(op, data, a, b) } catch (_: UnsatisfiedLinkError) { null }
+
+    internal fun tryToolText(op: Int, data: CharArray, arg: Int = 0): CharArray? =
+        if (!ensureLoaded()) null else try { toolText(op, data, arg) } catch (_: UnsatisfiedLinkError) { null }
+
+    internal fun tryToolSearch(data: ByteArray, length: Int, pattern: ByteArray, reverse: Boolean): Int? =
+        if (!ensureLoaded()) null else try { toolSearch(data, length, pattern, reverse).takeIf { it >= -1 } }
+        catch (_: UnsatisfiedLinkError) { null }
+
+    internal fun tryToolNineColors(pixels: IntArray, width: Int, height: Int, xs: IntArray, ys: IntArray): IntArray? =
+        if (!ensureLoaded()) null else try { toolNineColors(pixels, width, height, xs, ys) } catch (_: UnsatisfiedLinkError) { null }
+
     private external fun version(): String
     private external fun hashFile(path: String, algo: Int): String
     private external fun fileSize(path: String): Long

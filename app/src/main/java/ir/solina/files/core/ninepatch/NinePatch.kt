@@ -2,6 +2,8 @@ package ir.solina.files.core.ninepatch
 
 import ir.solina.files.R
 import ir.solina.files.core.i18n.tr
+import ir.solina.files.core.nativebridge.NativeBridge
+import ir.solina.files.core.nativebridge.NativeTooling
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -24,7 +26,7 @@ class NinePatch(
     val layoutBounds: Insets? = null,
 ) {
     init {
-        require(width > 0 && height > 0 && pixels.size == width * height) { "Bad picture size" }
+        require(width > 0 && height > 0 && pixels.size.toLong() == width.toLong() * height) { "Bad picture size" }
         checkDivs(xDivs, width, horizontal = true)
         checkDivs(yDivs, height, horizontal = false)
     }
@@ -89,6 +91,9 @@ class NinePatch(
     }
 
     internal fun regionColors(): IntArray {
+        if (pixels.size >= 4096 && NativeTooling.enabled) {
+            NativeBridge.tryToolNineColors(pixels, width, height, xDivs, yDivs)?.let { return it }
+        }
         val xs = segments(xDivs, width)
         val ys = segments(yDivs, height)
         val out = ArrayList<Int>()

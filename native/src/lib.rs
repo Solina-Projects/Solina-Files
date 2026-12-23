@@ -23,6 +23,7 @@ mod pdfium;
 mod rar;
 mod search;
 mod name_match;
+mod tooling;
 
 use jni::objects::{JByteArray, JIntArray, JLongArray, JMethodID, JObject, JObjectArray, JString, JValue};
 use jni::signature::{Primitive, ReturnType};
@@ -88,6 +89,72 @@ fn hash_file(path: &str, algo: i32) -> io::Result<String> {
 
 fn java_string(env: &mut JNIEnv, s: &JString) -> Option<String> {
     env.get_string(s).ok().map(String::from)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolBytes(
+    mut env: JNIEnv, _this: JObject, op: jint, data: JByteArray, a: jint, b: jint,
+) -> jbyteArray {
+    if !matches!(env.get_array_length(&data), Ok(0..=33_554_432)) { return null_bytes(); }
+    let Ok(data) = env.convert_byte_array(&data) else { return null_bytes(); };
+    match tooling::bytes(op, &data, a, b) { Some(out) => to_java(&mut env, &out), None => null_bytes() }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolText(
+    env: JNIEnv, _this: JObject, op: jint, data: jni::objects::JCharArray, arg: jint,
+) -> jni::sys::jcharArray {
+    let run = || {
+        let n = env.get_array_length(&data).ok()?;
+        if !(0..=8_000_000).contains(&n) { return None; }
+        let mut chars = vec![0u16;n as usize];
+        env.get_char_array_region(&data,0,&mut chars).ok()?;
+        let out = tooling::text(op,&chars,arg)?;
+        let result=env.new_char_array(out.len() as i32).ok()?;
+        if !out.is_empty() {env.set_char_array_region(&result,0,&out).ok()?;}
+        Some(result.into_raw())
+    };
+    run().unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolSearch(
+    env: JNIEnv, _this: JObject, data: JByteArray, length: jint, pattern: JByteArray, reverse: jboolean,
+) -> jint {
+    let run = || {
+        let n=env.get_array_length(&data).ok()?;
+        let p=env.get_array_length(&pattern).ok()?;
+        if !(0..=33_554_432).contains(&n) || !(0..=33_554_432).contains(&length) || length>n || !(1..=33_554_432).contains(&p) {return None;}
+        if p>length {return Some(-1);}
+        let hay=env.convert_byte_array(&data).ok()?;
+        let needle=env.convert_byte_array(&pattern).ok()?;
+        let hay=hay.get(..length as usize)?;
+        let found=if reverse==JNI_TRUE {memchr::memmem::rfind(hay,&needle)}else{memchr::memmem::find(hay,&needle)};
+        Some(found.map(|i|i as jint).unwrap_or(-1))
+    };
+    run().unwrap_or(-2)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolNineColors(
+    env: JNIEnv, _this: JObject, pixels: JIntArray, width: jint, height: jint, xs: JIntArray, ys: JIntArray,
+) -> jni::sys::jintArray {
+    let run = || {
+        let (w,h)=(usize::try_from(width).ok()?,usize::try_from(height).ok()?);
+        let n=w.checked_mul(h)?;
+        if n>4_202_500 || n!=env.get_array_length(&pixels).ok()? as usize {return None;}
+        let (nx,ny)=(env.get_array_length(&xs).ok()? as usize,env.get_array_length(&ys).ok()? as usize);
+        if nx>4096||ny>4096{return None;}
+        let (mut argb,mut x,mut y)=(vec![0;n],vec![0;nx],vec![0;ny]);
+        env.get_int_array_region(&pixels,0,&mut argb).ok()?;
+        env.get_int_array_region(&xs,0,&mut x).ok()?;
+        env.get_int_array_region(&ys,0,&mut y).ok()?;
+        let out=tooling::nine_colors(&argb,w,h,&x,&y)?;
+        let result=env.new_int_array(out.len() as i32).ok()?;
+        if !out.is_empty(){env.set_int_array_region(&result,0,&out).ok()?;}
+        Some(result.into_raw())
+    };
+    run().unwrap_or(std::ptr::null_mut())
 }
 
 fn null_bytes() -> jbyteArray {

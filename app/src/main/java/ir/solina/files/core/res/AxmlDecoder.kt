@@ -1,5 +1,6 @@
 package ir.solina.files.core.res
 
+import ir.solina.files.core.nativebridge.NativeTooling
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -59,10 +60,10 @@ object AxmlDecoder {
             val type = buf.short.toInt() and 0xFFFF
             buf.short // header size
             val size = buf.int
-            if (size < 8 || chunkStart + size > bytes.size) break
+            if (size < 8 || size > bytes.size - chunkStart) break
             val bodyEnd = chunkStart + size
             when (type) {
-                CHUNK_STRING_POOL -> strings = readStringPool(buf, chunkStart)
+                CHUNK_STRING_POOL -> strings = readNativeStringPool(bytes, chunkStart, size) ?: readStringPool(buf, chunkStart)
                 CHUNK_RESOURCE_MAP -> Unit // id map, not needed for text
                 CHUNK_START_NAMESPACE -> {
                     buf.int // line number
@@ -177,8 +178,30 @@ object AxmlDecoder {
         return if (prefix.isEmpty()) name else "$prefix:$name"
     }
 
+    private fun readNativeStringPool(bytes: ByteArray, start: Int, size: Int): List<String>? {
+        val raw = NativeTooling.bytes(NativeTooling.AXML_POOL, bytes, start, size) ?: return null
+        return runCatching {
+            val p = NativeTooling.packet(raw)
+            val charset = when (p.int) { 0 -> Charsets.UTF_16LE; 1 -> Charsets.UTF_8; else -> error("Invalid string pool encoding") }
+            require(p.remaining() % 8 == 0 && p.remaining() / 8 <= 200_000)
+            List(p.remaining() / 8) {
+                if (charset == Charsets.UTF_8) NativeTooling.sourceText(bytes, p, charset)
+                else {
+                    val at = p.int
+                    val len = p.int
+                    require(at >= 0 && len >= 0 && len % 2 == 0 && at <= bytes.size && len <= bytes.size - at)
+                    // Match old readPoolString exactly, including unpaired UTF-16 units.
+                    CharArray(len / 2) { i ->
+                        ((bytes[at + i * 2].toInt() and 255) or ((bytes[at + i * 2 + 1].toInt() and 255) shl 8)).toChar()
+                    }.concatToString()
+                }
+            }
+        }.getOrNull()
+    }
+
     private fun readStringPool(buf: ByteBuffer, chunkStart: Int): List<String> {
         val stringCount = buf.int
+        require(stringCount in 0..200_000) { "Binary XML string pool limit" }
         buf.int // style count
         val flags = buf.int
         val stringsStart = buf.int

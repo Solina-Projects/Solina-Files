@@ -2,6 +2,7 @@ package ir.solina.files.core.media
 
 import ir.solina.files.R
 import ir.solina.files.core.i18n.tr
+import ir.solina.files.core.nativebridge.NativeTooling
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -25,6 +26,30 @@ object FontInfoReader {
     fun read(file: File): FontInfo = read(file.readBytes())
 
     fun read(bytes: ByteArray): FontInfo {
+        NativeTooling.bytes(NativeTooling.FONT, bytes)?.let { packet ->
+            val result = runCatching {
+                val p = NativeTooling.packet(packet)
+                val format = when (p.int) {
+                    0 -> "TrueType"
+                    1 -> "OpenType (CFF)"
+                    2 -> tr(R.string.media_font_ttc)
+                    3 -> tr(R.string.media_font_otc)
+                    else -> error("Invalid font format")
+                }
+                val count = p.int
+                val glyphs = p.int
+                require(count > 0 && glyphs in 0..65535 && p.remaining() % 16 == 0 && p.remaining() / 16 <= 9)
+                val names = HashMap<Int, String>()
+                repeat(p.remaining() / 16) {
+                    val id = p.int
+                    val charset = when (p.int) { 0 -> Charsets.UTF_16BE; 1 -> Charsets.ISO_8859_1; else -> error("Invalid font encoding") }
+                    val name = NativeTooling.sourceText(bytes, p, charset).trim()
+                    if (name.isNotEmpty()) names[id] = name
+                }
+                FontInfo(format, names[16] ?: names[1], names[17] ?: names[2], names[4], names[5], names[6], names[0], names[9], glyphs, count)
+            }.getOrNull()
+            if (result != null) return result
+        }
         val buf = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN)
         if (bytes.size < 12) throw IOException(tr(R.string.media_font_not_font))
         val tag = buf.getInt(0)
@@ -32,6 +57,7 @@ object FontInfoReader {
         var count = 1
         val format = when (tag) {
             TTCF -> {
+                if (bytes.size < 16) throw IOException(tr(R.string.media_font_damaged))
                 count = buf.getInt(8).coerceAtLeast(1)
                 offset = buf.getInt(12)
                 tr(R.string.media_font_ttc)
@@ -40,7 +66,7 @@ object FontInfoReader {
             0x00010000, TRUE -> "TrueType"
             else -> throw IOException(tr(R.string.media_font_not_font))
         }
-        if (offset < 0 || offset + 12 > bytes.size) throw IOException(tr(R.string.media_font_damaged))
+        if (offset < 0 || offset > bytes.size - 12) throw IOException(tr(R.string.media_font_damaged))
         val subTag = buf.getInt(offset)
         val effectiveFormat = if (tag == TTCF && subTag == OTTO) tr(R.string.media_font_otc) else format
         val tables = tables(buf, offset)

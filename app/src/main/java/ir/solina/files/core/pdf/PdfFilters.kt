@@ -1,10 +1,12 @@
 package ir.solina.files.core.pdf
 
+import ir.solina.files.core.nativebridge.NativeTooling
 import java.io.ByteArrayOutputStream
 import java.util.zip.DataFormatException
 import java.util.zip.Inflater
 
 object PdfFilters {
+    private const val DECODE_LIMIT = 64 * 1024 * 1024
 
     fun names(dict: PdfDictionary, resolve: (PdfObject?) -> PdfObject?): List<String> = when (val f = resolve(dict["Filter"])) {
         is PdfName -> listOf(f.name)
@@ -35,14 +37,16 @@ object PdfFilters {
     }
 
     fun inflate(data: ByteArray): ByteArray {
-        val first = runCatching { inflate(data, nowrap = false) }.getOrNull()
+        NativeTooling.bytes(NativeTooling.PDF_INFLATE, data, 1)?.takeIf { it.isNotEmpty() }?.let { return it }
+        val first = try { inflate(data, nowrap = false) } catch (_: DataFormatException) { null }
         if (first != null && first.isNotEmpty()) return first
-        return runCatching { inflate(data, nowrap = true) }.getOrNull() ?: first ?: ByteArray(0)
+        NativeTooling.bytes(NativeTooling.PDF_INFLATE, data, 0)?.let { return it }
+        return try { inflate(data, nowrap = true) } catch (_: DataFormatException) { first ?: ByteArray(0) }
     }
 
     private fun inflate(data: ByteArray, nowrap: Boolean): ByteArray {
         val inflater = Inflater(nowrap)
-        val out = ByteArrayOutputStream(maxOf(64, data.size * 3))
+        val out = ByteArrayOutputStream(minOf(64 * 1024, maxOf(64, data.size)))
         try {
             inflater.setInput(data)
             val buf = ByteArray(16 * 1024)
@@ -54,8 +58,10 @@ object PdfFilters {
                     break
                 }
                 if (n == 0) {
-                    if (inflater.needsInput() || inflater.needsDictionary()) break
+                    // A zero-byte iteration is not allowed to spin indefinitely.
+                    break
                 } else {
+                    if (n > DECODE_LIMIT - out.size()) throw PdfException("PDF decoded stream too large")
                     out.write(buf, 0, n)
                 }
             }
@@ -74,8 +80,12 @@ object PdfFilters {
         val bits = int("BitsPerComponent", 8).coerceIn(1, 16)
         val columns = int("Columns", 1).coerceAtLeast(1)
         val bpp = maxOf(1, colors * bits / 8)
-        val rowLength = (colors * bits * columns + 7) / 8
+        // The dictionary is untrusted: reject overflow and unbounded row allocations.
+        val rowBytes = (colors.toLong() * bits * columns + 7) / 8
+        if (rowBytes !in 1..(32L * 1024 * 1024)) throw PdfException("PDF predictor row too large")
+        val rowLength = rowBytes.toInt()
         if (predictor == 2) {
+            if (bits == 8) NativeTooling.bytes(NativeTooling.PDF_TIFF, data, rowLength, bpp)?.let { return it }
             if (bits != 8) return data
             val out = data.copyOf()
             var row = 0
@@ -87,6 +97,7 @@ object PdfFilters {
             }
             return out
         }
+        NativeTooling.bytes(NativeTooling.PDF_PNG, data, rowLength, bpp)?.let { return it }
         val out = ByteArrayOutputStream(data.size)
         var prev = ByteArray(rowLength)
         var p = 0
@@ -125,6 +136,7 @@ object PdfFilters {
     }
 
     private fun asciiHex(data: ByteArray): ByteArray {
+        NativeTooling.bytes(NativeTooling.PDF_HEX, data)?.let { return it }
         val out = ByteArrayOutputStream(data.size / 2)
         var high = -1
         for (b in data) {
@@ -144,7 +156,8 @@ object PdfFilters {
     }
 
     private fun ascii85(data: ByteArray): ByteArray {
-        val out = ByteArrayOutputStream(data.size)
+        NativeTooling.bytes(NativeTooling.PDF_ASCII85, data)?.let { return it }
+        val out = ByteArrayOutputStream(minOf(data.size, 64 * 1024))
         val group = IntArray(5)
         var n = 0
         var i = 0
@@ -155,12 +168,14 @@ object PdfFilters {
             if (c == '~'.code) break
             if (PdfLexer.isSpace(c)) continue
             if (c == 'z'.code && n == 0) {
+                if (out.size() > DECODE_LIMIT - 4) throw PdfException("PDF decoded stream too large")
                 repeat(4) { out.write(0) }
                 continue
             }
             if (c < '!'.code || c > 'u'.code) continue
             group[n++] = c - '!'.code
             if (n == 5) {
+                if (out.size() > DECODE_LIMIT - 4) throw PdfException("PDF decoded stream too large")
                 var v = 0L
                 for (d in group) v = v * 85 + d
                 for (k in 3 downTo 0) out.write(((v shr (k * 8)) and 0xFF).toInt())
@@ -168,6 +183,7 @@ object PdfFilters {
             }
         }
         if (n > 1) {
+            if (out.size() > DECODE_LIMIT - (n - 1)) throw PdfException("PDF decoded stream too large")
             for (k in n until 5) group[k] = 84
             var v = 0L
             for (d in group) v = v * 85 + d

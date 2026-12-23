@@ -3,6 +3,7 @@ package ir.solina.files.core.hex
 import androidx.annotation.StringRes
 import ir.solina.files.R
 import ir.solina.files.core.i18n.tr
+import ir.solina.files.core.nativebridge.NativeTooling
 
 import java.math.BigInteger
 import java.nio.ByteBuffer
@@ -51,6 +52,11 @@ object HexCodec {
     private val HEX_DIGITS = "0123456789ABCDEF".toCharArray()
 
     fun toHex(bytes: ByteArray, separator: String = " "): String {
+        if (bytes.size >= 1024 && (separator == " " || separator.isEmpty())) {
+            NativeTooling.bytes(NativeTooling.HEX_FORMAT, bytes, if (separator == " ") 1 else 0)?.let {
+                return String(it, Charsets.US_ASCII)
+            }
+        }
         val sb = StringBuilder(bytes.size * (2 + separator.length))
         bytes.forEachIndexed { i, b ->
             if (i > 0) sb.append(separator)
@@ -66,6 +72,9 @@ object HexCodec {
     }
 
     fun parseHex(text: String): ByteArray {
+        if (text.length in 1024..(32 * 1024 * 1024) && text.all { it.code < 128 }) {
+            NativeTooling.bytes(NativeTooling.HEX_PARSE, text.toByteArray(Charsets.US_ASCII))?.let { return it }
+        }
         val digits = StringBuilder()
         for (token in text.split(Regex("[\\s,;:-]+"))) {
             if (token.isEmpty()) continue

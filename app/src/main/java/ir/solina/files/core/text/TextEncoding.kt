@@ -1,5 +1,6 @@
 package ir.solina.files.core.text
 
+import ir.solina.files.core.nativebridge.NativeTooling
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
@@ -55,6 +56,7 @@ object TextEncoding {
     }
 
     fun isValidUtf8Prefix(bytes: ByteArray): Boolean {
+        if (bytes.size >= 1024) NativeTooling.bytes(NativeTooling.UTF8, bytes, 1)?.singleOrNull()?.let { return it.toInt() == 1 }
         val decoder = Charsets.UTF_8.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT)
@@ -68,14 +70,15 @@ object TextEncoding {
         }
     }
 
-    fun isValidUtf8(bytes: ByteArray): Boolean = try {
-        Charsets.UTF_8.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-            .decode(ByteBuffer.wrap(bytes))
-        true
-    } catch (e: CharacterCodingException) {
-        false
+    fun isValidUtf8(bytes: ByteArray): Boolean {
+        if (bytes.size >= 1024) NativeTooling.bytes(NativeTooling.UTF8, bytes)?.singleOrNull()?.let { return it.toInt() == 1 }
+        return try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes))
+            true
+        } catch (_: CharacterCodingException) { false }
     }
 
     fun encode(text: String, charset: Charset, bom: Boolean): ByteArray {
@@ -93,6 +96,9 @@ object TextEncoding {
     fun canEncode(text: String, charset: Charset): Boolean = charset.newEncoder().canEncode(text)
 
     fun lineEnding(text: String): LineEnding {
+        NativeTooling.text(NativeTooling.LINE_ENDING, text)?.singleOrNull()?.code?.let { code ->
+            LineEnding.entries.getOrNull(code)?.let { return it }
+        }
         var crlf = 0
         var lf = 0
         var cr = 0
@@ -112,6 +118,7 @@ object TextEncoding {
     }
 
     fun convertLineEndings(text: String, ending: LineEnding): String {
+        NativeTooling.text(NativeTooling.CONVERT_ENDINGS, text, ending.ordinal)?.let { return it.concatToString() }
         val out = StringBuilder(text.length)
         var i = 0
         while (i < text.length) {

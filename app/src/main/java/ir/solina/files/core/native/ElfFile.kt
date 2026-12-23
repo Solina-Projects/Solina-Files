@@ -1,5 +1,6 @@
 package ir.solina.files.core.native
 
+import ir.solina.files.core.nativebridge.NativeTooling
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -88,6 +89,9 @@ object ElfFile {
     }
 
     fun parse(bytes: ByteArray): Info {
+        NativeTooling.bytes(NativeTooling.ELF, bytes)?.let { packet ->
+            decodeNative(bytes, packet)?.let { return it }
+        }
         require(isElf(bytes)) { "Not an ELF file" }
         require(bytes.size >= 52) { "ELF file too short" }
         val is64 = bytes[4] == 2.toByte()
@@ -131,6 +135,25 @@ object ElfFile {
         val symbols = readSymbols(bytes, order, is64, sections)
         return Info(is64, little, machine, machineName(machine), entry, sections, symbols, bytes.size.toLong())
     }
+
+    private fun decodeNative(source: ByteArray, packet: ByteArray): Info? = runCatching {
+        val p = NativeTooling.packet(packet)
+        val is64 = p.int == 1
+        val little = p.int == 1
+        val machine = p.int
+        val entry = p.long
+        val sectionCount = p.int
+        require(sectionCount in 0..65535 && sectionCount.toLong() * 48 + 4 <= p.remaining())
+        val sections = List(sectionCount) {
+            Section(NativeTooling.sourceText(source, p), p.int, p.long, p.long, p.long, p.int, p.long)
+        }
+        val count = p.int
+        require(count in 0..200_000 && count.toLong() * 36 == p.remaining().toLong())
+        val symbols = List(count) {
+            Symbol(NativeTooling.sourceText(source, p), p.long, p.long, p.int, p.int, p.int)
+        }
+        Info(is64, little, machine, machineName(machine), entry, sections, symbols, source.size.toLong())
+    }.getOrNull()
 
     private fun readSections(
         bytes: ByteArray, order: ByteOrder, is64: Boolean,
@@ -221,6 +244,17 @@ object ElfFile {
 
     /** Printable ASCII/UTF-8 runs (length >= [minLen]) with their file offsets. */
     fun findStrings(bytes: ByteArray, minLen: Int = 4, limit: Int = 5000): List<FoundString> {
+        NativeTooling.bytes(NativeTooling.PRINTABLE, bytes, minLen, limit)?.let { packet ->
+            val rows = runCatching {
+                val p = NativeTooling.packet(packet)
+                require(p.remaining() % 8 == 0 && p.remaining() / 8 <= limit)
+                List(p.remaining() / 8) {
+                    val offset = p.getInt(p.position()).toLong()
+                    FoundString(offset, NativeTooling.sourceText(bytes, p))
+                }
+            }.getOrNull()
+            if (rows != null) return rows
+        }
         val out = ArrayList<FoundString>()
         var start = -1
         fun flush(end: Int) {

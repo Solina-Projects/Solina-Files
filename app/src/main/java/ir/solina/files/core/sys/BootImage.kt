@@ -6,6 +6,7 @@
 // when that check fails the image is treated as v0.
 package ir.solina.files.core.sys
 
+import ir.solina.files.core.nativebridge.NativeTooling
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -69,8 +70,23 @@ object BootImage {
         if (!file.exists()) throw BootImageException("no-file")
         RandomAccessFile(file, "r").use { raf ->
             if (raf.length() < V3_HEADER_SIZE) throw BootImageException("too-small")
-            val head = ByteArray(minOf(2048, raf.length().toInt()))
+            val head = ByteArray(minOf(2048L, raf.length()).toInt())
             raf.readFully(head)
+            NativeTooling.bytes(NativeTooling.BOOT_HEADER, head)?.let { packet ->
+                val result = runCatching {
+                    val p = NativeTooling.packet(packet)
+                    val version = p.int
+                    val pageSize = p.int
+                    val kernel = p.int.toLong() and 0xffffffffL
+                    val ramdisk = p.int.toLong() and 0xffffffffL
+                    val signature = p.int.toLong() and 0xffffffffL
+                    val os = p.int.toLong() and 0xffffffffL
+                    require(version in 3..4 && pageSize == V3_PAGE_SIZE && !p.hasRemaining())
+                    BootImageInfo(version, pageSize, kernel, ramdisk, 0, 0, signature,
+                        osVersionString(os), "", cString(head.copyOfRange(44, 44 + 1536)), 0, 0)
+                }.getOrNull()
+                if (result != null) return result
+            }
             val buf = ByteBuffer.wrap(head).order(ByteOrder.LITTLE_ENDIAN)
             val magic = String(head, 0, 8, Charsets.US_ASCII)
             if (magic != MAGIC) throw BootImageException("bad-magic")
@@ -90,6 +106,7 @@ object BootImage {
         val headerSize = u32(buf, 20).toInt()
         val expected = if (version == 4) V4_HEADER_SIZE else V3_HEADER_SIZE
         if (headerSize != expected) throw BootImageException("bad-header-size")
+        if (buf.capacity() < expected) throw BootImageException("too-small")
         val kernelSize = u32(buf, 8)
         val ramdiskSize = u32(buf, 12)
         val osVersion = u32(buf, 16)
