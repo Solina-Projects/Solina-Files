@@ -87,6 +87,10 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         38 => crate::pdf_pages::plan(data),
         39 => crate::pdf_lexer::references(data),
         40 => crate::pdf_lexer::remap(data),
+        41 => crate::hex_edit::matches(data, a, b),
+        42 => crate::hex_edit::runs(data),
+        43 => crate::hex_edit::delta(data),
+        44 => crate::markdown_links::packet(data, a),
         _ => None,
     }
 }

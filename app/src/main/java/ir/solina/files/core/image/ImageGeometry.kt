@@ -9,6 +9,11 @@ internal object ImageGeometry {
     val enabled: Boolean get() = BuildConfig.NATIVE_IMAGE && NativeBridge.available
     data class Result(val width: Int, val height: Int, val pixels: IntArray)
 
+    fun nativeFilter(pixels: IntArray, matrix: FloatArray): IntArray? {
+        if (!enabled || pixels.isEmpty() || pixels.size > MAX_PIXELS || matrix.size != 20) return null
+        return NativeBridge.tryToolImageFilter(pixels, matrix)?.takeIf { it.size == pixels.size }
+    }
+
     fun nativeTransform(pixels: IntArray, w: Int, h: Int, quarter: Int, flipH: Boolean, flipV: Boolean): Result? {
         if (!enabled || w <= 0 || h <= 0 || w.toLong() * h != pixels.size.toLong() ||
             pixels.size > MAX_PIXELS || quarter !in 0..3) return null

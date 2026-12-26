@@ -159,4 +159,6 @@
     <string name="archive_integrity_failed">压缩包完整性检查失败：%1$s</string>
     <string name="archive_unsafe_or_damaged">压缩包条目不安全或已损坏</string>
     <string name="archive_unpack_limit">超出条目数、大小或可用空间限制</string>
+    <string name="files_parts_failed">无法完成文件操作。请检查源文件、权限和可用空间。</string>
+    <string name="files_parts_conflict">目标已存在。发生冲突前已发布的完整分片已保留。</string>
 </resources>

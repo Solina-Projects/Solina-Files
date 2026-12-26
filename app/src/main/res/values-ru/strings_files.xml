@@ -162,4 +162,6 @@
     <string name="archive_integrity_failed">Ошибка проверки целостности архива: %1$s</string>
     <string name="archive_unsafe_or_damaged">Опасная или повреждённая запись архива</string>
     <string name="archive_unpack_limit">Превышен лимит записей, размера или свободного места</string>
+    <string name="files_parts_failed">Не удалось завершить операцию с файлами. Проверьте источник, разрешения и свободное место.</string>
+    <string name="files_parts_conflict">Файл назначения уже существует. Готовые части, опубликованные до конфликта, сохранены.</string>
 </resources>

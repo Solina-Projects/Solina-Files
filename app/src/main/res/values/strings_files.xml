@@ -162,4 +162,6 @@
     <string name="archive_integrity_failed">Archive integrity test failed: %1$s</string>
     <string name="archive_unsafe_or_damaged">Unsafe or damaged archive entry</string>
     <string name="archive_unpack_limit">Archive exceeds the entry, size or free space limit</string>
+    <string name="files_parts_failed">Could not complete the file operation. Check the source, permissions and free space.</string>
+    <string name="files_parts_conflict">A destination already exists. Any completed parts published before the conflict were kept.</string>
 </resources>

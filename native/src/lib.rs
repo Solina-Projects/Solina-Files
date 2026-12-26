@@ -38,12 +38,15 @@ mod text_codec;
 mod pdf_bidi;
 mod pdf_layout;
 mod pdf_pages;
+mod file_parts;
+mod hex_edit;
+mod markdown_links;
 mod image_geometry;
 mod json_tool;
 mod il2cpp;
 mod payload;
 
-use jni::objects::{JByteArray, JIntArray, JLongArray, JMethodID, JObject, JObjectArray, JString, JValue};
+use jni::objects::{JByteArray, JFloatArray, JIntArray, JLongArray, JMethodID, JObject, JObjectArray, JString, JValue};
 use jni::signature::{Primitive, ReturnType};
 use jni::sys::{jboolean, jbyteArray, jint, jlong, jobjectArray, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
@@ -192,6 +195,72 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolI
         Some(result.into_raw())
     };
     run().unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolImageFilter(
+    env: JNIEnv, _this: JObject, pixels: JIntArray, matrix: JFloatArray,
+) -> jni::sys::jintArray {
+    let run = || {
+        let n = env.get_array_length(&pixels).ok()? as usize;
+        if n == 0 || n > image_geometry::MAX_PIXELS || env.get_array_length(&matrix).ok()? != 20 { return None; }
+        let mut argb = vec![0;n];
+        let mut coefficients = [0f32;20];
+        env.get_int_array_region(&pixels,0,&mut argb).ok()?;
+        env.get_float_array_region(&matrix,0,&mut coefficients).ok()?;
+        let out = image_geometry::filter(&argb,&coefficients)?;
+        let result=env.new_int_array(n as i32).ok()?;
+        env.set_int_array_region(&result,0,&out).ok()?;
+        Some(result.into_raw())
+    };
+    run().unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolFilePartsVersion(
+    _env: JNIEnv, _this: JObject,
+) -> jint { 1 }
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolFileParts(
+    mut env: JNIEnv, _this: JObject, inputs: JObjectArray, outputs: JObjectArray,
+    lengths: JLongArray, split: jboolean, stage: JString, progress: JObject,
+) -> jint {
+    fn paths(env: &mut JNIEnv, values: &JObjectArray) -> Option<Vec<std::path::PathBuf>> {
+        let n = env.get_array_length(values).ok()?;
+        if !(1..=10_000).contains(&n) { return None; }
+        let mut out = Vec::with_capacity(n as usize);
+        for i in 0..n {
+            let value = JString::from(env.get_object_array_element(values, i).ok()?);
+            let name = java_string(env, &value)?;
+            env.delete_local_ref(value).ok()?;
+            out.push(name.into());
+        }
+        Some(out)
+    }
+    let Some(inputs) = paths(&mut env, &inputs) else { return 1; };
+    let Some(outputs) = paths(&mut env, &outputs) else { return 1; };
+    let Some(stage) = java_string(&mut env, &stage) else { return 1; };
+    let Ok(n) = env.get_array_length(&lengths) else { return 1; };
+    if !(2..=10_000).contains(&n) { return 1; }
+    let mut raw = vec![0i64; n as usize];
+    if env.get_long_array_region(&lengths, 0, &mut raw).is_err() { return 1; }
+    let Some(lengths) = raw.into_iter().map(|n| u64::try_from(n).ok()).collect::<Option<Vec<_>>>() else { return 1; };
+    // Cache the callback method ID once: a large split must not accumulate
+    // JNI local references on every 128 KiB read.
+    let Ok(class) = env.get_object_class(&progress) else { return 1; };
+    let Ok(report) = env.get_method_id(&class, "accept", "(J)V") else { return 1; };
+    // Never clear a pending callback exception or retry after writing.
+    match file_parts::run(&inputs, &outputs, &lengths, split != 0, &stage, |done| {
+        // SAFETY: method ID was resolved on this exact receiver and signature.
+        unsafe { env.call_method_unchecked(&progress, report, ReturnType::Primitive(Primitive::Void),
+            &[JValue::Long(done).as_jni()]) }
+            .map(|_| ()).map_err(|_| io::ErrorKind::Interrupted.into())
+    }) {
+        Ok(()) => 0,
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => 2,
+        Err(_) => 1,
+    }
 }
 
 #[no_mangle]

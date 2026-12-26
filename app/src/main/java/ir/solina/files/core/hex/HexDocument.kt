@@ -2,11 +2,13 @@ package ir.solina.files.core.hex
 
 import java.io.Closeable
 import java.util.TreeMap
+import ir.solina.files.core.nativebridge.NativeTooling
 
 class HexDocument(
     private val source: ByteSource,
     private val pageSize: Int = 4096,
     maxCachedPages: Int = 512,
+    private val native: Boolean = true,
 ) : Closeable {
 
     private class Edit(val offset: Long, val before: ByteArray, val after: ByteArray)
@@ -38,21 +40,13 @@ class HexDocument(
             val total = source.size
             if (offset < 0 || offset >= total || length <= 0) return ByteArray(0)
             val len = minOf(length.toLong(), total - offset).toInt()
-            val out = ByteArray(len)
-            var filled = 0
-            while (filled < len) {
-                val abs = offset + filled
-                val page = page(abs / pageSize)
-                val inPage = (abs % pageSize).toInt()
-                if (inPage >= page.size) break
-                val n = minOf(len - filled, page.size - inPage)
-                System.arraycopy(page, inPage, out, filled, n)
-                filled += n
-            }
-            for ((k, v) in overlay.subMap(offset, true, offset + len - 1, true)) {
+            val out = readOriginal(offset, len)
+            val filled = out.size
+            if (filled == 0) return out
+            for ((k, v) in overlay.subMap(offset, true, offset + filled - 1, true)) {
                 out[(k - offset).toInt()] = v
             }
-            return if (filled < len) out.copyOf(filled) else out
+            return out
         }
     }
 
@@ -92,6 +86,14 @@ class HexDocument(
         synchronized(lock) {
             if (overlay.isEmpty()) return 0
             val entries = overlay.entries.toList()
+            val plan = if (native && entries.size >= 4096) HexEditNative.runs(entries) else null
+            if (plan != null) {
+                for (run in plan) source.write(run.offset, run.bytes)
+                val count = entries.size
+                overlay.clear()
+                pages.clear()
+                return count
+            }
             var written = 0
             var i = 0
             while (i < entries.size) {
@@ -126,6 +128,23 @@ class HexDocument(
     fun replaceAll(pattern: ByteArray, replacement: ByteArray, limit: Int = Int.MAX_VALUE): Int {
         require(pattern.size == replacement.size) { "Replacement must be the same length in overwrite mode" }
         synchronized(lock) {
+            if (pattern.isEmpty() || limit <= 0) return 0
+            val total = size
+            if (native && NativeTooling.enabled && total in 1024L..HexEditNative.MAX_SNAPSHOT.toLong() &&
+                pattern.size <= HexEditNative.MAX_SNAPSHOT) {
+                val snapshot = read(0, total.toInt())
+                if (snapshot.size.toLong() == total) {
+                    val hits = HexEditNative.matches(snapshot, pattern, limit)
+                    if (hits != null) {
+                        var count = 0
+                        for (hit in hits) {
+                            if (!write(hit.toLong(), replacement)) break
+                            count++
+                        }
+                        return count
+                    }
+                }
+            }
             var count = 0
             var pos = 0L
             while (count < limit) {
@@ -144,6 +163,21 @@ class HexDocument(
     private fun page(index: Long): ByteArray =
         pages.getOrPut(index) { source.read(index * pageSize, pageSize) }
 
+    private fun readOriginal(offset: Long, len: Int): ByteArray {
+        val out = ByteArray(len)
+        var filled = 0
+        while (filled < len) {
+            val abs = offset + filled
+            val page = page(abs / pageSize)
+            val inPage = (abs % pageSize).toInt()
+            if (inPage >= page.size) break
+            val n = minOf(len - filled, page.size - inPage)
+            System.arraycopy(page, inPage, out, filled, n)
+            filled += n
+        }
+        return if (filled < len) out.copyOf(filled) else out
+    }
+
     private fun sourceByte(offset: Long): Byte? {
         val page = page(offset / pageSize)
         val i = (offset % pageSize).toInt()
@@ -151,9 +185,14 @@ class HexDocument(
     }
 
     private fun applyRaw(offset: Long, bytes: ByteArray) {
+        val mask = if (native && NativeTooling.enabled && bytes.size in 1024..HexEditNative.MAX_SNAPSHOT) {
+            val base = readOriginal(offset, bytes.size)
+            if (base.size == bytes.size) HexEditNative.delta(base, bytes) else null
+        } else null
         for (i in bytes.indices) {
             val abs = offset + i
-            if (sourceByte(abs) == bytes[i]) overlay.remove(abs) else overlay[abs] = bytes[i]
+            val differs = if (mask != null) (mask[i / 8].toInt() and (1 shl (i % 8))) != 0 else sourceByte(abs) != bytes[i]
+            if (differs) overlay[abs] = bytes[i] else overlay.remove(abs)
         }
     }
 }

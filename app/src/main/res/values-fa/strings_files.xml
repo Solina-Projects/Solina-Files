@@ -160,4 +160,6 @@
     <string name="archive_integrity_failed">آزمون سلامت آرشیو ناموفق بود: %1$s</string>
     <string name="archive_unsafe_or_damaged">محتوای آرشیو ناامن یا آسیب‌دیده است</string>
     <string name="archive_unpack_limit">تعداد یا حجم موارد از حد مجاز یا فضای آزاد بیشتر است</string>
+    <string name="files_parts_failed">عملیات فایل کامل نشد. منبع، مجوزها و فضای آزاد را بررسی کنید.</string>
+    <string name="files_parts_conflict">مقصد از قبل وجود دارد. بخش‌های کاملی که پیش از تعارض منتشر شده‌اند، حفظ شدند.</string>
 </resources>

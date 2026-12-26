@@ -8,21 +8,26 @@ import ir.solina.files.core.fs.LocalFileAccess
 import ir.solina.files.core.fs.OpProgress
 import ir.solina.files.core.i18n.tr
 import ir.solina.files.core.model.FileItem
+import ir.solina.files.core.nativebridge.NativeBridge
+import ir.solina.files.core.nativebridge.NativeTooling
 import ir.solina.files.core.rename.BatchRename
 import ir.solina.files.core.rename.RenameInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.FlowCollector
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.channels.ProducerScope
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.UUID
+import java.util.function.LongConsumer
 import kotlin.math.roundToLong
 
 sealed interface SplitMethod {
@@ -53,13 +58,14 @@ object FileSplitter {
 
     fun partSize(total: Long, method: SplitMethod): Long = when (method) {
         is SplitMethod.BySize -> method.bytes
-        is SplitMethod.ByCount -> if (method.parts <= 0) 0 else (total + method.parts - 1) / method.parts
+        is SplitMethod.ByCount -> if (method.parts <= 0 || total <= 0) 0 else (total - 1) / method.parts + 1
     }
 
     fun partCount(total: Long, partSize: Long): Int =
-        if (total <= 0 || partSize <= 0) 0 else ((total + partSize - 1) / partSize).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        if (total <= 0 || partSize <= 0) 0 else ((total - 1) / partSize + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
     fun partNames(fileName: String, pattern: String, count: Int): Result<List<String>> {
+        if (count !in 0..MAX_PARTS) return Result.failure(IllegalArgumentException(tr(R.string.files_split_too_many, count, MAX_PARTS)))
         if (!numberToken.containsMatchIn(pattern)) {
             return Result.failure(IllegalArgumentException(tr(R.string.files_split_need_number)))
         }
@@ -85,7 +91,7 @@ object FileSplitter {
         pattern: String = DEFAULT_PATTERN,
         from: FileAccess = LocalFileAccess,
         to: FileAccess = from,
-    ): Flow<OpProgress> = flow {
+    ): Flow<OpProgress> = channelFlow {
         val src = from.file(path)
         val total = src.length()
         if (!src.isFile) throw IOException(tr(R.string.files_not_a_file, src.name))
@@ -101,21 +107,23 @@ object FileSplitter {
         val parts = names.map { to.child(dest, it) }
         parts.firstOrNull { FsUtil.exists(it, to) }?.let { throw IOException(tr(R.string.common_already_exists, it.name)) }
 
-        val written = mutableListOf<File>()
-        cleanupOnFailure(written, to) {
-            from.openInput(src).buffered(BUFFER).use { input ->
-                var done = 0L
-                parts.forEachIndexed { i, part ->
-                    written += part
-                    val want = if (i == parts.lastIndex) total - done else size
-                    to.openOutput(part).buffered(BUFFER).use { out ->
-                        done = copyExactly(input, out, want, done, total, part.name, i, count)
+        val lengths = LongArray(count) { i -> if (i == count - 1) total - size * i else size }
+        if (!nativeParts(listOf(src), parts, lengths, true, from, to)) {
+            val modified = src.lastModified()
+            stageOutputs(parts, to) { staged ->
+                from.openInput(src).buffered(BUFFER).use { input ->
+                    var done = 0L
+                    staged.forEachIndexed { i, part ->
+                        writeStage(to, part) { out ->
+                            done = copyExactly(input, out, lengths[i], done, total, parts[i].name, i, count)
+                        }
                     }
+                    if (input.read() != -1 || src.length() != total || src.lastModified() != modified)
+                        throw IOException(tr(R.string.files_split_changed, src.name))
                 }
-                if (input.read() != -1) throw IOException(tr(R.string.files_split_changed, src.name))
             }
         }
-        emit(OpProgress.Finished(count, emptyList(), created = parts.map { it.absolutePath }))
+        send(OpProgress.Finished(count, emptyList(), created = parts.map { it.absolutePath }))
     }.flowOn(Dispatchers.IO)
 
     fun merge(
@@ -123,31 +131,42 @@ object FileSplitter {
         outputPath: String,
         from: FileAccess = LocalFileAccess,
         to: FileAccess = from,
-    ): Flow<OpProgress> = flow {
+    ): Flow<OpProgress> = channelFlow {
         if (parts.size < 2) throw IOException(tr(R.string.files_merge_two_parts))
         val sources = parts.map { from.file(it) }
         sources.firstOrNull { !it.isFile }?.let { throw IOException(tr(R.string.files_not_a_file, it.name)) }
         val out = to.file(outputPath)
         if (FsUtil.exists(out, to)) throw IOException(tr(R.string.common_already_exists, out.name))
         if (sources.any { it.absolutePath == out.absolutePath }) throw IOException(tr(R.string.files_merge_output_is_part))
-        val total = sources.sumOf { it.length() }
-
-        cleanupOnFailure(mutableListOf(out), to) {
-            to.openOutput(out).buffered(BUFFER).use { output ->
-                var done = 0L
-                sources.forEachIndexed { i, part ->
-                    from.openInput(part).buffered(BUFFER).use { input ->
-                        done = copyExactly(input, output, part.length(), done, total, part.name, i, sources.size)
+        val lengths = sources.map { it.length() }.toLongArray()
+        val total = lengths.fold(0L) { sum, n ->
+            if (n < 0 || n > Long.MAX_VALUE - sum) throw IOException(tr(R.string.files_split_changed, out.name))
+            sum + n
+        }
+        if (!nativeParts(sources, listOf(out), lengths, false, from, to)) {
+            val modified = sources.map { it.lastModified() }
+            stageOutputs(listOf(out), to) { staged ->
+                writeStage(to, staged.single()) { output ->
+                    var done = 0L
+                    sources.forEachIndexed { i, part ->
+                        from.openInput(part).buffered(BUFFER).use { input ->
+                            done = copyExactly(input, output, lengths[i], done, total, part.name, i, sources.size)
+                            if (input.read() != -1) throw IOException(tr(R.string.files_split_changed, part.name))
+                        }
+                    }
+                    sources.forEachIndexed { i, part ->
+                        if (part.length() != lengths[i] || part.lastModified() != modified[i])
+                            throw IOException(tr(R.string.files_split_changed, part.name))
                     }
                 }
             }
         }
-        emit(OpProgress.Finished(1, emptyList(), created = listOf(out.absolutePath)))
+        send(OpProgress.Finished(1, emptyList(), created = listOf(out.absolutePath)))
     }.flowOn(Dispatchers.IO)
 
     private const val BUFFER = 64 * 1024
 
-    private suspend fun FlowCollector<OpProgress>.copyExactly(
+    private suspend fun ProducerScope<OpProgress>.copyExactly(
         input: InputStream,
         out: OutputStream,
         count: Long,
@@ -164,13 +183,13 @@ object FileSplitter {
         while (left > 0) {
             currentCoroutineContext().ensureActive()
             val n = input.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
-            if (n < 0) throw IOException(tr(R.string.files_unexpected_end, name))
+            if (n <= 0) throw IOException(tr(R.string.files_unexpected_end, name))
             out.write(buf, 0, n)
             left -= n
             done += n
             if (lastEmit < 0 || done - lastEmit >= PROGRESS_STEP || left == 0L) {
                 lastEmit = done
-                emit(OpProgress.Running(name, done, total, index, parts))
+                send(OpProgress.Running(name, done, total, index, parts))
             }
         }
         return done
@@ -178,12 +197,73 @@ object FileSplitter {
 
     private const val PROGRESS_STEP = 4L * 1024 * 1024
 
-    private inline fun cleanupOnFailure(created: List<File>, access: FileAccess, block: () -> Unit) {
+    /** Native path owns every stage and never returns "fallback" after I/O. */
+    private suspend fun ProducerScope<OpProgress>.nativeParts(
+        inputs: List<File>, outputs: List<File>, lengths: LongArray, split: Boolean,
+        from: FileAccess, to: FileAccess,
+    ): Boolean {
+        if (from !== LocalFileAccess || to !== LocalFileAccess || lengths.size > MAX_PARTS ||
+            !NativeTooling.enabled || inputs.any { from.isSymlink(it) } || !NativeBridge.supportsFileParts()) return false
+        val reportFiles = if (split) outputs else inputs
+        val ends = LongArray(lengths.size)
+        var total = 0L
+        lengths.forEachIndexed { i, len -> total += len; ends[i] = total }
+        var index = 0
+        var lastEmit = -1L
+        val context = currentCoroutineContext()
+        val status = NativeBridge.runFileParts(
+            inputs.map { it.absolutePath }.toTypedArray(), outputs.map { it.absolutePath }.toTypedArray(),
+            lengths, split, ".solina-${UUID.randomUUID()}.parts", LongConsumer { done ->
+                context.ensureActive()
+                while (index < ends.lastIndex && done > ends[index]) index++
+                if (lastEmit < 0 || done - lastEmit >= PROGRESS_STEP || done == total && lastEmit != total) {
+                    lastEmit = done
+                    trySend(OpProgress.Running(reportFiles[index].name, done, total, index, reportFiles.size))
+                }
+            },
+        )
+        if (status == 2) throw IOException(tr(R.string.files_parts_conflict))
+        if (status != 0) throw IOException(tr(R.string.files_parts_failed))
+        return true
+    }
+
+    /** Compatibility I/O for root and disabled-native configurations: stage
+     * the entire group. Only temporary files owned by this operation are
+     * removed on failure; never delete a published name. */
+    private suspend fun stageOutputs(
+        targets: List<File>, access: FileAccess, write: suspend (List<File>) -> Unit,
+    ) {
+        val parent = targets.first().parentFile ?: throw IOException(targets.first().path)
+        val stage = access.child(parent, ".solina-${UUID.randomUUID()}.parts")
+        if (!stage.mkdir()) throw IOException(stage.path)
+        val files = ArrayList<File>(targets.size)
         try {
-            block()
-        } catch (e: Throwable) {
-            for (f in created) runCatching { FsUtil.deleteRecursively(f, access) }
-            throw e
+            for (i in targets.indices) {
+                val part = access.child(stage, i.toString())
+                if (!part.createNewFile()) throw IOException(part.path)
+                files += part
+            }
+            write(files)
+            currentCoroutineContext().ensureActive()
+            targets.firstOrNull { FsUtil.exists(it, access) }?.let {
+                throw IOException(tr(R.string.common_already_exists, it.name))
+            }
+            for ((part, target) in files.zip(targets)) {
+                if (FsUtil.exists(target, access) || !part.renameTo(target))
+                    throw IOException(tr(R.string.common_already_exists, target.name))
+            }
+        } finally {
+            files.forEach { runCatching { it.delete() } }
+            runCatching { stage.delete() }
+        }
+    }
+
+    private inline fun writeStage(access: FileAccess, file: File, write: (OutputStream) -> Unit) {
+        access.openOutput(file).use { raw ->
+            val output = raw.buffered(BUFFER)
+            write(output)
+            output.flush()
+            if (raw is FileOutputStream) raw.fd.sync()
         }
     }
 }

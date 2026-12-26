@@ -998,4 +998,162 @@ class NativeToolingTest {
         assertTrue(dir.listFiles()!!.none { it.name.endsWith(".part") })
     }
 
+    @Test fun splitMergeNativeAndCompatibilityRoundTrip() = kotlinx.coroutines.runBlocking {
+        val split = ir.solina.files.core.tools.FileSplitter
+        val bySize = ir.solina.files.core.tools.SplitMethod.BySize(200_000)
+        val local = ir.solina.files.core.fs.LocalFileAccess
+        assertTrue(NativeBridge.supportsFileParts())
+        assertEquals(Long.MAX_VALUE / 2 + 1, split.partSize(Long.MAX_VALUE, ir.solina.files.core.tools.SplitMethod.ByCount(2)))
+        assertEquals(2, split.partCount(Long.MAX_VALUE, Long.MAX_VALUE / 2 + 1))
+        val data = ByteArray(400_123).also(Random(493)::nextBytes)
+        val src = temp.newFile("نمونه😀.bin").apply { writeBytes(data) }
+        val compatibility = object : ir.solina.files.core.fs.FileAccess by local {}
+        for (access in listOf(local, compatibility)) {
+            val dir = temp.newFolder()
+            val events = ArrayList<ir.solina.files.core.fs.OpProgress>()
+            split.split(src.path, dir.path, bySize, from = access, to = access).collect { events += it }
+            val finish = events.last() as ir.solina.files.core.fs.OpProgress.Finished
+            assertEquals(3, finish.okCount)
+            val parts = finish.created.map { java.io.File(it) }
+            assertEquals(listOf(200_000L,200_000L,123L), parts.map { it.length() })
+            var at = 0
+            for (file in parts) {
+                val n = file.length().toInt()
+                assertArrayEquals(data.copyOfRange(at, at+n), file.readBytes())
+                at += n
+            }
+            val out = java.io.File(dir, "joined.bin")
+            split.merge(finish.created, out.path, access, access).collect {}
+            assertArrayEquals(data, out.readBytes())
+            assertArrayEquals(data, src.readBytes())
+            assertTrue(runCatching { split.merge(finish.created, out.path, access, access).collect {} }.isFailure)
+            assertArrayEquals(data, out.readBytes())
+            assertTrue(dir.listFiles()!!.none { it.name.endsWith(".parts") })
+        }
+        // A compatibility stream ending early must not expose a partial file.
+        val short = object : ir.solina.files.core.fs.FileAccess by local {
+            override fun openInput(file: java.io.File): java.io.InputStream =
+                java.io.ByteArrayInputStream(byteArrayOf(1))
+        }
+        val failed = temp.newFolder()
+        assertTrue(runCatching {
+            split.split(src.path,failed.path,bySize,from=short,to=local).collect {}
+        }.isFailure)
+        assertTrue(failed.listFiles()!!.isEmpty())
+    }
+
+    @Test fun nativeFilePartsCancellationAndConflictAreNotReplayed() {
+        val dir = temp.newFolder()
+        val src = java.io.File(dir,"source").apply { writeBytes(ByteArray(300_000) { 5 }) }
+        val a = java.io.File(dir,"a")
+        val b = java.io.File(dir,"b")
+        val lengths = longArrayOf(200_000,100_000)
+        val paths = arrayOf(a.path,b.path)
+        val cancel = kotlinx.coroutines.CancellationException("cancelled")
+        val failure = runCatching {
+            NativeBridge.runFileParts(arrayOf(src.path),paths,lengths,true,".solina-test.parts",
+                java.util.function.LongConsumer { if (it >= 128 * 1024) throw cancel })
+        }.exceptionOrNull()
+        assertSame(cancel,failure)
+        assertFalse(a.exists()); assertFalse(b.exists())
+        assertFalse(java.io.File(dir,".solina-test.parts").exists())
+        var injected = false
+        val result = NativeBridge.runFileParts(arrayOf(src.path),paths,lengths,true,".solina-test.parts",
+            java.util.function.LongConsumer { if (it >= 128 * 1024 && !injected) {
+                injected=true; b.writeText("do not overwrite")
+            } })
+        assertEquals(2,result)
+        assertEquals("do not overwrite",b.readText())
+        assertFalse(a.exists())
+        assertFalse(java.io.File(dir,".solina-test.parts").exists())
+    }
+
+    @Test fun hexNativeEditPlansPreserveDocumentAndUndoSemantics() {
+        val rng = Random(783)
+        val original = ByteArray(32_768) { (it % 7).toByte() }
+        val a = temp.newFile("native.hex").apply { writeBytes(original) }
+        val b = temp.newFile("jvm.hex").apply { writeBytes(original) }
+        val pattern = byteArrayOf(0,1,2)
+        val replacement = byteArrayOf(9,8,7)
+        val engine = ir.solina.files.core.hex.HexEditNative
+        val expected = (0..original.size-pattern.size).filter { i -> pattern.indices.all { j -> original[i+j] == pattern[j] } }.toIntArray()
+        assertArrayEquals(expected,engine.matches(original,pattern,Int.MAX_VALUE))
+        ir.solina.files.core.hex.HexDocument(ir.solina.files.core.hex.FileChannelByteSource(a)).use { rust ->
+            ir.solina.files.core.hex.HexDocument(ir.solina.files.core.hex.FileChannelByteSource(b),native=false).use { jvm ->
+                fun equal() {
+                    assertEquals(jvm.modifiedCount,rust.modifiedCount)
+                    assertArrayEquals(jvm.read(0,original.size),rust.read(0,original.size))
+                    assertEquals(jvm.modifiedOffsets(0,original.size.toLong()),rust.modifiedOffsets(0,original.size.toLong()))
+                    assertEquals(jvm.canUndo,rust.canUndo); assertEquals(jvm.canRedo,rust.canRedo)
+                }
+                val bytes = ByteArray(10_000).also(rng::nextBytes)
+                assertEquals(jvm.write(2000,bytes),rust.write(2000,bytes))
+                equal()
+                assertEquals(jvm.undo(),rust.undo()); equal()
+                assertEquals(jvm.redo(),rust.redo()); equal()
+                assertEquals(jvm.replaceAll(pattern,replacement),rust.replaceAll(pattern,replacement)); equal()
+                repeat(8) { assertEquals(jvm.undo(),rust.undo()) }; equal()
+                repeat(3) { assertEquals(jvm.redo(),rust.redo()) }; equal()
+                assertTrue(rust.modifiedCount>4096)
+                assertEquals(jvm.save(),rust.save())
+                equal()
+                assertArrayEquals(b.readBytes(),a.readBytes())
+            }
+        }
+        val sparse = sortedMapOf(0L to 1.toByte(),1L to 2.toByte(),(Long.MAX_VALUE-1) to 3.toByte())
+        val runs = engine.runs(sparse.entries.toList())!!
+        assertEquals(listOf(0L,Long.MAX_VALUE-1),runs.map { it.offset })
+        assertArrayEquals(byteArrayOf(1,2),runs[0].bytes)
+        assertArrayEquals(byteArrayOf(3),runs[1].bytes)
+        assertArrayEquals(byteArrayOf(0b00000101),engine.delta(byteArrayOf(1,2,3),byteArrayOf(0,2,4)))
+    }
+
+    @Test fun markdownNativeMatchesJvmAndPreservesUnicode() {
+        val links = ir.solina.files.core.markdown.MarkdownLinks
+        val base = "/docs/فارسی/😀"
+        val samples = listOf("", "#", "#a%20b", "HTTPS://example.org/a#b", "mailto:a@b",
+            "javascript:alert(0)", "file:///a/../x?q#م", "FiLe://a/😀", "?a#b",
+            "../😀/%D8%A7%20b.png#%23", "a%00b", "a%G0", "a%20😀", "/../../b", "//x/y",
+            "رابط#%D8%B3%D9%84%D8%A7%D9%85", "路径/ü", "C:/file")
+        for (link in samples) {
+            assertEquals(link,links.resolveJvm(base,link),links.nativeResolve(base,link))
+            assertEquals(links.resolveJvm(base,link),links.resolve(base,link))
+        }
+        val r = Random(71)
+        val pieces = listOf("a","😀","فارسی","/","..","%20","%2f","%G4","#","?","+",".")
+        repeat(1500) {
+            val link = buildString { repeat(r.nextInt(20)) { append(pieces[r.nextInt(pieces.size)]) } }
+            assertEquals(link,links.resolveJvm(base,link),links.nativeResolve(base,link))
+        }
+        assertNull(links.nativeResolve(base,"%FF"))
+        assertEquals(links.resolveJvm(base,"%FF"),links.resolve(base,"%FF"))
+        assertNull(links.nativeResolve(base,"\uD800"))
+    }
+
+    @Test fun imageNativeColorMatrixMatchesScalarReference() {
+        val identity = floatArrayOf(1f,0f,0f,0f,0f, 0f,1f,0f,0f,0f,
+            0f,0f,1f,0f,0f, 0f,0f,0f,1f,0f)
+        val rng = Random(57)
+        val pixels = IntArray(4096) { rng.nextInt() or 0xff000000.toInt() }
+        assertArrayEquals(pixels,ImageGeometry.nativeFilter(pixels,identity))
+        repeat(20) {
+            val m = identity.copyOf()
+            for (j in 0 until 15) m[j] = if (j % 5 == 4) rng.nextFloat()*128-64 else rng.nextFloat()*2-0.8f
+            val got = ImageGeometry.nativeFilter(pixels,m)!!
+            for (i in pixels.indices) {
+                val c = pixels[i]
+                val rgb = IntArray(3) { k -> c ushr (16-8*k) and 255 }
+                for (j in 0..2) {
+                    val o=j*5
+                    val expected = (m[o]*rgb[0]+m[o+1]*rgb[1]+m[o+2]*rgb[2]+m[o+3]*255f+m[o+4]).coerceIn(0f,255f)
+                    val value = got[i] ushr (16-8*j) and 255
+                    assertTrue(kotlin.math.abs(Math.round(expected)-value)<=1)
+                }
+                assertEquals(255,got[i] ushr 24)
+            }
+        }
+        assertNull(ImageGeometry.nativeFilter(intArrayOf(0x00112233),identity))
+        assertNull(ImageGeometry.nativeFilter(pixels,identity.copyOf().apply { this[0]=Float.NaN }))
+    }
+
 }

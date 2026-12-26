@@ -1,6 +1,7 @@
 package ir.solina.files.core.markdown
 
 import java.io.ByteArrayOutputStream
+import ir.solina.files.core.nativebridge.NativeTooling
 import java.util.Locale
 
 sealed interface MarkdownLink {
@@ -17,7 +18,46 @@ object MarkdownLinks {
 
     private val WEB = setOf("http", "https", "mailto")
 
-    fun resolve(folder: String, link: String): MarkdownLink {
+    fun resolve(folder: String, link: String): MarkdownLink =
+        nativeResolve(folder, link.trim()) ?: resolveJvm(folder, link)
+
+    internal fun nativeResolve(folder: String, trimmed: String): MarkdownLink? {
+        if (!NativeTooling.enabled || folder.length.toLong() + trimmed.length > 128 * 1024) return null
+        val base = folder.toByteArray(Charsets.UTF_8)
+        val link = trimmed.toByteArray(Charsets.UTF_8)
+        // Do not turn lone UTF-16 surrogates into question marks at the boundary.
+        if (base.toString(Charsets.UTF_8) != folder || link.toString(Charsets.UTF_8) != trimmed ||
+            base.size + link.size > 128 * 1024) return null
+        val raw = NativeTooling.bytes(NativeTooling.MARKDOWN_LINK, link + base, link.size) ?: return null
+        return runCatching {
+            val p = NativeTooling.packet(raw)
+            fun field(): String {
+                val n = p.int
+                require(n >= 0 && n <= p.remaining())
+                return ByteArray(n).also { p.get(it) }.toString(Charsets.UTF_8)
+            }
+            val result = when (p.get().toInt()) {
+                0 -> MarkdownLink.Unsupported
+                1 -> MarkdownLink.Web(field())
+                2 -> {
+                    val path = field()
+                    val fragment = when (p.get().toInt()) {
+                        0 -> null
+                        1 -> field()
+                        else -> error("invalid fragment")
+                    }
+                    require(path.startsWith('/'))
+                    MarkdownLink.LocalFile(path, fragment)
+                }
+                3 -> MarkdownLink.Anchor(field())
+                else -> error("invalid link")
+            }
+            require(!p.hasRemaining())
+            result
+        }.getOrNull()
+    }
+
+    internal fun resolveJvm(folder: String, link: String): MarkdownLink {
         val l = link.trim()
         if (l.isEmpty()) return MarkdownLink.Unsupported
         if (l.startsWith("#")) return MarkdownLink.Anchor(decode(l.substring(1)))
@@ -65,8 +105,9 @@ object MarkdownLinks {
                 bytes.write(hex(s[i + 1]) * 16 + hex(s[i + 2]))
                 i += 3
             } else {
-                bytes.write(c.toString().toByteArray(Charsets.UTF_8))
-                i++
+                val start = i++
+                while (i < s.length && s[i] != '%') i++
+                bytes.write(s.substring(start, i).toByteArray(Charsets.UTF_8))
             }
         }
         return bytes.toString("UTF-8")

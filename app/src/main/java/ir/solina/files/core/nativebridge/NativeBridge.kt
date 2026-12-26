@@ -41,8 +41,12 @@ object NativeBridge {
     private external fun toolText(op: Int, data: CharArray, arg: Int): CharArray?
     private external fun toolSearch(data: ByteArray, length: Int, pattern: ByteArray, reverse: Boolean): Int
     private external fun toolArchiveDiff(left: String, right: String): ByteArray?
+    private external fun toolFilePartsVersion(): Int
+    private external fun toolFileParts(inputs: Array<String>, outputs: Array<String>, lengths: LongArray,
+        split: Boolean, stage: String, progress: java.util.function.LongConsumer): Int
     private external fun toolBootUnpack(source: String, stage: String, header: ByteArray): Int
     private external fun toolBootRepack(dir: String, stage: String): Int
+    private external fun toolImageFilter(pixels: IntArray, matrix: FloatArray): IntArray?
     private external fun toolImageGeometry(pixels: IntArray, width: Int, height: Int, quarter: Int, flips: Int): IntArray?
     private external fun toolNineColors(pixels: IntArray, width: Int, height: Int, xs: IntArray, ys: IntArray): IntArray?
 
@@ -59,11 +63,22 @@ object NativeBridge {
     internal fun tryToolArchiveDiff(left: String, right: String): ByteArray? =
         if (!ensureLoaded()) null else try { toolArchiveDiff(left,right) } catch (_: UnsatisfiedLinkError) { null }
 
+    internal fun supportsFileParts(): Boolean = if (!ensureLoaded()) false else try {
+        toolFilePartsVersion() == 1
+    } catch (_: UnsatisfiedLinkError) { false }
+
+    internal fun runFileParts(inputs: Array<String>, outputs: Array<String>, lengths: LongArray,
+        split: Boolean, stage: String, progress: java.util.function.LongConsumer): Int =
+        toolFileParts(inputs, outputs, lengths, split, stage, progress)
+
     internal fun tryToolBootUnpack(source: String, stage: String, header: ByteArray): Int? =
         if (!ensureLoaded()) null else try { toolBootUnpack(source,stage,header) } catch (_: UnsatisfiedLinkError) { null }
 
     internal fun tryToolBootRepack(dir: String, stage: String): Int? =
         if (!ensureLoaded()) null else try { toolBootRepack(dir, stage) } catch (_: UnsatisfiedLinkError) { null }
+
+    internal fun tryToolImageFilter(pixels: IntArray, matrix: FloatArray): IntArray? =
+        if (!ensureLoaded()) null else try { toolImageFilter(pixels, matrix) } catch (_: UnsatisfiedLinkError) { null }
 
     internal fun tryToolImageGeometry(pixels: IntArray, width: Int, height: Int, quarter: Int, flips: Int): IntArray? =
         if (!ensureLoaded()) null else try { toolImageGeometry(pixels, width, height, quarter, flips) } catch (_: UnsatisfiedLinkError) { null }

@@ -177,10 +177,25 @@ object ImageEditorCore {
         }
         val colorMatrix = buildColorMatrix(edit)
         if (colorMatrix != null) {
-            val filtered = Bitmap.createBitmap(current.width, current.height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(filtered)
-            val paint = Paint().apply { colorFilter = ColorMatrixColorFilter(colorMatrix) }
-            canvas.drawBitmap(current, 0f, 0f, paint)
+            val w = current.width
+            val h = current.height
+            val pixels = if (ImageGeometry.enabled && current.config == Bitmap.Config.ARGB_8888 &&
+                !current.hasAlpha() && (Build.VERSION.SDK_INT < 26 || current.colorSpace?.isSrgb == true) &&
+                w.toLong() * h in 1L..ImageGeometry.MAX_PIXELS.toLong()) {
+                val input = IntArray(w * h)
+                current.getPixels(input, 0, w, 0, 0, w, h)
+                ImageGeometry.nativeFilter(input, colorMatrix.array)
+            } else null
+            val filtered = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            if (pixels != null) {
+                filtered.density = current.density
+                filtered.setHasAlpha(false)
+                filtered.setPixels(pixels, 0, w, 0, 0, w, h)
+            } else {
+                val canvas = Canvas(filtered)
+                val paint = Paint().apply { colorFilter = ColorMatrixColorFilter(colorMatrix) }
+                canvas.drawBitmap(current, 0f, 0f, paint)
+            }
             if (filtered !== current && current !== source) current.recycle()
             current = filtered
         }

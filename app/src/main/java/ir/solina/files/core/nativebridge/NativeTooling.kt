@@ -49,6 +49,10 @@ internal object NativeTooling {
     const val PDF_PAGES = 38
     const val PDF_REFERENCES = 39
     const val PDF_REMAP = 40
+    const val HEX_MATCHES = 41
+    const val HEX_RUNS = 42
+    const val HEX_DELTA = 43
+    const val MARKDOWN_LINK = 44
     val enabled: Boolean get() = BuildConfig.NATIVE_TOOLING && NativeBridge.available
     const val LINE_ENDING = 1
     const val CONVERT_ENDINGS = 2

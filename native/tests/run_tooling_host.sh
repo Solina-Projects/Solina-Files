@@ -11,7 +11,11 @@ trap 'rm -rf "$work"' EXIT
 core="$root/app/src/main/java/ir/solina/files/core"
 sources=(
     "$core"/nativebridge/*.kt
-    "$core"/hex/{HexCodec,ChunkedSearch}.kt
+    "$core"/hex/{HexCodec,ChunkedSearch,HexDocument,HexEditNative}.kt
+    "$core"/markdown/MarkdownLinks.kt
+    "$core"/tools/FileSplitter.kt
+    "$core"/rename/BatchRename.kt
+    "$core"/model/FileItem.kt
     "$core"/ninepatch/NinePatch.kt
     "$core"/image/{PngChunks,ImageLimits,ImageGeometry}.kt
     "$core"/media/FontInfo.kt
@@ -28,7 +32,7 @@ sources=(
     "$core"/apk/Il2CppMetadata.kt
     "$core"/archive/PayloadBin.kt
 )
-python3 - "$work/R.kt" "${sources[@]}" <<'PY'
+python3 - "$work/R.kt" "${sources[@]}" "$core/fs/FileOperations.kt" "$core/hex/ByteSource.kt" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -45,7 +49,7 @@ fun tr(id: Int, vararg args: Any?): String = "error $id"
 KT
 cat > "$work/BuildConfig.kt" <<'KT'
 package ir.solina.files
-object BuildConfig { const val NATIVE_TOOLING = true; const val NATIVE_IMAGE = true }
+object BuildConfig { const val NATIVE_TOOLING = true; const val NATIVE_IMAGE = true; const val NATIVE_RENAME = true }
 KT
 # Only Android's FsUtil link calls are adapted to the host; real FileAccess
 # and staged writes below use actual files. Include an Android-compatible
@@ -72,6 +76,32 @@ a=s.index("sealed interface OpProgress")
 b=s.index("enum class Conflict", a)
 out.write_text("package ir.solina.files.core.fs\nclass CopyResult\n"+s[a:b])
 PYMODEL
+# Pull Android-independent declarations from the actual source, not a
+# substitute splitter, HEX editor, naming algorithm or filesystem.
+python3 - "$work" "$core" <<'PYHOST'
+from pathlib import Path
+import sys
+out, core = map(Path, sys.argv[1:])
+s = (core / "fs/FileOperations.kt").read_text()
+a=s.index("    fun validateName(")
+b=s.index("    suspend fun mkdir(", a)
+(out/"ValidateName.kt").write_text("package ir.solina.files.core.fs\nimport ir.solina.files.R\nimport ir.solina.files.core.i18n.tr\nobject FileOperations {\n" + s[a:b] + "}\n")
+s = (core / "hex/ByteSource.kt").read_text()
+(out/"ByteSource.kt").write_text(s[:s.index("object ByteSources {")].replace("import ir.solina.files.core.root.RootManager\n", ""))
+s = (core / "model/Sort.kt").read_text()
+(out/"Sort.kt").write_text("package ir.solina.files.core.model\n" + s[s.index("enum class SortBy"):s.index("object FolderSorts")])
+PYHOST
+cat > "$work/Build.kt" <<'KT'
+package android.os
+object Build {
+    object VERSION { const val SDK_INT = 37 }
+    object VERSION_CODES { const val O = 26 }
+}
+KT
+cat > "$work/Serializable.kt" <<'KT'
+package kotlinx.serialization
+annotation class Serializable
+KT
 cat > "$work/StringRes.kt" <<'KT'
 package androidx.annotation
 annotation class StringRes
