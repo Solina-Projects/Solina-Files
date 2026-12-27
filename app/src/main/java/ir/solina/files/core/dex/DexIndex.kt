@@ -19,6 +19,8 @@ data class DexTarget(val type: String, val member: ClassMember? = null)
 class DexIndex private constructor(
     val file: File,
     val dexFiles: List<DexBackedDexFile>,
+    internal val dexEntryNames: List<String>,
+    internal val sourceIdentity: LongArray?,
     private val defs: Map<String, ClassDef>,
 ) {
 
@@ -79,16 +81,20 @@ class DexIndex private constructor(
         const val API = 24
 
         fun load(file: File): DexIndex {
+            val before = NativeDexIndex.identity(file)
             val container = DexFileFactory.loadDexContainer(file, null)
             val dexes = ArrayList<DexBackedDexFile>()
             val defs = LinkedHashMap<String, ClassDef>()
+            val entryNames = ArrayList<String>()
             for (name in container.dexEntryNames) {
                 val dex = container.getEntry(name)?.dexFile ?: continue
                 dexes += dex
+                entryNames += name
                 for (c in dex.classes) defs.putIfAbsent(c.type, c)
             }
             if (defs.isEmpty()) throw IOException(tr(R.string.dex_no_classes_in, file.name))
-            return DexIndex(file, dexes, defs)
+            val stable = before?.takeIf { NativeDexIndex.identity(file)?.contentEquals(it) == true }
+            return DexIndex(file, dexes, entryNames, stable, defs)
         }
 
         fun protoOf(m: Method): String = m.parameterTypes.joinToString("", "(", ")") + m.returnType

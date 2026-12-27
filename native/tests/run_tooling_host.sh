@@ -25,13 +25,13 @@ sources=(
     "$core"/docs/{OfficePreview,SvgPathCodec,JsonTool,JsonNative}.kt
     "$core"/fs/{FileAccess,StagedWrite,TransferQueue,QueueCodec,DropRules,TransferControl,VerifiedCopy}.kt
     "$core"/compare/{TextDiffEngine,ArchiveDiffEngine}.kt
-    "$core"/dex/{SmaliFlow,SmaliFlowNative,SmaliOutline,SmaliRefs,SmaliText}.kt
-    "$core"/res/AxmlDecoder.kt
+    "$core"/dex/{SmaliFlow,SmaliFlowNative,SmaliOutline,SmaliRefs,SmaliText,NativeDexIndex}.kt
+    "$core"/res/{AxmlDecoder,NativeArscIndex}.kt
     "$core"/sys/BootImage.kt
     "$core"/text/{TextEncoding,TextPager,TextLiteral,TextBatch}.kt
     "$core"/apk/Il2CppMetadata.kt
     "$core"/archive/PayloadBin.kt
-    "$core"/archive/{ArchiveModels,NativeArchiveTree}.kt
+    "$core"/archive/{ArchiveModels,NativeArchiveTree,NativeZipEdit}.kt
     "$core"/download/{DownloadJournal,ResumePolicy,NativeDownload}.kt
     "$core"/remote/{NativeDavListing,RemoteModel,RemoteStreamPump}.kt
     "$core"/sync/{SyncPlanner,SyncModels,NativeSyncSnapshot,SyncStateStore,FolderSyncEngine}.kt
@@ -120,9 +120,11 @@ java -cp "$KOTLIN_CLASSPATH" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   "$work/"*.kt "${sources[@]}" \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeToolingTest.kt" \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeTransferBatchTest.kt" \
+  "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeArchiveDexResourceTest.kt" \
   "$root/app/src/androidTest/java/ir/solina/files/core/sync/FolderSyncTest.kt"
 java -Xmx512m -Dsolina.requireNative=true -Djava.library.path="$(dirname "$lib")" \
   -cp "$work/tooling.jar:$KOTLIN_CLASSPATH" org.junit.runner.JUnitCore \
   ir.solina.files.core.nativebridge.NativeToolingTest \
   ir.solina.files.core.nativebridge.NativeTransferBatchTest \
+  ir.solina.files.core.nativebridge.NativeArchiveDexResourceTest \
   ir.solina.files.core.sync.FolderSyncTest

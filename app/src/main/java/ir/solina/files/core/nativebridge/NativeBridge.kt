@@ -37,6 +37,18 @@ object NativeBridge {
         null
     }
 
+    private external fun dexScan(path: String, names: Array<String>, mode: Int, query: CharArray, sensitive: Boolean, expected: LongArray): ByteArray?
+    internal fun tryDexScan(path: String, names: Array<String>, mode: Int, query: CharArray, sensitive: Boolean, expected: LongArray): ByteArray? =
+        if (!ensureLoaded()) null else try { dexScan(path, names, mode, query, sensitive, expected) } catch (_: UnsatisfiedLinkError) { null }
+
+    private external fun dexIdentity(path: String): LongArray?
+    internal fun tryDexIdentity(path: String): LongArray? =
+        if (!ensureLoaded()) null else try { dexIdentity(path) } catch (_: UnsatisfiedLinkError) { null }
+
+    private external fun zipEdit(path: String, temp: String, mode: Int, names: Array<String>, files: Array<String>): Int
+    internal fun tryZipEdit(path: String, temp: String, mode: Int, names: Array<String>, files: Array<String>): Int? =
+        if (!ensureLoaded()) null else try { zipEdit(path, temp, mode, names, files) } catch (_: UnsatisfiedLinkError) { null }
+
     private external fun toolBytes(op: Int, data: ByteArray, a: Int, b: Int): ByteArray?
     private external fun toolText(op: Int, data: CharArray, arg: Int): CharArray?
     private external fun toolSearch(data: ByteArray, length: Int, pattern: ByteArray, reverse: Boolean): Int

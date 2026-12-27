@@ -15,6 +15,9 @@ mod sync_snapshot;
 mod download_record;
 mod webdav_listing;
 mod archive_tree;
+mod zip_edit;
+mod dex_index;
+mod arsc_index;
 mod vault_stream;
 mod sync_record;
 mod remote_stream;
@@ -1417,4 +1420,65 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_syncR
     if !matches!(env.get_array_length(&data),Ok(0..=41_943_040)){return to_java(&mut env,&[]);}
     let Ok(data)=env.convert_byte_array(&data) else{return null_bytes();};
     to_java(&mut env,&sync_record::transcode(&data,to_disk!=0,pending!=0))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_zipEdit(
+    mut env: JNIEnv, _this: JObject, path:JString, temp:JString, mode:jint, names:JObjectArray, files:JObjectArray,
+)->jint{
+    fn strings(env:&mut JNIEnv,array:&JObjectArray)->Option<Vec<String>>{
+        let n=env.get_array_length(array).ok()?;
+        if !(0..=50_000).contains(&n){return None;}
+        let mut out=Vec::with_capacity(n as usize);let mut budget=0usize;
+        for i in 0..n{
+            let j=JString::from(env.get_object_array_element(array,i).ok()?);
+            let s=java_string(env,&j)?;env.delete_local_ref(j).ok()?;
+            budget=budget.checked_add(s.len())?;if budget>32*1024*1024{return None;}
+            out.push(s);
+        }
+        Some(out)
+    }
+    let Some(path)=java_string(&mut env,&path) else{return -1;};
+    let Some(temp)=java_string(&mut env,&temp) else{return -1;};
+    let Some(names)=strings(&mut env,&names) else{return -1;};
+    let Some(files)=strings(&mut env,&files) else{return -1;};
+    zip_edit::edit(path.as_ref(),&temp,mode,names,files)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_dexScan(
+    mut env:JNIEnv,_this:JObject,path:JString,names:JObjectArray,mode:jint,query:jni::objects::JCharArray,sensitive:jboolean,expected:JLongArray,
+)->jbyteArray{
+    let Some(path)=java_string(&mut env,&path) else{return null_bytes();};
+    let Ok(count)=env.get_array_length(&names) else{return null_bytes();};
+    if !(1..=512).contains(&count){return null_bytes();}
+    let mut entries=Vec::with_capacity(count as usize);
+    for i in 0..count{
+        let Ok(value)=env.get_object_array_element(&names,i) else{return null_bytes();};
+        let value=JString::from(value);
+        let Some(name)=java_string(&mut env,&value) else{return null_bytes();};
+        let _=env.delete_local_ref(value);
+        if name.len()>65535{return null_bytes();}
+        entries.push(name);
+    }
+    let Ok(n)=env.get_array_length(&query) else{return null_bytes();};if !(0..=4096).contains(&n){return null_bytes();}
+    let mut q=vec![0u16;n as usize];
+    if env.get_char_array_region(&query,0,&mut q).is_err(){return null_bytes();}
+    let Ok(count)=env.get_array_length(&expected) else{return null_bytes();};
+    let mut identity=[0i64;7];
+    if count!=0 && (count!=7 || env.get_long_array_region(&expected,0,&mut identity).is_err()){return null_bytes();}
+    match dex_index::scan(path.as_ref(),&entries,mode,&q,sensitive!=0,(count==7).then_some(&identity[..])){
+        Some(bytes)=>to_java(&mut env,&bytes),None=>null_bytes(),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_dexIdentity(
+    mut env:JNIEnv,_this:JObject,path:JString,
+)->jni::sys::jlongArray{
+    let Some(path)=java_string(&mut env,&path) else{return std::ptr::null_mut();};
+    let Some(stamp)=dex_index::file_identity(path.as_ref()) else{return std::ptr::null_mut();};
+    let Ok(out)=env.new_long_array(7) else{return std::ptr::null_mut();};
+    if env.set_long_array_region(&out,0,&stamp).is_err(){return std::ptr::null_mut();}
+    out.into_raw()
 }

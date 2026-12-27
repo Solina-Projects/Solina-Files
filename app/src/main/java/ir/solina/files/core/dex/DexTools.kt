@@ -83,7 +83,15 @@ object DexTools {
         return count
     }
 
-    fun listClasses(dexOrApk: File): List<DexClass> = DexIndex.load(dexOrApk).classes
+    fun listClasses(dexOrApk: File): List<DexClass> {
+        NativeDexIndex.identity(dexOrApk)?.let { identity ->
+            val entries = DexFileFactory.loadDexContainer(dexOrApk, null).dexEntryNames
+            NativeDexIndex.scan(dexOrApk, entries, expected = identity)?.flatten()?.distinct()?.takeIf { it.isNotEmpty() }?.let { types ->
+                return types.map(::DexClass).sortedWith(compareBy<DexClass> { it.fqcn.lowercase() }.thenBy { it.fqcn })
+            }
+        }
+        return DexIndex.load(dexOrApk).classes
+    }
 
     fun classToSmali(dexOrApk: File, type: String): String = DexIndex.load(dexOrApk).smali(type, readable = false)
 
@@ -126,8 +134,13 @@ object DexTools {
     }
 
     fun dexEntryContaining(file: File, type: String): String? {
+        val identity = NativeDexIndex.identity(file)
         val container = DexFileFactory.loadDexContainer(file, null)
-        return container.dexEntryNames.firstOrNull { name ->
+        val names = container.dexEntryNames
+        if (identity != null) NativeDexIndex.scan(file, names, expected = identity)?.let { classes ->
+            return names.indices.firstOrNull { type in classes[it] }?.let { names[it] }
+        }
+        return names.firstOrNull { name ->
             container.getEntry(name)?.dexFile?.classes?.any { it.type == type } == true
         }
     }

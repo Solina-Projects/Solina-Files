@@ -89,7 +89,7 @@ impl<'a> Reader<'a> {
 
 // Java encodes NUL as C0 80 and supplementary characters as two surrogate
 // code units (six bytes). Do not combine surrogates, including lone ones.
-fn decode_modified(bytes: &[u8]) -> Option<Vec<u16>> {
+pub(crate) fn decode_modified(bytes: &[u8]) -> Option<Vec<u16>> {
     let mut at = 0;
     let mut units = Vec::with_capacity(bytes.len());
     while at < bytes.len() {

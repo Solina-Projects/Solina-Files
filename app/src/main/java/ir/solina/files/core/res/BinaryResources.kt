@@ -67,6 +67,7 @@ object BinaryResources {
     }
 
     fun dumpResources(apkOrArsc: File): String {
+        NativeArscIndex.dump(apkOrArsc, archive = true)?.let { return it }
         val module = ApkModule.loadApkFile(apkOrArsc)
         val table = if (module.hasTableBlock()) module.tableBlock else return tr(R.string.arsc_no_table)
         return buildString {
@@ -85,6 +86,7 @@ object BinaryResources {
     }
 
     fun dumpResourcesFromArsc(arsc: File): String {
+        NativeArscIndex.dump(arsc, archive = false)?.let { return it }
         val table = com.reandroid.arsc.chunk.TableBlock()
         arsc.inputStream().use { table.readBytes(it) }
         return buildString {

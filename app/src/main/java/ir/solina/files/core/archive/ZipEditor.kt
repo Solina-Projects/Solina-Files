@@ -9,8 +9,10 @@ import java.io.File
 import java.io.IOException
 
 object ZipEditor {
+    @Synchronized
     fun putAll(zip: File, contents: Map<String, File>) {
         if (contents.isEmpty()) return
+        NativeZipEdit.run(zip, 2, contents.keys.toList(), contents.values.toList())?.let { return }
         ZipFile(zip).use { z ->
             checkEditable(z)
             val methods = contents.keys.associateWith { entry ->
@@ -27,18 +29,25 @@ object ZipEditor {
 
     fun put(zip: File, entry: String, content: File) = putAll(zip, mapOf(ArchiveTree.normalize(entry) to content))
 
-    fun delete(zip: File, paths: Collection<String>): Int = ZipFile(zip).use { z ->
-        checkEditable(z)
-        val names = matching(z, paths)
-        if (names.isNotEmpty()) z.removeFiles(names)
-        names.size
+    @Synchronized
+    fun delete(zip: File, paths: Collection<String>): Int {
+        val wanted = paths.map(ArchiveTree::normalize).filter { it.isNotEmpty() }.distinct()
+        NativeZipEdit.run(zip, 0, wanted)?.let { return it }
+        return ZipFile(zip).use { z ->
+            checkEditable(z)
+            val names = matching(z, paths)
+            if (names.isNotEmpty()) z.removeFiles(names)
+            names.size
+        }
     }
 
+    @Synchronized
     fun rename(zip: File, path: String, newPath: String) {
         val from = ArchiveTree.normalize(path)
         val to = ArchiveTree.normalize(newPath)
         require(from.isNotEmpty() && to.isNotEmpty()) { "Empty name" }
         if (from == to) return
+        NativeZipEdit.run(zip, 1, listOf(from, to))?.let { return }
         ZipFile(zip).use { z ->
             checkEditable(z)
             val names = z.fileHeaders.map { it.fileName }

@@ -112,7 +112,7 @@ object DexSearch {
             onProgress(scope.size, scope.size)
             return DexSearchResult(kept, hits.size > MAX_HITS, scope.size, scope.size)
         }
-        val strings = if (query.mode == DexSearchMode.STRINGS) poolMatches(index, matcher) else emptyMap()
+        val strings = if (query.mode == DexSearchMode.STRINGS) poolMatches(index, matcher, query) else emptyMap()
         if (query.mode == DexSearchMode.STRINGS && strings.isEmpty()) {
             onProgress(scope.size, scope.size)
             return DexSearchResult(emptyList(), false, scope.size, scope.size)
@@ -228,7 +228,14 @@ object DexSearch {
     private fun inScope(c: DexClass, pkg: String?): Boolean =
         pkg.isNullOrEmpty() || c.packageName == pkg || c.packageName.startsWith("$pkg.")
 
-    private fun poolMatches(index: DexIndex, matcher: TextMatcher): Map<DexBackedDexFile, Set<String>> {
+    private fun poolMatches(index: DexIndex, matcher: TextMatcher, query: DexSearchQuery): Map<DexBackedDexFile, Set<String>> {
+        if (!query.regex && index.sourceIdentity != null) NativeDexIndex.scan(index.file, index.dexEntryNames, query.text, query.matchCase, index.sourceIdentity)?.let { groups ->
+            // The Kotlin matcher remains authoritative for Unicode case-folding
+            // and whole-word boundaries, even when Rust filters the pool.
+            return index.dexFiles.zip(groups).mapNotNull { (dex, candidates) ->
+                candidates.filterTo(HashSet()) { matcher.matches(it) }.takeIf { it.isNotEmpty() }?.let { dex to it }
+            }.toMap()
+        }
         val out = HashMap<DexBackedDexFile, Set<String>>()
         for (dex in index.dexFiles) {
             val found = HashSet<String>()

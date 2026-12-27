@@ -92,7 +92,7 @@ fn copy_entry(
     entry.check()
 }
 
-fn zip_time(meta: &Metadata) -> zip::DateTime {
+pub(crate) fn zip_time(meta: &Metadata) -> zip::DateTime {
     let seconds = meta.mtime() as libc::time_t;
     if seconds as i64 != meta.mtime() {
         return zip::DateTime::default();

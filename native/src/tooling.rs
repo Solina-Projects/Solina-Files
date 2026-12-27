@@ -97,6 +97,7 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         48 => Some(crate::webdav_listing::listing(data, a != 0)),
         49 => crate::archive_tree::tree(data),
         50 => crate::archive_tree::selection(data),
+        51 => crate::arsc_index::inventory(data),
         _ => None,
     }
 }
