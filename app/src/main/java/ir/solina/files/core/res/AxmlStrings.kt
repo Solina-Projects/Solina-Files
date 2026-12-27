@@ -27,85 +27,73 @@ import java.util.zip.ZipFile
  *   fails with a line number and leaves the APK untouched, exactly like
  *   the manifest editor: the file is only replaced after a clean encode.
  */
-data class AxmlString(
-    val entry: String,
-    val line: Int,
-    val attribute: String,
-    val value: String,
-)
-
-data class AxmlFileStrings(
-    val entry: String,
-    val text: String,
-    val strings: List<AxmlString>,
-)
-
 object AxmlStrings {
-
-    private val TEXT_ATTRIBUTES = setOf(
-        "text", "hint", "title", "contentDescription", "label", "summary",
-        "textOn", "textOff", "dialogTitle", "subtitle",
-    )
-
-    private val ATTR_PATTERN = Regex("""([A-Za-z0-9_:\-.]+)="([^"]*)"""")
 
     fun isXmlEntry(entry: String): Boolean {
         val e = entry.lowercase()
         return e.endsWith(".xml") && (e.startsWith("res/layout") || e.startsWith("res/menu") || e.startsWith("res/xml"))
     }
 
-    /** Decode every layout/menu/xml entry of [apk] and collect literals. */
+    private const val MAX_ENTRY = 32 * 1024 * 1024
+    private const val MAX_TOTAL = 128L * 1024 * 1024
+    private fun readEntry(zip: ZipFile, entry: java.util.zip.ZipEntry): ByteArray {
+        require(entry.size in 1..MAX_ENTRY.toLong())
+        return zip.getInputStream(entry).use { input ->
+            val bytes = ByteArray(entry.size.toInt())
+            java.io.DataInputStream(input).readFully(bytes)
+            require(input.read() == -1)
+            bytes
+        }
+    }
+
+    /** Decode bounded layout/menu/XML entries; never read an unbounded ZIP member. */
     fun scan(apk: File): List<AxmlFileStrings> {
         val out = ArrayList<AxmlFileStrings>()
         ZipFile(apk).use { zip ->
+            if (zip.size() > 50_000) throw IOException(tr(R.string.b2_translate_axml_limit))
             val entries = zip.entries().asSequence().filterNot { it.isDirectory }
                 .filter { isXmlEntry(it.name) }.toList()
+            require(entries.map { it.name }.distinct().size == entries.size)
+            var total = 0L
             for (entry in entries) {
-                val bytes = runCatching { zip.getInputStream(entry).use { it.readBytes() } }.getOrNull() ?: continue
+                if (entry.size > MAX_ENTRY) throw IOException(tr(R.string.b2_translate_axml_limit))
+                if (entry.size <= 0) continue
+                total += entry.size
+                if (total > MAX_TOTAL) throw IOException(tr(R.string.b2_translate_axml_limit))
+                val bytes = runCatching { readEntry(zip,entry) }.getOrNull() ?: continue
                 val text = runCatching { AxmlDecoder.decode(bytes) }.getOrNull() ?: continue
-                val found = parse(entry.name, text)
+                if (text.length > AxmlLiteralText.MAX_UNITS) throw IOException(tr(R.string.b2_translate_axml_limit))
+                val found = parse(entry.name,text)
                 if (found.strings.isNotEmpty()) out += found
             }
         }
         return out
     }
 
-    /** Collect literal text attributes from one decoded XML document. */
-    fun parse(entry: String, text: String): AxmlFileStrings {
-        val found = ArrayList<AxmlString>()
-        text.lineSequence().forEachIndexed { index, line ->
-            for (m in ATTR_PATTERN.findAll(line)) {
-                val attr = m.groupValues[1]
-                val raw = m.groupValues[2]
-                if (attr.substringAfter(':') !in TEXT_ATTRIBUTES) continue
-                if (raw.isBlank()) continue
-                if (raw.startsWith("@") || raw.startsWith("?")) continue
-                found += AxmlString(entry, index + 1, attr, unescape(raw))
-            }
-        }
-        return AxmlFileStrings(entry, text, found)
-    }
+    fun parse(entry: String,text: String): AxmlFileStrings = AxmlLiteralText.parse(entry,text)
 
-    /**
-     * Replace one literal in [xmlText]: the first occurrence of
-     * attribute="oldValue". Returns null when the value is no longer
-     * found (the file changed under us); the caller must not save then.
-     */
-    fun replaceValue(xmlText: String, item: AxmlString, newValue: String): String? {
-        val needle = "${item.attribute}=\"${escapeAttr(item.value)}\""
-        val idx = xmlText.indexOf(needle)
-        if (idx < 0) return null
-        return xmlText.substring(0, idx) + "${item.attribute}=\"${escapeAttr(newValue)}\"" +
-            xmlText.substring(idx + needle.length)
-    }
+    /** Replace the selected occurrence only, and reject a stale revision. */
+    fun replaceValue(xmlText: String,item: AxmlString,newValue: String): String? =
+        AxmlLiteralText.replace(xmlText,item,newValue)
 
     /**
      * Encode [xmlText] and write it back into [apk] as [entry].
      * Throws [AxmlEncodeException] (with a line number) when the XML is
      * invalid — the APK is untouched in that case.
      */
-    fun save(apk: File, entry: String, xmlText: String, tempDir: File, log: BuildListener = BuildListener.NONE) {
+    fun save(apk: File, entry: String, xmlText: String, tempDir: File, log: BuildListener = BuildListener.NONE, expectedText: String? = null) {
         require(apk.isFile) { tr(R.string.apk_error_not_a_file, apk.name) }
+        require(isXmlEntry(entry) && entry.split('/').none { it.isEmpty() || it == "." || it == ".." } && '\\' !in entry)
+        fun checkExpected() {
+            if (expectedText == null) return
+            val unchanged = ZipFile(apk).use { zip ->
+                if (zip.size() > 50_000) throw IOException(tr(R.string.b2_translate_axml_limit))
+                val matches = zip.entries().asSequence().filter { it.name == entry }.toList()
+                matches.size == 1 && AxmlDecoder.decode(readEntry(zip,matches.single())) == expectedText
+            }
+            if (!unchanged) throw IOException(tr(R.string.arsc_invalid_value_short))
+        }
+        checkExpected()
         log.step(tr(R.string.b1_manifest_step_encode))
         val bytes = AxmlCodec.encodeForApk(xmlText, apk)
         log.info(BuildRun.size(bytes.size.toLong()))
@@ -113,6 +101,7 @@ object AxmlStrings {
         try {
             tmp.writeBytes(bytes)
             log.step(tr(R.string.dex_step_write_apk))
+            checkExpected()
             ZipEditor.put(apk, entry, tmp)
             log.info(tr(R.string.b1_manifest_stored, apk.name, BuildRun.size(apk.length())))
         } finally {
@@ -120,26 +109,6 @@ object AxmlStrings {
         }
     }
 
-    /** Same escaping [AxmlDecoder] applies when it decodes attributes. */
-    fun escapeAttr(s: String): String = buildString(s.length) {
-        for (c in s) when (c) {
-            '&' -> append("&amp;")
-            '<' -> append("&lt;")
-            '>' -> append("&gt;")
-            '"' -> append("&quot;")
-            '\n' -> append("&#10;")
-            '\r' -> append("&#13;")
-            '\t' -> append("&#9;")
-            else -> append(c)
-        }
-    }
-
-    fun unescape(s: String): String = s
-        .replace("&quot;", "\"")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&#10;", "\n")
-        .replace("&#13;", "\r")
-        .replace("&#9;", "\t")
-        .replace("&amp;", "&")
+    fun escapeAttr(s: String): String = AxmlLiteralText.escape(s)
+    fun unescape(s: String): String = AxmlLiteralText.unescape(s)
 }

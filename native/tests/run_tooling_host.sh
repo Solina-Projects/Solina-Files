@@ -25,11 +25,11 @@ sources=(
     "$core"/docs/{OfficePreview,SvgPathCodec,JsonTool,JsonNative}.kt
     "$core"/fs/{FileAccess,StagedWrite,TransferQueue,QueueCodec,DropRules,TransferControl,VerifiedCopy,MoveInventory}.kt
     "$core"/compare/{TextDiffEngine,ArchiveDiffEngine}.kt
-    "$core"/dex/{SmaliFlow,SmaliFlowNative,SmaliOutline,SmaliRefs,SmaliText,NativeDexIndex}.kt
-    "$core"/res/{AxmlDecoder,NativeArscIndex}.kt
+    "$core"/dex/{SmaliFlow,SmaliFlowNative,NativeSmaliMembers,SmaliOutline,SmaliRefs,SmaliText,NativeDexIndex}.kt
+    "$core"/res/{AxmlDecoder,AxmlLiteralText,NativeArscIndex,NativeTranslationPlan}.kt
     "$core"/sys/BootImage.kt
     "$core"/text/{TextEncoding,TextPager,TextLiteral,TextBatch}.kt
-    "$core"/apk/{Il2CppMetadata,SplitBundle,NativeSplitBundle}.kt
+    "$core"/apk/{Il2CppMetadata,SplitBundle,NativeSplitBundle,JksRecords}.kt
     "$core"/archive/PayloadBin.kt
     "$core"/archive/{ArchiveModels,NativeArchiveTree,NativeZipEdit,ArchiveVolumes,NativeArchiveVolumes}.kt
     "$core"/download/{DownloadJournal,ResumePolicy,NativeDownload,PublicationIntegrity}.kt
@@ -154,6 +154,7 @@ java -cp "$KOTLIN_CLASSPATH" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeArchiveDexResourceTest.kt" \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeInventoryVolumeTest.kt" \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeVaultBundleTest.kt" \
+  "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeSpecialistTest.kt" \
   "$root/app/src/androidTest/java/ir/solina/files/core/sync/FolderSyncTest.kt"
 java -Xmx512m -Dsolina.requireNative=true -Djava.library.path="$(dirname "$lib")" \
   -cp "$work/tooling.jar:$KOTLIN_CLASSPATH" org.junit.runner.JUnitCore \
@@ -162,4 +163,5 @@ java -Xmx512m -Dsolina.requireNative=true -Djava.library.path="$(dirname "$lib")
   ir.solina.files.core.nativebridge.NativeArchiveDexResourceTest \
   ir.solina.files.core.nativebridge.NativeInventoryVolumeTest \
   ir.solina.files.core.nativebridge.NativeVaultBundleTest \
+  ir.solina.files.core.nativebridge.NativeSpecialistTest \
   ir.solina.files.core.sync.FolderSyncTest

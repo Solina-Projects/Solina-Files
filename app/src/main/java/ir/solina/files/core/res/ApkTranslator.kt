@@ -118,7 +118,21 @@ object ApkTranslator {
         val sourceQ = qualifiersForLocale(sourceLocale)
         val targetQ = qualifiersForLocale(targetLocale)
         val q = query.trim()
-        return doc.resources("string").mapNotNull { res ->
+        val resources = doc.resources("string")
+        // Batch selection, without transferring text when there is no query.
+        val input = resources.map { NativeTranslationPlan.Resource(it.name,
+            it.values.filter { value -> value.valueType == "STRING" }.map { value -> NativeTranslationPlan.Value(value.qualifiers,value.text) }) }
+        NativeTranslationPlan.select(input,sourceQ,targetQ,q,onlyMissing)?.let { plan ->
+            return plan.mapNotNull { row ->
+                val res = resources[row.resource]
+                val resource = input[row.resource]
+                val source = resource.values[row.source].text
+                val target = row.target?.let { resource.values[it].text }
+                if (!NativeTranslationPlan.matches(res.name,source,target,q)) null
+                else TranslationRow(res.id,res.name,source,target,targetQ,target==null)
+            }
+        }
+        return resources.mapNotNull { res ->
             val stringValues = res.values.filter { it.valueType == "STRING" }
             if (stringValues.isEmpty()) return@mapNotNull null
             val source = stringValues.firstOrNull { it.qualifiers == sourceQ }?.text

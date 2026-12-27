@@ -57,6 +57,8 @@ struct Dex<'a> {
     strings: Table,
     types: Table,
     classes: Table,
+    fields: Table,
+    methods: Table,
     data_start: usize,
 }
 fn uleb(b: &[u8], at: usize) -> Option<(usize, usize)> {
@@ -170,6 +172,8 @@ impl<'a> Dex<'a> {
             strings,
             types,
             classes,
+            fields,
+            methods,
             data_start,
         })
     }
@@ -208,6 +212,116 @@ impl<'a> Dex<'a> {
                 return None;
             }
             out.add(&value)?;
+        }
+        Some(())
+    }
+    // Pre-filter *declared* members, not all references in method_ids or
+    // field_ids. Class data encodes four independently delta-coded lists.
+    // Unicode case-insensitive names are conservatively retained for JVM.
+    fn member_candidates(
+        &self,
+        query: &[u16],
+        sensitive: bool,
+        methods: bool,
+        out: &mut Output,
+    ) -> Option<()> {
+        let literal = Literal::new(query, sensitive);
+        let target = if methods { self.methods } else { self.fields };
+        let mut matches = Vec::with_capacity(target.size);
+        let mut units = 0usize;
+        for i in 0..target.size {
+            let at = target.at(i)?;
+            let name = self.string(u32at(self.bytes, at + 4)?)?;
+            units = units.checked_add(name.len())?;
+            if units > MAX_DEX || name.is_empty() || name.contains(&0) {
+                return None;
+            }
+            matches.push(!sensitive && name.iter().any(|&v| v > 127) || literal.matches(&name));
+        }
+        let mut classes = HashSet::new();
+        let mut offsets = HashSet::new();
+        let mut member_budget = 500_000usize;
+        for class in 0..self.classes.size {
+            let at = self.classes.at(class)?;
+            let owner = u32at(self.bytes, at)?;
+            if owner >= self.types.size || !classes.insert(owner) {
+                return None;
+            }
+            let mut cursor = u32at(self.bytes, at + 24)?;
+            if cursor == 0 {
+                continue;
+            }
+            if cursor < self.data_start || cursor >= self.bytes.len() || !offsets.insert(cursor) {
+                return None;
+            }
+            let counts = {
+                let mut counts = [0; 4];
+                for count in &mut counts {
+                    (*count, cursor) = uleb(self.bytes, cursor)?;
+                }
+                counts
+            };
+            if counts[0].checked_add(counts[1])? > self.fields.size
+                || counts[2].checked_add(counts[3])? > self.methods.size
+            {
+                return None;
+            }
+            let mut hit = false;
+            let mut declared_fields = HashSet::new();
+            let mut declared_methods = HashSet::new();
+            for (list, count) in counts.into_iter().enumerate() {
+                let is_method = list >= 2;
+                let table = if is_method { self.methods } else { self.fields };
+                let declared = if is_method {
+                    &mut declared_methods
+                } else {
+                    &mut declared_fields
+                };
+                member_budget = member_budget.checked_sub(count)?;
+                let mut index = 0usize;
+                for row in 0..count {
+                    let delta;
+                    (delta, cursor) = uleb(self.bytes, cursor)?;
+                    if row != 0 && delta == 0 {
+                        return None;
+                    }
+                    index = index.checked_add(delta)?;
+                    let entry = table.at(index)?;
+                    let declaring_type =
+                        u16::from_le_bytes(self.bytes.get(entry..entry + 2)?.try_into().ok()?)
+                            as usize;
+                    if declaring_type != owner || !declared.insert(index) {
+                        return None;
+                    }
+                    // Access flags; code offset follows for methods only.
+                    (_, cursor) = uleb(self.bytes, cursor)?;
+                    if is_method {
+                        let code;
+                        (code, cursor) = uleb(self.bytes, cursor)?;
+                        if code != 0
+                            && (code < self.data_start
+                                || code % 4 != 0
+                                || code.checked_add(16)? > self.bytes.len())
+                        {
+                            return None;
+                        }
+                    }
+                    if is_method == methods && matches[index] {
+                        hit = true;
+                    }
+                }
+            }
+            if hit {
+                let value = self.descriptor(owner)?;
+                if value.len() < 3
+                    || value.first() != Some(&(b'L' as u16))
+                    || value.last() != Some(&(b';' as u16))
+                    || value.contains(&0)
+                {
+                    return None;
+                }
+                out.add(&value)?;
+            }
         }
         Some(())
     }
@@ -298,8 +412,8 @@ pub fn scan(
 ) -> Option<Vec<u8>> {
     if names.is_empty()
         || names.len() > MAX_DEXES
-        || !matches!(mode, 0 | 1)
-        || mode == 1
+        || !matches!(mode, 0..=3)
+        || mode != 0
             && (query.is_empty()
                 || query.len() > 4096
                 || !sensitive && query.iter().any(|&v| v > 127))
@@ -331,10 +445,11 @@ pub fn scan(
         }
         let dex = Dex::parse(&data)?;
         out.begin()?;
-        if mode == 0 {
-            dex.classes(out)?;
-        } else {
-            dex.matches(query, sensitive, out)?;
+        match mode {
+            0 => dex.classes(out)?,
+            1 => dex.matches(query, sensitive, out)?,
+            2 | 3 => dex.member_candidates(query, sensitive, mode == 2, out)?,
+            _ => return None,
         }
         out.finish();
         Some(())
@@ -457,6 +572,67 @@ mod tests {
         let last = bad.len() - 1;
         bad[last] = 1;
         assert!(Dex::parse(&bad).unwrap().string(3).is_none());
+    }
+    #[test]
+    fn member_prefilter_uses_declarations_and_rejects_bad_deltas() {
+        // String table: class type, field name, method name, unrelated ID.
+        let mut b = vec![0; 200];
+        b[..8].copy_from_slice(b"dex\n035\0");
+        for (at, value) in [
+            (36, 112),
+            (40, 0x12345678),
+            (56, 4),
+            (60, 112),
+            (64, 1),
+            (68, 128),
+            (80, 1),
+            (84, 132),
+            (88, 2),
+            (92, 140),
+            (96, 1),
+            (100, 156),
+            (108, 200),
+        ] {
+            put(&mut b, at, value);
+        }
+        put(&mut b, 136, 1);
+        put(&mut b, 144, 2);
+        put(&mut b, 152, 3);
+        for (i, value) in ["LTest;", "fieldName", "methodName", "unrelated"]
+            .iter()
+            .enumerate()
+        {
+            let at = b.len();
+            put(&mut b, 112 + i * 4, at);
+            b.push(value.len() as u8);
+            b.extend_from_slice(value.as_bytes());
+            b.push(0);
+        }
+        let data = b.len();
+        put(&mut b, 180, data);
+        // 1 static field, 0 instance, 1 direct method, 0 virtual.
+        b.extend_from_slice(&[1, 0, 1, 0, 0, 1, 0, 1, 0]);
+        let len = b.len();
+        put(&mut b, 32, len);
+        put(&mut b, 104, len - 200);
+        let candidates = |b: &[u8], q: &str, methods: bool| -> Option<u32> {
+            let dex = Dex::parse(b)?;
+            let mut out = Output::new(1);
+            out.begin()?;
+            dex.member_candidates(
+                &q.encode_utf16().collect::<Vec<_>>(),
+                true,
+                methods,
+                &mut out,
+            )?;
+            Some(out.count)
+        };
+        assert_eq!(candidates(&b, "method", true), Some(1));
+        assert_eq!(candidates(&b, "unrelated", true), Some(0));
+        assert_eq!(candidates(&b, "field", false), Some(1));
+        assert_eq!(candidates(&b, "field", true), Some(0));
+        b[data + 6] = 2; // method index is outside table
+        assert_eq!(candidates(&b, "method", true), None);
     }
     #[test]
     fn multiple_entries_in_caller_order() {

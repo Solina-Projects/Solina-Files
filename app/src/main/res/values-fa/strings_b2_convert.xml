@@ -56,4 +56,5 @@
     <string name="b2_convert_no_base">APK پایه در این باندل نیست.</string>
     <string name="b2_convert_version">نسخه %1$s</string>
     <string name="b2_convert_single_note">فقط یک APK داخل فایل است؛ با «استخراج APK تکی» همان را بیرون بکشید.</string>
+    <string name="b2_translate_axml_limit">حجم منابع XML از حد مجاز اسکن بیشتر است.</string>
 </resources>

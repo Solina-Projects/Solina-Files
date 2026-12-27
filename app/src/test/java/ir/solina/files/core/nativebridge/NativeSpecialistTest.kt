@@ -1,0 +1,184 @@
+package ir.solina.files.core.nativebridge
+
+import ir.solina.files.core.apk.JksRecords
+import ir.solina.files.core.dex.NativeDexIndex
+import ir.solina.files.core.dex.NativeSmaliMembers
+import ir.solina.files.core.dex.SmaliOutline
+import ir.solina.files.core.dex.SmaliRefs
+import ir.solina.files.core.res.AxmlLiteralText
+import ir.solina.files.core.res.NativeTranslationPlan
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.file.Files
+import java.security.KeyStore
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.random.Random
+
+class NativeSpecialistTest {
+    private fun native() {
+        if (System.getProperty("solina.requireNative")=="true") assertTrue(NativeBridge.available)
+        assumeTrue(NativeBridge.available)
+    }
+
+    private fun memberDex(): ByteArray {
+        val h=ByteBuffer.allocate(200).order(ByteOrder.LITTLE_ENDIAN)
+        h.put("dex\n035\u0000".toByteArray())
+        for ((at,value) in mapOf(36 to 112,40 to 0x12345678,56 to 4,60 to 112,64 to 1,68 to 128,
+            80 to 1,84 to 132,88 to 2,92 to 140,96 to 1,100 to 156,108 to 200,
+            136 to 1,144 to 2,152 to 3)) h.putInt(at,value)
+        val data=ByteArrayOutputStream()
+        listOf("LTest;","fieldName","methodName","unrelated").forEachIndexed { index,string ->
+            h.putInt(112+index*4,200+data.size())
+            data.write(string.length);data.write(string.toByteArray());data.write(0)
+        }
+        h.putInt(180,200+data.size())
+        data.write(byteArrayOf(1,0,1,0,0,1,0,1,0))
+        h.putInt(32,200+data.size());h.putInt(104,data.size())
+        return h.array()+data.toByteArray()
+    }
+
+    @Test fun declaredDexMembersNotReferenceIds() {
+        native()
+        val dir=Files.createTempDirectory("solina-members").toFile()
+        try {
+            val file=dir.resolve("test.apk")
+            ZipOutputStream(file.outputStream()).use { z ->
+                for (name in listOf("classes2.dex","classes.dex")) {
+                    z.putNextEntry(ZipEntry(name));z.write(memberDex());z.closeEntry()
+                }
+            }
+            val names=listOf("classes.dex","classes2.dex")
+            val hit=listOf(listOf("LTest;"),listOf("LTest;"))
+            val none=listOf(emptyList<String>(),emptyList())
+            assertEquals(hit,NativeDexIndex.scan(file,names,"METHOD",false,memberMode=2))
+            assertEquals(hit,NativeDexIndex.scan(file,names,"field",true,memberMode=3))
+            assertEquals(none,NativeDexIndex.scan(file,names,"unrelated",true,memberMode=2))
+            assertEquals(none,NativeDexIndex.scan(file,names,"field",true,memberMode=2))
+            val raw=dir.resolve("bad.dex")
+            raw.writeBytes(memberDex().apply { this[size-3]=2 })
+            assertNull(NativeDexIndex.scan(raw,listOf("classes.dex"),"method",true,memberMode=2))
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun smaliRangesExactlyMatchKotlinAcrossUnicodeAndComments() {
+        native()
+        val names=listOf("name","سلام","mixed_42","foo\uD83D\uDE00","lone\uD800")
+        val classes=listOf("Lcom/sample/A;","Lفارسی/کلاس;","[Lx;","[[I")
+        val rng=Random(58)
+        val lines=mutableListOf("const-string v0, \"Lx;->fake()V\" # Lx;->comment()V",
+            "invoke-static {v0}, Lx;->run([Lx;I)Ly;",".method static foo([Lfoo;I)[Ljava/lang/String;")
+        repeat(400) {
+            val c=classes.random(rng);val n=names.random(rng)
+            lines += when (rng.nextInt(4)) {
+                0 -> "    invoke-virtual {v0}, $c->$n([I)Ljava/lang/String; # Lq;"
+                1 -> ".field public static $n:$c = \"Lfoo;\""
+                2 -> "iget-object v0, p0, Lx;->$n:$c"
+                else -> ".method public $n($c)V"
+            }
+        }
+        for(line in lines) assertEquals(line,SmaliRefs.spansJvm(line),NativeSmaliMembers.spans(line))
+        val document=lines.joinToString("\r\n")
+        assertEquals(SmaliOutline.parseJvm(document),NativeSmaliMembers.outline(document))
+        assertEquals(SmaliOutline.parseJvm(document),SmaliOutline.parse(document))
+    }
+
+    @Test fun xmlLiteralSelectionIsExactAndRevisionBound() {
+        native()
+        val doc="""<?xml version="1.0"?>
+<root android:text="same" hint='O&apos;Brien'>
+<!-- text="not a value" -->
+<a android:text="same" title="@string/ref"/>
+<b text="سلام 😀" title="same" subtitle="same"/>
+<![CDATA[text="hidden"]]>
+</root>"""
+        val jvm=AxmlLiteralText.jvmRanges(doc)
+        assertNotNull(jvm)
+        assertEquals(jvm,AxmlLiteralText.nativeRanges(doc))
+        val rows=AxmlLiteralText.parse("res/layout/a.xml",doc)
+        assertEquals(listOf("same","O'Brien","same","سلام 😀","same","same"),rows.strings.map { it.value })
+        val second=rows.strings[2]
+        val edited=AxmlLiteralText.replace(doc,second,"new & \"quote\"")!!
+        assertTrue(edited.contains("<root android:text=\"same\""))
+        assertTrue(edited.contains("<a android:text=\"new &amp; &quot;quote&quot;\""))
+        assertNull(AxmlLiteralText.replace(edited,second,"stale"))
+        val hint=AxmlLiteralText.replace(doc,rows.strings[1],"علی's")!!
+        assertTrue(hint.contains("hint='علی&apos;s'"))
+        assertEquals("&lt;",AxmlLiteralText.unescape("&amp;lt;"))
+        for(bad in listOf("<!DOCTYPE x><x/>","<x><y></x>","<x text='a' text='b'/>","<x text='unterminated>")) {
+            assertNull(AxmlLiteralText.nativeRanges(bad))
+            assertNull(AxmlLiteralText.jvmRanges(bad))
+        }
+    }
+
+    private fun jks(version: Int): ByteArray {
+        val buffer=ByteArrayOutputStream()
+        DataOutputStream(buffer).use { out ->
+            out.writeInt(0xFEEDFEED.toInt());out.writeInt(version);out.writeInt(2)
+            fun blob(bytes: ByteArray) { out.writeInt(bytes.size);out.write(bytes) }
+            fun cert(bytes: ByteArray) { if(version==2) out.writeUTF("X.509");blob(bytes) }
+            out.writeInt(1);out.writeUTF("سلام😀");out.writeLong(42)
+            blob(byteArrayOf(1,2,3));out.writeInt(2);cert(byteArrayOf(5));cert(byteArrayOf(6,7))
+            out.writeInt(2);out.writeUTF("trusted");out.writeLong(-1);cert(byteArrayOf(8))
+            out.write(ByteArray(20))
+        }
+        return buffer.toByteArray()
+    }
+
+    @Test fun jksEnvelopeAndRealJavaStoreIntegrity() {
+        native()
+        for(version in 1..2) {
+            val bytes=jks(version)
+            val index=JksRecords.native(bytes)!!
+            assertEquals(JksRecords.jvm(bytes),index)
+            assertEquals("سلام😀",index.records[0].alias)
+            val key=index.records[0].key!!
+            assertArrayEquals(byteArrayOf(1,2,3),bytes.copyOfRange(key.start,key.end))
+            assertNull(JksRecords.native(bytes+0.toByte()))
+            for (n in bytes.indices) assertNull(JksRecords.native(bytes.copyOf(n)))
+        }
+        // Real Java-produced store digest, rather than a synthetic digest.
+        val password="سلام😀-pass".toCharArray()
+        val javaStore=KeyStore.getInstance("JKS").apply { load(null,password) }
+        val real=ByteArrayOutputStream().also { javaStore.store(it,password) }.toByteArray()
+        val index=JksRecords.native(real)!!
+        assertTrue(index.records.isEmpty())
+        assertTrue(JksRecords.verify(real,password,index))
+        assertFalse(JksRecords.verify(real,"wrong".toCharArray(),index))
+        real[real.lastIndex]=(real.last().toInt() xor 1).toByte()
+        assertFalse(JksRecords.verify(real,password,index))
+    }
+
+    @Test fun translationSelectionMatchesOriginalPolicy() {
+        native()
+        val random=Random(20)
+        val qualifiers=listOf("","-fa","-en","-en-rUS","-hdpi")
+        val texts=listOf("Hello","different","فارسی","Kelvin K","missIng","😀")
+        val groups=List(250) { n ->
+            NativeTranslationPlan.Resource("name$n",List(random.nextInt(7)) {
+                NativeTranslationPlan.Value(qualifiers.random(random),texts.random(random))
+            })
+        }
+        repeat(200) {
+            val source=qualifiers.random(random);val target=qualifiers.random(random)
+            val q=listOf("","hello","missing","k","name3","none").random(random)
+            val missing=random.nextBoolean()
+            val expected=groups.mapIndexedNotNull { i,r ->
+                val s=r.values.indexOfFirst { it.qualifiers==source }.takeIf { it>=0 }
+                    ?: r.values.indexOfFirst { it.qualifiers.isEmpty() }.takeIf { it>=0 } ?: return@mapIndexedNotNull null
+                val t=r.values.indexOfFirst { it.qualifiers==target }.takeIf { it>=0 }
+                if(missing && t!=null || !NativeTranslationPlan.matches(r.name,r.values[s].text,t?.let { r.values[it].text },q))
+                    null else NativeTranslationPlan.Selection(i,s,t)
+            }
+            val actual=NativeTranslationPlan.select(groups,source,target,q,missing)!!.filter { s ->
+                val r=groups[s.resource];NativeTranslationPlan.matches(r.name,r.values[s.source].text,s.target?.let { r.values[it].text },q)
+            }
+            assertEquals(expected,actual)
+        }
+    }
+}

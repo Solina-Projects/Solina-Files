@@ -56,4 +56,5 @@
     <string name="b2_convert_no_base">该包中没有基础 APK。</string>
     <string name="b2_convert_version">版本 %1$s</string>
     <string name="b2_convert_single_note">文件中只有一个 APK；点「提取单个 APK」即可取出。</string>
+    <string name="b2_translate_axml_limit">XML 资源超过安全扫描限制。</string>
 </resources>

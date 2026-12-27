@@ -56,4 +56,5 @@
     <string name="b2_convert_no_base">В пакете нет базового APK.</string>
     <string name="b2_convert_version">Версия %1$s</string>
     <string name="b2_convert_single_note">В файле только один APK; извлеките его кнопкой «Извлечь один APK».</string>
+    <string name="b2_translate_axml_limit">Ресурсы XML превышают безопасный предел сканирования.</string>
 </resources>

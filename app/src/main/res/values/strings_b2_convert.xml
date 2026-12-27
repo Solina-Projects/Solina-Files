@@ -56,4 +56,5 @@
     <string name="b2_convert_no_base">Base APK missing from this bundle.</string>
     <string name="b2_convert_version">Version %1$s</string>
     <string name="b2_convert_single_note">This bundle contains one APK. Choose Extract single APK.</string>
+    <string name="b2_translate_axml_limit">The XML resources exceed the safe scan limit.</string>
 </resources>

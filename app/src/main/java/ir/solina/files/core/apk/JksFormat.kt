@@ -9,7 +9,6 @@ import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
 import java.security.KeyFactory
@@ -46,43 +45,24 @@ object JksFormat {
         head.size >= 4 && ((head[0].toInt() and 0xFF) shl 24 or ((head[1].toInt() and 0xFF) shl 16) or ((head[2].toInt() and 0xFF) shl 8) or (head[3].toInt() and 0xFF)) == MAGIC
 
     fun read(bytes: ByteArray, storePassword: CharArray?): List<Entry> {
-        val input = DataInputStream(ByteArrayInputStream(bytes))
-        if (input.readInt() != MAGIC) throw IOException(tr(R.string.keys_error_not_jks))
-        val version = input.readInt()
-        if (version != 1 && version != 2) throw IOException(tr(R.string.keys_error_jks_version, version))
+        if (!isJks(bytes)) throw IOException(tr(R.string.keys_error_not_jks))
+        if (bytes.size < 8) throw IOException(tr(R.string.keys_error_not_jks))
+        val version = java.nio.ByteBuffer.wrap(bytes).getInt(4)
+        if (version !in 1..2) throw IOException(tr(R.string.keys_error_jks_version, version))
+        val index = try { JksRecords.read(bytes) }
+            catch (e: Exception) { throw IOException(tr(R.string.keys_error_not_jks),e) }
+        // Verify integrity before parsing any untrusted ASN.1 certificates.
+        if (storePassword != null && !JksRecords.verify(bytes,storePassword,index)) throw WrongPasswordException()
         val certs = CertificateFactory.getInstance("X.509")
-        fun cert(): X509Certificate {
-            if (version == 2) input.readUTF()
-            val der = ByteArray(input.readInt()).also { input.readFully(it) }
-            return certs.generateCertificate(ByteArrayInputStream(der)) as X509Certificate
-        }
-        val entries = ArrayList<Entry>()
-        repeat(input.readInt()) {
-            when (val tag = input.readInt()) {
-                PRIVATE_KEY -> {
-                    val alias = input.readUTF()
-                    val created = input.readLong()
-                    val key = ByteArray(input.readInt()).also { input.readFully(it) }
-                    val chain = List(input.readInt()) { cert() }
-                    entries += Entry(alias, created, key, chain)
-                }
-                TRUSTED_CERT -> {
-                    val alias = input.readUTF()
-                    val created = input.readLong()
-                    entries += Entry(alias, created, null, listOf(cert()))
-                }
-                else -> throw IOException(tr(R.string.keys_error_jks_entry_type, tag))
+        return index.records.map { record ->
+            val chain = record.certificates.map { range ->
+                val input = ByteArrayInputStream(bytes,range.start,range.size)
+                val cert = certs.generateCertificate(input) as X509Certificate
+                if (input.available()!=0) throw IOException(tr(R.string.keys_error_not_jks))
+                cert
             }
+            Entry(record.alias,record.created,record.key?.let { bytes.copyOfRange(it.start,it.end) },chain)
         }
-        if (storePassword != null) {
-            val end = bytes.size - input.available()
-            val expected = ByteArray(DIGEST).also { input.readFully(it) }
-            val actual = MessageDigest.getInstance("SHA-1").run {
-                update(utf16(storePassword)); update(WHITENER); update(bytes, 0, end); digest()
-            }
-            if (!MessageDigest.isEqual(expected, actual)) throw WrongPasswordException()
-        }
-        return entries
     }
 
     fun recoverKey(entry: Entry, keyPassword: CharArray): PrivateKey {

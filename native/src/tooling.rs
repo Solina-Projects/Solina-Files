@@ -101,6 +101,11 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         52 => Some(crate::remote_inventory::process(data,a)),
         53 => crate::archive_volumes::plan(data),
         54 => crate::apk_bundle::select(data),
+        55 => crate::smali_members::reference_packet(data),
+        56 => crate::smali_members::outline_packet(data),
+        57 => crate::axml_text::packet(data),
+        58 => crate::jks_records::packet(data),
+        59 => crate::arsc_translation::plan(data),
         _ => None,
     }
 }

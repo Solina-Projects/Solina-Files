@@ -117,7 +117,19 @@ object DexSearch {
             onProgress(scope.size, scope.size)
             return DexSearchResult(emptyList(), false, scope.size, scope.size)
         }
+        // A read-only native prefilter walks class_data, not the global ID
+        // table. Exact matching and final hit offsets remain in the JVM.
+        val memberMode = when (query.mode) {
+            DexSearchMode.METHODS -> 2
+            DexSearchMode.FIELDS -> 3
+            else -> 0
+        }
+        val memberCandidates = if (memberMode != 0 && !query.regex && index.sourceIdentity != null)
+            NativeDexIndex.scan(index.file,index.dexEntryNames,query.text,query.matchCase,index.sourceIdentity,
+                memberMode = memberMode)?.flatten()?.toHashSet()
+        else null
         val candidates = scope.filter { c ->
+            if (memberCandidates != null && c.type !in memberCandidates) return@filter false
             val def = index.def(c.type) ?: return@filter false
             when (query.mode) {
                 DexSearchMode.METHODS -> def.methods.any { matcher.matches(it.name) }
@@ -172,6 +184,8 @@ object DexSearch {
     fun classHits(index: DexIndex, type: String, mode: DexSearchMode, matcher: TextMatcher): List<DexHit> {
         val smali = index.smali(type)
         val out = ArrayList<DexHit>()
+        val members = if (mode == DexSearchMode.METHODS || mode == DexSearchMode.FIELDS)
+            SmaliOutline.parse(smali).associateBy { it.line } else emptyMap()
         smali.lineSequence().forEachIndexed { i, line ->
             val number = i + 1
             when (mode) {
@@ -188,7 +202,7 @@ object DexSearch {
                     break
                 }
                 DexSearchMode.METHODS, DexSearchMode.FIELDS -> {
-                    val m = SmaliOutline.member(line, number)
+                    val m = members[number]
                     val wanted = if (mode == DexSearchMode.FIELDS) m?.kind == MemberKind.FIELD else m != null && m.kind != MemberKind.FIELD
                     if (m != null && wanted) {
                         matcher.find(m.name)?.let { r -> out += hit(type, number, line, m.nameColumn + r.first, m.nameColumn + r.last + 1) }

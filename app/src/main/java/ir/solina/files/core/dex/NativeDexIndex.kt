@@ -13,12 +13,12 @@ internal object NativeDexIndex {
         if (BuildConfig.NATIVE_TOOLING) NativeBridge.tryDexIdentity(file.absolutePath) else null
 
     fun scan(file: File, names: List<String>, query: String? = null, sensitive: Boolean = true,
-        expected: LongArray? = null, enabled: Boolean = BuildConfig.NATIVE_TOOLING): List<List<String>>? {
-        if (!enabled || names.isEmpty() || names.size > 512 || query != null && query.length !in 1..4096 ||
+        expected: LongArray? = null, enabled: Boolean = BuildConfig.NATIVE_TOOLING, memberMode: Int = 0): List<List<String>>? {
+        if (!enabled || memberMode !in listOf(0,2,3) || memberMode != 0 && query == null || names.isEmpty() || names.size > 512 || query != null && query.length !in 1..4096 ||
             query != null && !sensitive && query.any { it.code > 127 }) return null
         fun valid(s: String) = s.toByteArray(Charsets.UTF_8).toString(Charsets.UTF_8) == s
         if (!valid(file.absolutePath) || names.any { !valid(it) }) return null
-        val packet = NativeBridge.tryDexScan(file.absolutePath, names.toTypedArray(), if (query == null) 0 else 1,
+        val packet = NativeBridge.tryDexScan(file.absolutePath, names.toTypedArray(), if (query == null) 0 else if (memberMode == 0) 1 else memberMode,
             query?.toCharArray() ?: CharArray(0), sensitive, expected ?: LongArray(0)) ?: return null
         return DataInputStream(ByteArrayInputStream(packet)).use { input ->
             require(input.readInt() == names.size)

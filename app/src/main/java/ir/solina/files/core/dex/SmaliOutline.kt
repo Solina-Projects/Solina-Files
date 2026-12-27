@@ -14,7 +14,9 @@ data class ClassMember(
 
 object SmaliOutline {
 
-    fun parse(smali: String): List<ClassMember> {
+    fun parse(smali: String): List<ClassMember> = NativeSmaliMembers.outline(smali) ?: parseJvm(smali)
+
+    internal fun parseJvm(smali: String): List<ClassMember> {
         val out = ArrayList<ClassMember>()
         smali.lineSequence().forEachIndexed { index, line -> member(line, index + 1)?.let { out += it } }
         return out

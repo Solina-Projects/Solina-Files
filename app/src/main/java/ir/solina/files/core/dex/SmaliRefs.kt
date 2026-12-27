@@ -20,7 +20,9 @@ object SmaliRefs {
         return spans.lastOrNull { column == it.end && column > it.start }?.ref
     }
 
-    fun spans(line: String): List<RefSpan> {
+    fun spans(line: String): List<RefSpan> = NativeSmaliMembers.spans(line) ?: spansJvm(line)
+
+    internal fun spansJvm(line: String): List<RefSpan> {
         val limit = SmaliText.commentStart(line).takeIf { it >= 0 } ?: line.length
         val literals = SmaliText.literals(line)
         fun inLiteral(i: Int) = literals.any { i in it }

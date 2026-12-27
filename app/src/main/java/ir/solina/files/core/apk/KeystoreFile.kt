@@ -94,7 +94,16 @@ object KeystoreFile {
         }
     }
 
-    fun open(file: File, storePassword: CharArray): OpenedKeystore = open(file.readBytes(), storePassword)
+    fun open(file: File, storePassword: CharArray): OpenedKeystore {
+        val length = file.length()
+        if (!file.isFile || length !in 4..JksRecords.MAX_BYTES.toLong()) throw IOException(tr(R.string.keys_error_not_keystore))
+        val bytes = ByteArray(length.toInt())
+        java.io.DataInputStream(file.inputStream()).use {
+            it.readFully(bytes)
+            if (it.read()!=-1) throw IOException(tr(R.string.keys_error_not_keystore))
+        }
+        return try { open(bytes,storePassword) } finally { bytes.fill(0) }
+    }
 
     fun export(format: KeystoreFormat, keys: List<Pair<String, SigningKey>>, storePassword: CharArray, keyPassword: CharArray = storePassword): ByteArray {
         require(keys.isNotEmpty()) { "Nothing to export" }

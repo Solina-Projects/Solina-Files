@@ -81,6 +81,7 @@ class TranslationViewModel(app: Application) : AndroidViewModel(app) {
         this.entry = entry
         this.rootEnabled = rootEnabled
         doc = null
+        axmlJob?.cancel()
         changed.clear()
         axmlTexts.clear()
         _state.value = TranslationUiState(fileName = File(path).name)
@@ -225,11 +226,18 @@ class TranslationViewModel(app: Application) : AndroidViewModel(app) {
         }
         _state.update { it.copy(axmlLoading = true) }
         axmlJob?.cancel()
+        val selectedPath = path
         axmlJob = viewModelScope.launch {
-            val files = withContext(io) { runCatching { AxmlStrings.scan(File(path)) }.getOrDefault(emptyList()) }
-            axmlTexts.clear()
-            for (f in files) axmlTexts[f.entry] = f.text
-            _state.update { it.copy(axmlLoading = false, axmlLoaded = true, axmlFiles = files) }
+            val result = withContext(io) { runCatching { AxmlStrings.scan(File(selectedPath)) } }
+            if (selectedPath != path) return@launch
+            result.onSuccess { files ->
+                axmlTexts.clear()
+                for (f in files) axmlTexts[f.entry] = f.text
+                _state.update { it.copy(axmlLoading = false, axmlLoaded = true, axmlFiles = files) }
+            }.onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                _state.update { it.copy(axmlLoading = false, axmlLoaded = false, message = error.message ?: tr(R.string.b2_translate_cant_read)) }
+            }
         }
     }
 
@@ -251,7 +259,7 @@ class TranslationViewModel(app: Application) : AndroidViewModel(app) {
                 summary = { _: Unit -> tr(R.string.b2_translate_axml_saved, File(item.entry).name) },
             ) { log ->
                 withContext(io) {
-                    AxmlStrings.save(File(path), item.entry, replaced, File(getApplication<Application>().cacheDir, "axml"), log)
+                    AxmlStrings.save(File(path), item.entry, replaced, File(getApplication<Application>().cacheDir, "axml"), log, expectedText = current)
                 }
             }
             result.onSuccess {

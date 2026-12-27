@@ -20,7 +20,9 @@ mod archive_volumes;
 mod zip_edit;
 mod dex_index;
 mod apk_bundle;
+mod jks_records;
 mod arsc_index;
+mod arsc_translation;
 mod vault_stream;
 mod vault_index;
 mod vault_commit;
@@ -42,10 +44,12 @@ mod search;
 mod name_match;
 mod tooling;
 mod axml;
+mod axml_text;
 mod boot_image;
 mod text_diff;
 mod archive_diff;
 mod smali_flow;
+mod smali_members;
 mod arm64;
 mod pdf_lexer;
 mod pdf_xref;
@@ -134,8 +138,10 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolB
     mut env: JNIEnv, _this: JObject, op: jint, data: JByteArray, a: jint, b: jint,
 ) -> jbyteArray {
     if !matches!(env.get_array_length(&data), Ok(0..=33_554_432)) { return null_bytes(); }
-    let Ok(data) = env.convert_byte_array(&data) else { return null_bytes(); };
-    match tooling::bytes(op, &data, a, b) { Some(out) => to_java(&mut env, &out), None => null_bytes() }
+    let Ok(mut data) = env.convert_byte_array(&data) else { return null_bytes(); };
+    let result=tooling::bytes(op,&data,a,b);
+    if op==58 { use zeroize::Zeroize; data.zeroize(); }
+    match result { Some(out) => to_java(&mut env, &out), None => null_bytes() }
 }
 
 #[no_mangle]
