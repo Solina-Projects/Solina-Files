@@ -233,6 +233,22 @@ object NativeBridge {
         moveLocal(source, target, tempName, replace, progress)
     } catch (_: UnsatisfiedLinkError) { null }
 
+    private external fun publishNewFile(part: String, target: String): Boolean
+    internal fun tryPublishNewFile(part: String, target: String): Boolean? =
+        if (!ensureLoaded()) null else try { publishNewFile(part, target) } catch (_: UnsatisfiedLinkError) { null }
+
+    private external fun copyTreeVersion(): Int
+    private external fun copyTree(source: String, target: String, temp: String,
+        replace: Boolean, keepTime: Boolean, progress: java.util.function.LongConsumer): ByteArray?
+
+    internal fun supportsCopyTree(): Boolean = if (!ensureLoaded()) false else try {
+        copyTreeVersion() == 1
+    } catch (_: UnsatisfiedLinkError) { false }
+
+    internal fun runCopyTree(source: String, target: String, temp: String,
+        replace: Boolean, keepTime: Boolean, progress: java.util.function.LongConsumer): ByteArray? =
+        copyTree(source, target, temp, replace, keepTime, progress)
+
     private external fun verifiedCopy(
         source: String, target: String, part: String, replace: Boolean, progress: java.util.function.LongConsumer,
     ): Int
@@ -242,6 +258,10 @@ object NativeBridge {
     ): Int? = if (!ensureLoaded()) null else try {
         verifiedCopy(source, target, part, replace, progress)
     } catch (_: UnsatisfiedLinkError) { null }
+
+    private external fun queueRecovery(packet: ByteArray): IntArray?
+    internal fun tryQueueRecovery(packet: ByteArray): IntArray? =
+        if (!ensureLoaded()) null else try { queueRecovery(packet) } catch (_: UnsatisfiedLinkError) { null }
 
     private external fun saveQueueRecord(path: String, data: ByteArray): Boolean
 

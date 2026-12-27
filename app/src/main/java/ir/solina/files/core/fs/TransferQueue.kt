@@ -5,7 +5,6 @@ import ir.solina.files.core.model.FileItem
 import ir.solina.files.core.nativebridge.NativeBridge
 import java.io.*
 import java.util.UUID
-import java.util.zip.CRC32
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,72 +19,78 @@ internal data class TransferRequest(
 ) {
     // Recovery must never replay an overwrite, duplicate a completed copy, or
     // silently upgrade a regular operation to privileged access.
-    fun recoverable(): List<FileItem> {
-        val dst = File(destination)
-        if (!dst.isDirectory || !dst.canWrite() || dst.canonicalFile == File(source).canonicalFile) return emptyList()
+    fun recoverable(native: Boolean = BuildConfig.NATIVE_QUEUE): List<FileItem> {
+        if (fromRoot || toRoot) return emptyList()
+        if (native) {
+            val indices = QueueCodec.nativePacket(this)?.let { NativeBridge.tryQueueRecovery(it) }
+            if (indices != null) {
+                var previous = -1
+                return indices.map { i ->
+                    require(i in items.indices && i > previous)
+                    previous = i
+                    items[i]
+                }.filter { File(it.path).name == it.name }
+            }
+        }
+        // v1 has neither inode identity nor a persistent descendant inventory.
+        // Never replay a directory move based only on its top-level mtime.
+        if (!cleanAbsolute(source) || !cleanAbsolute(destination)) return emptyList()
+        val base = runCatching { File(source).canonicalFile }.getOrNull() ?: return emptyList()
+        val dst = runCatching { File(destination).canonicalFile }.getOrNull() ?: return emptyList()
+        if (!base.isDirectory || !dst.isDirectory || !dst.canWrite() || dst == base) return emptyList()
+        val seen = HashSet<String>()
         return items.filter { old ->
+            if (!cleanAbsolute(old.path) || (move && old.isDirectory)) return@filter false
             val file = File(old.path)
             val target = File(dst, old.name)
-            file.canRead() && !FsUtil.isSymlink(file) && !target.exists() && !FsUtil.isSymlink(target) &&
-                file.isDirectory == old.isDirectory && file.lastModified() == old.lastModified &&
-                (old.isDirectory || (file.isFile && file.length() == old.size)) &&
-                DropRules.verdict(listOf(file.canonicalPath), dst.canonicalPath) == DropVerdict.MOVE
+            runCatching {
+                file.name == old.name && file.parentFile?.canonicalFile == base &&
+                    file.canRead() && !FsUtil.isSymlink(file) && !target.exists() && !FsUtil.isSymlink(target) &&
+                    file.isDirectory == old.isDirectory && file.lastModified() == old.lastModified &&
+                    (old.isDirectory || (file.isFile && file.length() == old.size)) &&
+                    DropRules.verdict(listOf(file.canonicalPath), dst.path) == DropVerdict.MOVE &&
+                    seen.add(file.canonicalPath)
+            }.getOrDefault(false)
         }
     }
+
+    private fun cleanAbsolute(path: String): Boolean =
+        File(path).isAbsolute && '\u0000' !in path && path.split('/').none { it == "." || it == ".." }
+
 }
 
 internal class QueueJournal(private val dir: File, private val native: Boolean = BuildConfig.NATIVE_QUEUE) {
-    private fun write(file: File, payload: ByteArray) {
+    private fun checkedId(id: String): String {
+        require(id.length in 1..160 && id != "." && id != ".." &&
+            id.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "._-" })
+        return id
+    }
+
+    private fun write(file: File, bytes: ByteArray) {
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Queue directory")
-        val bytes = ByteArrayOutputStream().apply {
-            write(payload)
-            DataOutputStream(this).writeLong(CRC32().apply { update(payload) }.value)
-        }.toByteArray()
-        if (native && NativeBridge.trySaveQueueRecord(file.absolutePath, bytes) == true) return
-        val tmp = File(dir, file.name + ".tmp")
+        if (native) {
+            when (NativeBridge.trySaveQueueRecord(file.absolutePath, bytes)) {
+                true -> return
+                false -> throw IOException("Queue commit") // Never replay a possibly committed write.
+                null -> Unit
+            }
+        }
+        val tmp = File(dir, ".${file.name}-${UUID.randomUUID()}.tmp")
+        if (!tmp.createNewFile()) throw IOException("Queue temp")
         try {
             tmp.outputStream().use { it.write(bytes); it.fd.sync() }
             if (!tmp.renameTo(file)) throw IOException("Queue commit")
         } finally { tmp.delete() }
     }
 
-    private fun read(file: File): DataInputStream {
-        require(file.length() in 9L..MAX_BYTES)
-        val data = file.readBytes()
-        val end = data.size - 8
-        val crc = CRC32().apply { update(data, 0, end) }
-        require(crc.value == DataInputStream(ByteArrayInputStream(data, end, 8)).readLong())
-        return DataInputStream(ByteArrayInputStream(data, 0, end))
-    }
+    fun save(r: TransferRequest) =
+        write(File(dir, checkedId(r.id) + ".job"), QueueCodec.encode(r, native))
 
-    fun save(r: TransferRequest) {
-        require(r.items.size in 1..250_000)
-        val bytes = ByteArrayOutputStream()
-        DataOutputStream(bytes).use { out ->
-            out.writeInt(1)
-            out.writeUTF(r.source)
-            out.writeUTF(r.destination)
-            out.writeBoolean(r.move)
-            out.writeUTF(r.conflict.name)
-            out.writeBoolean(r.keepTime)
-            out.writeInt(r.items.size)
-            for (item in r.items) {
-                out.writeUTF(item.path)
-                out.writeBoolean(item.isDirectory)
-                out.writeLong(item.size)
-                out.writeLong(item.lastModified)
-                require(bytes.size() + 8 <= MAX_BYTES)
-            }
-        }
-        write(File(dir, r.id + ".job"), bytes.toByteArray())
-    }
-
-    fun checkpoint(id: String, index: Int) {
-        write(File(dir, "$id.cursor"), java.nio.ByteBuffer.allocate(4).putInt(index).array())
-    }
+    fun checkpoint(id: String, index: Int) =
+        write(File(dir, "${checkedId(id)}.cursor"), QueueCodec.cursor(index, native))
 
     fun remove(id: String) {
-        val file = File(dir, "$id.job")
+        val file = File(dir, "${checkedId(id)}.job")
         if (file.exists() && !file.delete()) throw IOException("Queue delete")
         File(dir, "$id.cursor").delete()
     }
@@ -93,36 +98,14 @@ internal class QueueJournal(private val dir: File, private val native: Boolean =
     fun load(onError: () -> Unit): List<TransferRequest> =
         dir.listFiles().orEmpty().filter { it.extension == "job" }.sortedBy { it.name }.mapNotNull { file ->
             try {
-                val id = file.nameWithoutExtension
+                val id = checkedId(file.nameWithoutExtension)
                 val cursor = File(dir, "$id.cursor")
-                val start = if (cursor.exists()) read(cursor).use { it.readInt() } else 0
-                read(file).use { input ->
-                    require(input.readInt() == 1)
-                    val source = input.readUTF()
-                    val destination = input.readUTF()
-                    require(File(source).isAbsolute && File(destination).isAbsolute)
-                    val move = input.readBoolean()
-                    val conflict = Conflict.valueOf(input.readUTF())
-                    val keep = input.readBoolean()
-                    val count = input.readInt()
-                    require(count in 1..250_000 && start in 0 until count)
-                    val remaining = buildList {
-                        repeat(count) { i ->
-                            val path = File(input.readUTF())
-                            require(path.isAbsolute && path.name !in setOf("", ".", ".."))
-                            val folder = input.readBoolean()
-                            val size = input.readLong()
-                            val time = input.readLong()
-                            if (i >= start) add(FileItem(path.name, path.path, folder, size, time, path.name.startsWith('.'), true))
-                        }
-                    }
-                    require(input.available() == 0)
-                    TransferRequest(remaining, source, destination, move, conflict, keep, id = id)
-                }
+                require(!FsUtil.isSymlink(file) && !FsUtil.isSymlink(cursor))
+                val start = if (cursor.exists()) QueueCodec.cursor(QueueCodec.read(cursor), native) else 0
+                QueueCodec.decode(QueueCodec.read(file), id, start, native)
             } catch (_: Exception) { onError(); null }
         }
 
-    private companion object { const val MAX_BYTES = 32L * 1024 * 1024 }
 }
 
 /** Main-thread FIFO. A job becomes runnable only after its journal has committed. */

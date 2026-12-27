@@ -6,7 +6,9 @@ mod trash;
 mod rename;
 mod moving;
 mod copy;
+mod copy_tree;
 mod queue;
+mod queue_record;
 mod compare;
 mod sync_plan;
 mod remote_stream;
@@ -1090,12 +1092,62 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_remot
 }
 
 #[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_queueRecovery(
+    env: JNIEnv, _this: JObject, packet: JByteArray,
+) -> jni::sys::jintArray {
+    let run = || {
+        let n=env.get_array_length(&packet).ok()?;
+        if !(1..=33_554_432).contains(&n) { return None; }
+        let bytes=env.convert_byte_array(&packet).ok()?;
+        let indices=queue_record::recovery(&bytes)?;
+        let out=env.new_int_array(indices.len() as i32).ok()?;
+        env.set_int_array_region(&out,0,&indices).ok()?;
+        Some(out.into_raw())
+    };
+    run().unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
 pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_saveQueueRecord(
     mut env: JNIEnv, _this: JObject, path: JString, data: JByteArray,
 ) -> jboolean {
     let Some(path) = java_string(&mut env, &path) else { return JNI_FALSE };
+    if !matches!(env.get_array_length(&data), Ok(1..=33_554_432)) { return JNI_FALSE; }
     let Ok(bytes) = env.convert_byte_array(&data) else { return JNI_FALSE };
     queue::save(std::path::Path::new(&path), &bytes).is_ok() as jboolean
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_publishNewFile(
+    mut env: JNIEnv, _this: JObject, part: JString, target: JString,
+) -> jboolean {
+    let Some(part)=java_string(&mut env,&part) else{return JNI_FALSE;};
+    let Some(target)=java_string(&mut env,&target) else{return JNI_FALSE;};
+    copy::publish_sibling(part.as_ref(),target.as_ref()).is_ok() as jboolean
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_copyTreeVersion(
+    _env: JNIEnv, _this: JObject,
+) -> jint { 1 }
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_copyTree(
+    mut env: JNIEnv, _this: JObject, source: JString, target: JString, temp: JString,
+    replace: jboolean, keep_time: jboolean, progress: JObject,
+) -> jbyteArray {
+    let Some(src)=java_string(&mut env,&source) else{return null_bytes();};
+    let Some(dst)=java_string(&mut env,&target) else{return null_bytes();};
+    let Some(tmp)=java_string(&mut env,&temp) else{return null_bytes();};
+    let Ok(class)=env.get_object_class(&progress) else{return null_bytes();};
+    let Ok(report)=env.get_method_id(&class,"accept","(J)V") else{return null_bytes();};
+    let result=copy_tree::run(src.as_ref(),dst.as_ref(),&tmp,replace!=0,keep_time!=0,|n|{
+        // SAFETY: cached method resolved on this receiver; no local refs in loop.
+        unsafe {env.call_method_unchecked(&progress,report,ReturnType::Primitive(Primitive::Void),
+            &[JValue::Long(n).as_jni()])}.map(|_|()).map_err(|_|io::ErrorKind::Interrupted.into())
+    });
+    if env.exception_check().unwrap_or(true){return null_bytes();}
+    match result {Ok(bytes)=>to_java(&mut env,&bytes),Err(_)=>null_bytes()}
 }
 
 #[no_mangle]

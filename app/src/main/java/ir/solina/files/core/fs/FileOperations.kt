@@ -212,8 +212,8 @@ object FileOperations {
 
             // A queued request must not move a replacement for the selected file.
             if (move && from === LocalFileAccess && to === LocalFileAccess &&
-                (src.isDirectory != item.isDirectory || (!item.isDirectory &&
-                    (src.length() != item.size || src.lastModified() != item.lastModified)))
+                (src.isDirectory != item.isDirectory || src.lastModified() != item.lastModified ||
+                    (!item.isDirectory && src.length() != item.size))
             ) {
                 failed += item.name
                 continue
@@ -259,7 +259,7 @@ object FileOperations {
             val start = copies.size
             val bytesCopied = try {
                 transferOne(src, target, move, merge, from, to, keepTime,
-                    conflict == Conflict.OVERWRITE && !sameDir && (targetExisted || !move),
+                    conflict == Conflict.OVERWRITE && !sameDir && targetExisted,
                     measured[item.path], if (localCopy) copies else null,
                 ) { bytes ->
                     control?.checkpoint(context) ?: context.ensureActive()

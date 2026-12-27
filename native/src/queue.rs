@@ -6,18 +6,27 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 pub fn save(path: &Path, data: &[u8]) -> io::Result<()> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    if data.is_empty() || data.len() > 32 * 1024 * 1024 {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
     let parent = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let mut name = path.as_os_str().to_os_string();
-    name.push(".tmp");
+    name.push(format!(
+        ".{}-{}.tmp",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
     let temp = std::path::PathBuf::from(name);
+    // Exclusive create: never truncate or unlink a stale/unowned temp.
+    let mut f = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(&temp)?;
     let result = (|| {
-        let mut f = OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .write(true)
-            .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW)
-            .open(&temp)?;
         f.write_all(data)?;
         f.sync_all()?;
         drop(f);

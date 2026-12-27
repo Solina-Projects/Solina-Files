@@ -1156,4 +1156,133 @@ class NativeToolingTest {
         assertNull(ImageGeometry.nativeFilter(pixels,identity.copyOf().apply { this[0]=Float.NaN }))
     }
 
+    @Test fun queueRecordRustIsByteCompatibleWithJava() {
+        val codec = ir.solina.files.core.fs.QueueCodec
+        val base = temp.newFolder()
+        val src = java.io.File(base,"مبدأ😀").apply { mkdir() }
+        val dst = java.io.File(base,"مقصد").apply { mkdir() }
+        val files = listOf("سلام😀","中文","plain").map { name ->
+            java.io.File(src,name).apply { writeText(name) }.let { ir.solina.files.core.model.FileItem.of(it) }
+        }
+        val r = ir.solina.files.core.fs.TransferRequest(files,src.path,dst.path,true,
+            ir.solina.files.core.fs.Conflict.OVERWRITE,true)
+        val native = codec.nativeEncode(r)!!
+        assertArrayEquals(codec.encode(r,false),native)
+        assertEquals(r.copy(items=files.drop(1)),codec.nativeDecode(native,r.id,1))
+        assertEquals(r,codec.decode(native,r.id,0,false))
+        val arbitrary = r.copy(source="/a/\u0000\uD800")
+        assertArrayEquals(codec.encode(arbitrary,false),codec.nativeEncode(arbitrary))
+        repeat(300) { i ->
+            val custom = r.copy(items=files.map { file ->
+                file.copy(path=file.path + "ا😀".repeat(i%40),size=Long.MAX_VALUE-i, lastModified= -i.toLong())
+            })
+            assertArrayEquals(codec.encode(custom,false),codec.nativeEncode(custom))
+        }
+        for (i in listOf(0,1,123,Int.MAX_VALUE)) {
+            val cursor=codec.cursor(i,false)
+            assertArrayEquals(cursor,codec.cursor(i,true))
+            assertEquals(i,codec.cursor(cursor,true))
+        }
+        val damaged=native.copyOf().apply { this[10]=(this[10].toInt() xor 1).toByte() }
+        assertNull(codec.nativeDecode(damaged,r.id,0))
+        assertTrue(runCatching { codec.decode(damaged,r.id,0,true) }.isFailure)
+        val dir=temp.newFolder()
+        val store=ir.solina.files.core.fs.QueueJournal(dir,true)
+        store.save(r);store.checkpoint(r.id,1)
+        assertEquals(listOf(r.copy(items=files.drop(1))),ir.solina.files.core.fs.QueueJournal(dir,false).load { fail() })
+        java.io.File(dir,r.id+".cursor").appendText("corrupt")
+        var errors=0
+        assertTrue(store.load { errors++ }.isEmpty())
+        assertEquals(1,errors)
+        assertTrue(runCatching { store.save(r.copy(id="../bad")) }.isFailure)
+        store.remove(r.id)
+        assertTrue(dir.listFiles()!!.isEmpty())
+    }
+
+    @Test fun queueRecoveryRejectsChangesLinksDuplicatesAndOutOfScope() {
+        val base=temp.newFolder()
+        val src=java.io.File(base,"src").apply { mkdir() }
+        val dst=java.io.File(base,"dst").apply { mkdir() }
+        val safe=java.io.File(src,"safe😀").apply { writeText("safe") }
+        val changed=java.io.File(src,"changed").apply { writeText("old") }
+        val busy=java.io.File(src,"busy").apply { writeText("original") }
+        val folder=java.io.File(src,"folder").apply { mkdir() }
+        val outside=java.io.File(base,"outside").apply { writeText("outside") }
+        val link=java.io.File(src,"link")
+        Files.createSymbolicLink(link.toPath(),safe.toPath())
+        val files=listOf(safe,changed,busy,folder,outside,link,safe).map { ir.solina.files.core.model.FileItem.of(it) }
+        java.io.File(dst,"busy").writeText("keep")
+        changed.appendText("new")
+        val r=ir.solina.files.core.fs.TransferRequest(files,src.path,dst.path,true,ir.solina.files.core.fs.Conflict.OVERWRITE,true)
+        val packet=ir.solina.files.core.fs.QueueCodec.nativePacket(r)!!
+        assertArrayEquals(intArrayOf(0),NativeBridge.tryQueueRecovery(packet))
+        assertEquals(listOf(files[0]),r.recoverable(true))
+        assertEquals(r.recoverable(false),r.recoverable(true))
+        val copying=r.copy(move=false)
+        assertEquals(listOf(files[0],files[3]),copying.recoverable(true))
+        assertEquals(copying.recoverable(false),copying.recoverable(true))
+        assertTrue(r.copy(fromRoot=true).recoverable().isEmpty())
+        assertEquals("keep",java.io.File(dst,"busy").readText())
+        assertTrue(safe.exists() && changed.exists() && outside.exists())
+    }
+
+    @Test fun verifiedNativeDirectoryCopyMatchesCompatibilityAndFailsSafely() {
+        val source=temp.newFolder()
+        val nested=java.io.File(source,"nested").apply { mkdir() }
+        java.io.File(source,"empty").mkdir()
+        val content=ByteArray(380_111).also(Random(493)::nextBytes)
+        val file=java.io.File(nested,"بایت😀").apply { writeBytes(content) }
+        java.io.File(source,"small").writeText("سلام")
+        assertTrue(file.setLastModified(1_710_000_000_000L))
+        val outputs=(0..1).map { java.io.File(temp.newFolder(),"tree") }
+        assertTrue(NativeBridge.supportsCopyTree())
+        val statuses=outputs.mapIndexed { i,dst ->
+            val results=mutableListOf<ir.solina.files.core.fs.CopyResult>()
+            var bytes=0L
+            assertTrue(ir.solina.files.core.fs.VerifiedCopy.tree(source,dst,false,true,results,{ bytes+=it },native=i==0))
+            assertEquals(content.size.toLong()+ "سلام".toByteArray().size,bytes)
+            assertArrayEquals(content,java.io.File(dst,"nested/بایت😀").readBytes())
+            assertTrue(java.io.File(dst,"empty").isDirectory)
+            assertEquals(file.lastModified(),java.io.File(dst,"nested/بایت😀").lastModified())
+            results.associate { java.io.File(it.source).name to it.status }
+        }
+        assertEquals(statuses[0],statuses[1])
+        val dst=outputs.first()
+        val copied=java.io.File(dst,"nested/بایت😀").apply { writeText("existing") }
+        val results=mutableListOf<ir.solina.files.core.fs.CopyResult>()
+        assertFalse(ir.solina.files.core.fs.VerifiedCopy.tree(source,dst,false,true,results,{}))
+        assertEquals("existing",copied.readText())
+        assertTrue(ir.solina.files.core.fs.VerifiedCopy.tree(source,dst,true,true,results,{}))
+        assertArrayEquals(content,copied.readBytes())
+
+        val interrupted=java.io.File(temp.newFolder(),"abort")
+        val cancel=kotlinx.coroutines.CancellationException("cancel copy")
+        val failure=runCatching {
+            NativeBridge.runCopyTree(source.path,interrupted.path,".solina-test.part",false,false,
+                java.util.function.LongConsumer { if (it>0) throw cancel })
+        }.exceptionOrNull()
+        assertSame(cancel,failure)
+        assertTrue(interrupted.walkTopDown().none { it.name.endsWith(".part") || it.isFile })
+        assertArrayEquals(content,file.readBytes())
+        // A symlink at the destination must not be treated as a directory.
+        val outside=temp.newFolder()
+        val alias=java.io.File(temp.newFolder(),"alias")
+        Files.createSymbolicLink(alias.toPath(),outside.toPath())
+        assertFalse(ir.solina.files.core.fs.VerifiedCopy.tree(source,alias,true,true,mutableListOf(),{}))
+        assertTrue(outside.listFiles()!!.isEmpty())
+    }
+
+    @Test fun nativeStagedPublicationNeverClobbersCompetingName() {
+        val dir=temp.newFolder()
+        val stage=java.io.File(dir,".solina-test.part").apply { writeText("complete") }
+        val dest=java.io.File(dir,"out").apply { writeText("competing") }
+        assertEquals(false,NativeBridge.tryPublishNewFile(stage.path,dest.path))
+        assertEquals("competing",dest.readText())
+        assertEquals("complete",stage.readText())
+        assertTrue(dest.delete())
+        assertEquals(true,NativeBridge.tryPublishNewFile(stage.path,dest.path))
+        assertEquals("complete",dest.readText())
+        assertFalse(stage.exists())
+    }
+
 }

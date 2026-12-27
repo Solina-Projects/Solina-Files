@@ -14,6 +14,49 @@ internal object VerifiedCopy {
     fun tree(
         src: File, dst: File, overwrite: Boolean, keepTime: Boolean,
         results: MutableList<CopyResult>, progress: (Long) -> Unit,
+        native: Boolean = BuildConfig.NATIVE_COPY,
+    ): Boolean {
+        if (native && src.isDirectory && NativeBridge.supportsCopyTree()) {
+            val packet = NativeBridge.runCopyTree(src.absolutePath, dst.absolutePath,
+                ".solina-${UUID.randomUUID()}.part", overwrite, keepTime, progress)
+            // Null here means a failed native walk, not a missing engine.
+            // Never replay the tree after a possibly partial publication.
+            if (packet == null) {
+                results += CopyResult(src.path, dst.path, CopyStatus.FAILED)
+                return false
+            }
+            return try {
+                val p = java.nio.ByteBuffer.wrap(packet).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                val complete = p.get().toInt()
+                val count = p.int
+                require(complete in 0..1 && count in 0..250_000 && packet.size <= 32*1024*1024)
+                val decoded = ArrayList<CopyResult>(count)
+                val seen = HashSet<String>()
+                repeat(count) {
+                    val status = CopyStatus.entries[p.get().toInt()]
+                    val len = p.int
+                    require(len in 0..p.remaining())
+                    val rel = Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(ByteArray(len).also { p.get(it) })).toString()
+                    require(rel.isEmpty() || (!rel.startsWith('/') && '\u0000' !in rel &&
+                        rel.split('/').none { it.isEmpty() || it == "." || it == ".." }))
+                    require(seen.add(rel))
+                    decoded += CopyResult(if (rel.isEmpty()) src.path else File(src, rel).path,
+                        if (rel.isEmpty()) dst.path else File(dst, rel).path, status)
+                }
+                require(!p.hasRemaining() && (complete == 1) == decoded.all { it.status == CopyStatus.VERIFIED })
+                results += decoded
+                complete == 1
+            } catch (_: Exception) {
+                results += CopyResult(src.path, dst.path, CopyStatus.FAILED)
+                false
+            }
+        }
+        return treeJvm(src, dst, overwrite, keepTime, results, progress, native)
+    }
+
+    private fun treeJvm(
+        src: File, dst: File, overwrite: Boolean, keepTime: Boolean,
+        results: MutableList<CopyResult>, progress: (Long) -> Unit, native: Boolean,
     ): Boolean {
         fun record(status: CopyStatus): Boolean {
             results += CopyResult(src.path, dst.path, status)
@@ -24,18 +67,20 @@ internal object VerifiedCopy {
             if (FsUtil.isSymlink(src) || FsUtil.isSymlink(dst)) return record(CopyStatus.FAILED)
             if (src.isDirectory) {
                 val children = src.listFiles() ?: return record(CopyStatus.FAILED)
-                if (dst.exists() && !overwrite) return record(CopyStatus.SKIPPED)
-                if (!dst.isDirectory && !dst.mkdir()) return record(CopyStatus.FAILED)
+                val existed = dst.exists()
+                if (existed && !overwrite) return record(CopyStatus.SKIPPED)
+                if (existed && !dst.isDirectory || !existed && !dst.mkdir()) return record(CopyStatus.FAILED)
                 var complete = true
                 for (child in children) {
-                    if (!tree(child, File(dst, child.name), overwrite, keepTime, results, progress)) complete = false
+                    if (!treeJvm(child, File(dst, child.name), overwrite, keepTime, results, progress, native)) complete = false
                 }
                 if (complete && keepTime) dst.setLastModified(src.lastModified())
                 complete
             } else {
                 if (!src.isFile || dst.isDirectory) return record(CopyStatus.FAILED)
-                if (!overwrite && dst.exists()) return record(CopyStatus.SKIPPED)
-                val status = file(src, dst, overwrite, progress)
+                val existed = dst.exists()
+                if (!overwrite && existed) return record(CopyStatus.SKIPPED)
+                val status = file(src, dst, overwrite && existed, progress, native)
                 if (status == CopyStatus.VERIFIED && keepTime) dst.setLastModified(src.lastModified())
                 record(status)
             }

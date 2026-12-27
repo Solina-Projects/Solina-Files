@@ -1,5 +1,7 @@
 package ir.solina.files.core.fs
 
+import ir.solina.files.BuildConfig
+import ir.solina.files.core.nativebridge.NativeBridge
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -25,9 +27,13 @@ internal inline fun FileAccess.stagedWrite(
         }
         verify?.invoke(part)
         if (isSymlink(target) || target.isDirectory || (!replace && target.exists()) ||
-            (expected != null && expected != (target.lastModified() to target.length())) ||
-            !part.renameTo(target)
+            (expected != null && expected != (target.lastModified() to target.length()))
         ) throw IOException(target.path)
+        val published = if (!replace && this === LocalFileAccess && BuildConfig.NATIVE_COPY)
+            NativeBridge.tryPublishNewFile(part.absolutePath, target.absolutePath) else null
+        // Only a missing symbol permits the compatibility path. A failed
+        // RENAME_NOREPLACE must never become an overwriting renameTo.
+        if (!(published ?: part.renameTo(target))) throw IOException(target.path)
     } finally {
         part.delete()
     }

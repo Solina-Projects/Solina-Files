@@ -23,7 +23,7 @@ sources=(
     "$core"/pdf/{PdfFilters,PdfLexer,PdfObjects,PdfNativeObjects,PdfNativeIndex,PdfFile,PdfWriter,PdfSecurity,PdfPageTree,PdfMerger}.kt
     "$core"/pdf/view/{PdfBidiOrder,PdfSearch,PdfTextLayout,PdfDocument,Pdfium}.kt
     "$core"/docs/{OfficePreview,SvgPathCodec,JsonTool,JsonNative}.kt
-    "$core"/fs/{FileAccess,StagedWrite}.kt
+    "$core"/fs/{FileAccess,StagedWrite,TransferQueue,QueueCodec,DropRules,TransferControl,VerifiedCopy}.kt
     "$core"/compare/{TextDiffEngine,ArchiveDiffEngine}.kt
     "$core"/dex/{SmaliFlow,SmaliFlowNative,SmaliOutline,SmaliRefs,SmaliText}.kt
     "$core"/res/AxmlDecoder.kt
@@ -49,7 +49,7 @@ fun tr(id: Int, vararg args: Any?): String = "error $id"
 KT
 cat > "$work/BuildConfig.kt" <<'KT'
 package ir.solina.files
-object BuildConfig { const val NATIVE_TOOLING = true; const val NATIVE_IMAGE = true; const val NATIVE_RENAME = true }
+object BuildConfig { const val NATIVE_TOOLING = true; const val NATIVE_IMAGE = true; const val NATIVE_RENAME = true; const val NATIVE_COPY = true; const val NATIVE_QUEUE = true }
 KT
 # Only Android's FsUtil link calls are adapted to the host; real FileAccess
 # and staged writes below use actual files. Include an Android-compatible
@@ -74,7 +74,7 @@ out, source = map(Path, sys.argv[1:])
 s = source.read_text()
 a=s.index("sealed interface OpProgress")
 b=s.index("enum class Conflict", a)
-out.write_text("package ir.solina.files.core.fs\nclass CopyResult\n"+s[a:b])
+out.write_text("package ir.solina.files.core.fs\n"+s[a:s.index("data class LinkRequest", b)])
 PYMODEL
 # Pull Android-independent declarations from the actual source, not a
 # substitute splitter, HEX editor, naming algorithm or filesystem.

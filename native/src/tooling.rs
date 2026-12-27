@@ -91,6 +91,7 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         42 => crate::hex_edit::runs(data),
         43 => crate::hex_edit::delta(data),
         44 => crate::markdown_links::packet(data, a),
+        45 => crate::queue_record::transcode(data, a),
         _ => None,
     }
 }

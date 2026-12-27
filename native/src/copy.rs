@@ -7,14 +7,19 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
-struct Partial<'a>(&'a Path);
+struct Partial<'a>(&'a Path, (u64, u64));
 impl Drop for Partial<'_> {
     fn drop(&mut self) {
-        let _ = fs::remove_file(self.0);
+        // Best effort: never intentionally unlink an unrelated replacement.
+        if fs::symlink_metadata(self.0).is_ok_and(|m| (m.dev(), m.ino()) == self.1) {
+            let _ = fs::remove_file(self.0);
+        }
     }
 }
 
-pub(crate) fn stamp(m: &Metadata) -> (u64, u64, u64, i64, i64, i64, i64) {
+pub(crate) type Stamp = (u64, u64, u64, i64, i64, i64, i64);
+
+pub(crate) fn stamp(m: &Metadata) -> Stamp {
     (
         m.dev(),
         m.ino(),
@@ -59,10 +64,29 @@ pub fn run(
     dst: &Path,
     tmp: &Path,
     replace: bool,
+    progress: impl FnMut(i64) -> io::Result<()>,
+) -> io::Result<()> {
+    run_checked(src, dst, tmp, replace, None, false, progress)
+}
+
+/// Tree copy supplies the captured source and target identity. Preserve time
+/// on the temporary file, not by opening the published name after commit.
+pub(crate) fn run_checked(
+    src: &Path,
+    dst: &Path,
+    tmp: &Path,
+    replace: bool,
+    expected: Option<(Stamp, Option<Stamp>, (u64, u64))>,
+    keep_time: bool,
     mut progress: impl FnMut(i64) -> io::Result<()>,
 ) -> io::Result<()> {
     let parent = dst.parent().ok_or(io::ErrorKind::InvalidInput)?;
     if tmp.parent() != Some(parent) || tmp == dst {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let parent_meta = fs::metadata(parent)?;
+    let parent_id = (parent_meta.dev(), parent_meta.ino());
+    if !parent_meta.is_dir() {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     let mut input = OpenOptions::new()
@@ -74,6 +98,11 @@ pub fn run(
         return Err(io::ErrorKind::InvalidInput.into());
     }
     let old = existing(dst)?;
+    if expected.is_some_and(|(source, target, directory)| {
+        source != stamp(&before) || target != old.as_ref().map(stamp) || directory != parent_id
+    }) {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
     if old
         .as_ref()
         .is_some_and(|m| !replace || (m.dev(), m.ino()) == (before.dev(), before.ino()))
@@ -87,7 +116,8 @@ pub fn run(
         .create_new(true)
         .mode(0o600)
         .open(tmp)?;
-    let guard = Partial(tmp);
+    let meta = output.metadata()?;
+    let guard = Partial(tmp, (meta.dev(), meta.ino()));
     let mut buf = vec![0; 128 * 1024];
     let mut hash = Sha256::new();
     let mut count = 0u64;
@@ -104,6 +134,11 @@ pub fn run(
         hash.update(&buf[..n]);
         progress(n as i64)?;
     }
+    if keep_time {
+        if let Ok(t) = before.modified() {
+            let _ = output.set_times(std::fs::FileTimes::new().set_modified(t));
+        }
+    }
     output.sync_all()?;
     output.rewind()?;
     let staged = stamp(&output.metadata()?);
@@ -116,7 +151,9 @@ pub fn run(
         }
         verify.update(&buf[..n]);
     }
-    if count != before.len()
+    let parent_now = fs::metadata(parent)?;
+    if (parent_now.dev(), parent_now.ino()) != parent_id
+        || count != before.len()
         || hash.finalize() != verify.finalize()
         || stamp(&fs::symlink_metadata(src)?) != stamp(&before)
         || stamp(&fs::symlink_metadata(tmp)?) != staged
@@ -132,6 +169,32 @@ pub fn run(
     }
     std::mem::forget(guard);
     Ok(())
+}
+
+/// Publish a Kotlin-created sibling only if the destination does not exist.
+/// The staged file is never removed here on failure; its owner cleans it up.
+pub(crate) fn publish_sibling(tmp: &Path, dst: &Path) -> io::Result<()> {
+    let a = tmp
+        .parent()
+        .ok_or(io::ErrorKind::InvalidInput)?
+        .canonicalize()?;
+    let b = dst
+        .parent()
+        .ok_or(io::ErrorKind::InvalidInput)?
+        .canonicalize()?;
+    let name = tmp
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or(io::ErrorKind::InvalidInput)?;
+    if a != b || !name.starts_with(".solina-") || !name.ends_with(".part") {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let from = a.join(name);
+    let to = b.join(dst.file_name().ok_or(io::ErrorKind::InvalidInput)?);
+    if from == to || !fs::symlink_metadata(&from)?.is_file() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    publish_new(&from, &to)
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
