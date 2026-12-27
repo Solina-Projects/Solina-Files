@@ -250,19 +250,21 @@ class VaultStore(
     }
 
     fun read(path: String, into: OutputStream, onBytes: (Long) -> Unit = {}): Long {
-        openInput(path).use { input ->
-            val buf = ByteArray(64 * 1024)
-            var total = 0L
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) break
-                into.write(buf, 0, n)
-                total += n
-                onBytes(total)
-            }
-            buf.fill(0)
-            return total
+        val p = RemotePaths.normalize(path)
+        val (s, blob, key) = synchronized(this) {
+            val current = current()
+            val entry = entries[p] ?: throw notFound(p)
+            val blob = entry.blob
+            if (entry.dir || blob == null) throw IOException(tr(R.string.vault_err_is_folder, RemotePaths.name(p)))
+            Triple(current, blob, current.key.copyOf())
         }
+        try {
+            val raw = try { File(blobDir, blob).inputStream() }
+                catch (_: FileNotFoundException) { throw VaultDamagedException() }
+            return raw.use {
+                VaultCipher.decrypt(it, into, key, Hex.decode(blob), { session === s }, onBytes)
+            }
+        } finally { key.fill(0) }
     }
 
     fun write(path: String, input: InputStream, origin: String? = null, modified: Long? = null, onBytes: (Long) -> Unit = {}) {

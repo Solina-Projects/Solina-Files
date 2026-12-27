@@ -46,9 +46,13 @@ object FolderSyncEngine {
         val root = localRoot.absoluteFile
         if (!localRoot.isAbsolute || !safeDirectory(root)) invalid(root.path)
         val base = remoteRoot(remoteRoot)
-        val localMeta = snapshotLocal(root, job)
+        val nativeLocal = NativeSyncSnapshot.supported()
+        fun localSnapshot(hashes: Boolean = false) =
+            if (nativeLocal) NativeSyncSnapshot.read(root, hashes, job) else snapshotLocal(root, job)
+        val hashedLocal = if (nativeLocal) localSnapshot(hashes = true) else null
+        val localMeta = hashedLocal?.mapValues { (_, entry) -> entry.copy(sha256 = null) } ?: localSnapshot()
         val remoteMeta = snapshotRemote(fs, base, job)
-        val local = localMeta.mapValues { (path, entry) ->
+        val local = hashedLocal ?: localMeta.mapValues { (path, entry) ->
             job?.ensureActive()
             if (entry.kind != SyncKind.FILE) entry else {
                 val file = safeChild(root, path)
@@ -70,7 +74,7 @@ object FolderSyncEngine {
         }
         // Do not mistake a failed or incomplete enumeration for an empty source.
         // A second metadata walk catches visible changes during streaming hashes.
-        if (snapshotLocal(root, job) != localMeta) changed(root.path)
+        if (localSnapshot() != localMeta) changed(root.path)
         if (snapshotRemote(fs, base, job) != remoteMeta) changed(base)
         job?.ensureActive()
         val rows = SyncPlanner.calculate(local, remote, direction, mirrorDeletes, history).map { row ->

@@ -1,5 +1,6 @@
 package ir.solina.files.core.download
 
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -39,8 +40,15 @@ internal class DownloadJournal(
             return null
         }
         try {
-            require(state.length() in 1..16384)
-            return DataInputStream(state.inputStream()).use {
+            val length = state.length()
+            require(length in 1..16384)
+            val data = ByteArray(length.toInt())
+            DataInputStream(state.inputStream()).use { input ->
+                input.readFully(data)
+                require(input.read() == -1)
+            }
+            NativeDownload.decode(data)?.let { return it }
+            return DataInputStream(ByteArrayInputStream(data)).use {
                 require(it.readInt() == 0x444c4a31)
                 val checkpoint = DownloadCheckpoint(it.readLong(), it.readLong(),
                     it.readUTF().ifEmpty { null }, it.readUTF(), it.readUTF(), it.readBoolean())
@@ -58,6 +66,10 @@ internal class DownloadJournal(
     fun save(checkpoint: DownloadCheckpoint) {
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("checkpoint directory")
         if (!safe(state) || !safe(part)) throw RestartRequired()
+        NativeDownload.encode(checkpoint)?.let {
+            saveAtomic(state, it)
+            return
+        }
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use {
             it.writeInt(0x444c4a31)

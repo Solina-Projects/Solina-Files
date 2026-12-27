@@ -23,23 +23,7 @@ class ArchiveTree(entries: List<ArchiveEntry>) {
     private val children: Map<String, List<ArchiveEntry>>
 
     init {
-        val all = LinkedHashMap<String, ArchiveEntry>()
-        val synthesized = HashSet<String>()
-        for (e in entries) {
-            val clean = normalize(e.path)
-            if (clean.isEmpty()) continue
-            val existing = all[clean]
-            if (existing == null || clean in synthesized || (existing.isDirectory && !e.isDirectory)) {
-                all[clean] = e.copy(path = clean)
-                synthesized -= clean
-            }
-            var parent = clean.substringBeforeLast('/', "")
-            while (parent.isNotEmpty() && parent !in all) {
-                all[parent] = ArchiveEntry(parent, isDirectory = true, size = 0)
-                synthesized += parent
-                parent = parent.substringBeforeLast('/', "")
-            }
-        }
+        val all = NativeArchiveTree.build(entries) ?: buildJvm(entries)
         byPath = all
         children = all.values.groupBy { it.parent }
     }
@@ -59,6 +43,27 @@ class ArchiveTree(entries: List<ArchiveEntry>) {
     }
 
     fun sizeOf(path: String): Long = files(path).sumOf { it.size.coerceAtLeast(0) }
+
+    internal fun buildJvm(entries: List<ArchiveEntry>): LinkedHashMap<String, ArchiveEntry> {
+        val all = LinkedHashMap<String, ArchiveEntry>()
+        val synthesized = HashSet<String>()
+        for (e in entries) {
+            val clean = normalize(e.path)
+            if (clean.isEmpty()) continue
+            val existing = all[clean]
+            if (existing == null || clean in synthesized || (existing.isDirectory && !e.isDirectory)) {
+                all[clean] = e.copy(path = clean)
+                synthesized -= clean
+            }
+            var parent = clean.substringBeforeLast('/', "")
+            while (parent.isNotEmpty() && parent !in all) {
+                all[parent] = ArchiveEntry(parent, isDirectory = true, size = 0)
+                synthesized += parent
+                parent = parent.substringBeforeLast('/', "")
+            }
+        }
+        return all
+    }
 
     companion object {
         fun normalize(path: String): String =

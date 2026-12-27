@@ -83,10 +83,14 @@ object ZipEditor {
     }
 
     private fun matching(z: ZipFile, paths: Collection<String>): List<String> {
-        val wanted = paths.map(ArchiveTree::normalize).filter { it.isNotEmpty() }
-        return z.fileHeaders.map { it.fileName }.filter { name ->
+        val names = z.fileHeaders.map { it.fileName }
+        NativeArchiveTree.matching(names, paths)?.let { return it }
+        val wanted = paths.map(ArchiveTree::normalize).filter { it.isNotEmpty() }.toHashSet()
+        return names.filter { name ->
             val clean = ArchiveTree.normalize(name)
-            wanted.any { clean == it || clean.startsWith("$it/") }
+            var candidate = clean
+            while (candidate.isNotEmpty() && candidate !in wanted) candidate = candidate.substringBeforeLast('/', "")
+            candidate.isNotEmpty()
         }
     }
 

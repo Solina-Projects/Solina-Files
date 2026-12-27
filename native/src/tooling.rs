@@ -92,6 +92,11 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         43 => crate::hex_edit::delta(data),
         44 => crate::markdown_links::packet(data, a),
         45 => crate::queue_record::transcode(data, a),
+        46 => Some(crate::download_record::transcode(data, a == 0)),
+        47 => Some(crate::download_record::response(data)),
+        48 => Some(crate::webdav_listing::listing(data, a != 0)),
+        49 => crate::archive_tree::tree(data),
+        50 => crate::archive_tree::selection(data),
         _ => None,
     }
 }

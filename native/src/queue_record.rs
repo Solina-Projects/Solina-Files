@@ -28,19 +28,19 @@ struct Job {
     items: Vec<Item>,
 }
 #[derive(Clone, Copy)]
-enum Format {
+pub(crate) enum Format {
     Disk,
     Packet,
 }
-struct Reader<'a> {
+pub(crate) struct Reader<'a> {
     data: &'a [u8],
     at: usize,
 }
 impl<'a> Reader<'a> {
-    fn new(data: &'a [u8]) -> Self {
+    pub(crate) fn new(data: &'a [u8]) -> Self {
         Self { data, at: 0 }
     }
-    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
+    pub(crate) fn take(&mut self, n: usize) -> Option<&'a [u8]> {
         let end = self.at.checked_add(n)?;
         let bytes = self.data.get(self.at..end)?;
         self.at = end;
@@ -49,20 +49,20 @@ impl<'a> Reader<'a> {
     fn u16(&mut self) -> Option<u16> {
         Some(u16::from_be_bytes(self.take(2)?.try_into().ok()?))
     }
-    fn u32(&mut self) -> Option<u32> {
+    pub(crate) fn u32(&mut self) -> Option<u32> {
         Some(u32::from_be_bytes(self.take(4)?.try_into().ok()?))
     }
-    fn i64(&mut self) -> Option<i64> {
+    pub(crate) fn i64(&mut self) -> Option<i64> {
         Some(i64::from_be_bytes(self.take(8)?.try_into().ok()?))
     }
-    fn boolean(&mut self) -> Option<bool> {
+    pub(crate) fn boolean(&mut self) -> Option<bool> {
         match self.take(1)?[0] {
             0 => Some(false),
             1 => Some(true),
             _ => None,
         }
     }
-    fn string(&mut self, format: Format) -> Option<Vec<u16>> {
+    pub(crate) fn string(&mut self, format: Format) -> Option<Vec<u16>> {
         match format {
             Format::Disk => {
                 let n = self.u16()? as usize;
@@ -82,7 +82,7 @@ impl<'a> Reader<'a> {
             }
         }
     }
-    fn end(&self) -> bool {
+    pub(crate) fn end(&self) -> bool {
         self.at == self.data.len()
     }
 }
@@ -121,7 +121,7 @@ fn decode_modified(bytes: &[u8]) -> Option<Vec<u16>> {
     }
     Some(units)
 }
-fn encode_modified(units: &[u16], out: &mut Vec<u8>) -> Option<()> {
+pub(crate) fn encode_modified(units: &[u16], out: &mut Vec<u8>) -> Option<()> {
     let size = units.iter().try_fold(0usize, |sum, &v| {
         sum.checked_add(match v {
             1..=0x7f => 1,

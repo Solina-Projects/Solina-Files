@@ -297,6 +297,18 @@ object NativeBridge {
     ): ByteArray = remoteStreamCopy(input, output, expected, hashing, progress)
         ?: throw IOException(tr(R.string.remote_stream_invalid))
 
+    private external fun syncSnapshotVersion(): Int
+    private external fun syncSnapshot(root: String, hashes: Boolean, active: Runnable): ByteArray?
+    internal fun supportsSyncSnapshot(): Boolean = if (!ensureLoaded()) false else try {
+        syncSnapshotVersion() == 1
+    } catch (_: UnsatisfiedLinkError) { false }
+    internal fun runSyncSnapshot(root: String, hashes: Boolean, active: Runnable): ByteArray =
+        syncSnapshot(root, hashes, active) ?: throw IOException(tr(R.string.sync_preview_unreadable, root))
+
+    private external fun syncRecord(data: ByteArray, toDisk: Boolean, pending: Boolean): ByteArray?
+    internal fun trySyncRecord(data: ByteArray, toDisk: Boolean, pending: Boolean): ByteArray? =
+        if (!ensureLoaded()) null else try { syncRecord(data, toDisk, pending) } catch (_: UnsatisfiedLinkError) { null }
+
     private external fun planSync(facts: IntArray, direction: Int, mirror: Boolean): ByteArray?
     internal fun tryPlanSync(facts: IntArray, direction: Int, mirror: Boolean): ByteArray? =
         if (!ensureLoaded()) null else try { planSync(facts, direction, mirror) }
@@ -337,6 +349,19 @@ object NativeBridge {
     private external fun rarList(path: String, password: String?, status: IntArray): Array<String>?
     private external fun rarExtract(path: String, password: String?, sink: RarSink): Int
     private external fun encDeriveKey(password: ByteArray, salt: ByteArray, mCostKib: Int, tCost: Int, pCost: Int): ByteArray?
+    private external fun vaultStreamVersion(): Int
+    private external fun vaultStream(
+        input: java.io.InputStream, output: java.io.OutputStream, scratch: ByteArray, key: ByteArray,
+        id: ByteArray, prefix: ByteArray, log: Int, decrypt: Boolean, active: Runnable, progress: java.util.function.LongConsumer,
+    ): Long
+    internal fun supportsVaultStream(): Boolean = if (!ensureLoaded()) false else try {
+        vaultStreamVersion() == 1
+    } catch (_: UnsatisfiedLinkError) { false }
+    internal fun runVaultStream(
+        input: java.io.InputStream, output: java.io.OutputStream, scratch: ByteArray, key: ByteArray,
+        id: ByteArray, prefix: ByteArray, log: Int, decrypt: Boolean, active: Runnable, progress: java.util.function.LongConsumer,
+    ): Long = vaultStream(input, output, scratch, key, id, prefix, log, decrypt, active, progress)
+
     private external fun encSeal(key: ByteArray, nonce: ByteArray, aad: ByteArray, data: ByteArray, length: Int): ByteArray?
     private external fun encOpen(key: ByteArray, nonce: ByteArray, aad: ByteArray, data: ByteArray, length: Int): ByteArray?
 

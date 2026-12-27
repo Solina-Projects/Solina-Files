@@ -38,6 +38,14 @@ internal object ResumePolicy {
         before: DownloadCheckpoint?, code: Int, length: Long, contentRange: String?,
         etag: String?, effectiveUrl: String, encoding: String?,
     ): Accepted {
+        NativeDownload.accept(before, code, length, contentRange, etag, effectiveUrl, encoding)?.let { return it }
+        return acceptJvm(before, code, length, contentRange, etag, effectiveUrl, encoding)
+    }
+
+    internal fun acceptJvm(
+        before: DownloadCheckpoint?, code: Int, length: Long, contentRange: String?,
+        etag: String?, effectiveUrl: String, encoding: String?,
+    ): Accepted {
         val offset = before?.offset ?: 0L
         val resource = resource(effectiveUrl)
         val tag = validator(etag)

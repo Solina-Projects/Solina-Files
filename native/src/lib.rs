@@ -11,6 +11,12 @@ mod queue;
 mod queue_record;
 mod compare;
 mod sync_plan;
+mod sync_snapshot;
+mod download_record;
+mod webdav_listing;
+mod archive_tree;
+mod vault_stream;
+mod sync_record;
 mod remote_stream;
 mod image_preview;
 mod explorer_order;
@@ -991,6 +997,28 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_planS
 }
 
 #[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_syncSnapshotVersion(
+    _env: JNIEnv, _this: JObject,
+) -> jint { 1 }
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_syncSnapshot(
+    mut env: JNIEnv, _this: JObject, root: JString, hashes: jboolean, active: JObject,
+) -> jbyteArray {
+    let Some(root)=java_string(&mut env,&root) else{return null_bytes();};
+    let Ok(class)=env.get_object_class(&active) else{return null_bytes();};
+    let Ok(check)=env.get_method_id(&class,"run","()V") else{return null_bytes();};
+    let result=sync_snapshot::snapshot(root.as_ref(),hashes!=0,||{
+        // SAFETY: cached method ID for this Runnable, no local refs in loop.
+        unsafe {env.call_method_unchecked(&active,check,ReturnType::Primitive(Primitive::Void),&[])}
+            .map(|_|()).map_err(|_|sync_snapshot::Error::Cancelled)
+    });
+    if env.exception_check().unwrap_or(true) {return null_bytes();}
+    let out=result.unwrap_or_else(|e|e.packet());
+    to_java(&mut env,&out)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_comparePaths(
     mut env: JNIEnv, _this: JObject, left: JString, right: JString, folders: jboolean, token: jlong,
 ) -> jbyteArray {
@@ -1303,4 +1331,90 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_creat
         Ok(()) => 1,
         Err(_) => -1,
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_vaultStreamVersion(
+    _env: JNIEnv, _this: JObject,
+) -> jint { 1 }
+
+// Java owns the scratch byte array and wipes it in a finally block even on
+// callback failure. Rust key and plaintext buffers are zeroized on every exit.
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_vaultStream(
+    mut env: JNIEnv, _this: JObject, input: JObject, output: JObject, scratch: JByteArray,
+    key: JByteArray, id: JByteArray, prefix: JByteArray, log: jint, decrypt: jboolean,
+    active: JObject, progress: JObject,
+) -> jlong {
+    use vault_stream::{Error, Pipe, SCRATCH};
+    use zeroize::Zeroizing;
+    struct JavaPipe<'a,'b,'c> {
+        env: &'a mut JNIEnv<'b>,
+        input: JObject<'c>, output: JObject<'c>, scratch: JByteArray<'c>,
+        active: JObject<'c>, progress: JObject<'c>,
+        read: JMethodID, write: JMethodID, check: JMethodID, report: JMethodID,
+    }
+    impl Pipe for JavaPipe<'_, '_, '_> {
+        fn read(&mut self,buf:&mut[u8])->Result<usize,Error>{
+            if buf.len()>SCRATCH{return Err(Error::Invalid);}
+            for _ in 0..16 {
+                // SAFETY: method ID and argument types match InputStream.read.
+                let n=unsafe{self.env.call_method_unchecked(&self.input,self.read,
+                    ReturnType::Primitive(Primitive::Int),
+                    &[JValue::Object(&self.scratch).as_jni(),JValue::Int(0).as_jni(),JValue::Int(buf.len() as jint).as_jni()])}
+                    .map_err(|_|Error::Io)?.i().map_err(|_|Error::Io)?;
+                if n==-1{return Ok(0);}
+                if n<0||n as usize>buf.len(){return Err(Error::Io);}
+                if n==0 {self.active()?;continue;}
+                // SAFETY: same byte representation and bounded slice length.
+                let signed=unsafe{std::slice::from_raw_parts_mut(buf.as_mut_ptr().cast::<i8>(),n as usize)};
+                self.env.get_byte_array_region(&self.scratch,0,signed).map_err(|_|Error::Io)?;
+                return Ok(n as usize);
+            }
+            Err(Error::Io)
+        }
+        fn write(&mut self,buf:&[u8])->Result<(),Error>{
+            if buf.len()>SCRATCH{return Err(Error::Invalid);}
+            let signed=unsafe{std::slice::from_raw_parts(buf.as_ptr().cast::<i8>(),buf.len())};
+            self.env.set_byte_array_region(&self.scratch,0,signed).map_err(|_|Error::Io)?;
+            unsafe{self.env.call_method_unchecked(&self.output,self.write,
+                ReturnType::Primitive(Primitive::Void),
+                &[JValue::Object(&self.scratch).as_jni(),JValue::Int(0).as_jni(),JValue::Int(buf.len() as jint).as_jni()])}
+                .map(|_|()).map_err(|_|Error::Io)
+        }
+        fn active(&mut self)->Result<(),Error>{
+            unsafe{self.env.call_method_unchecked(&self.active,self.check,ReturnType::Primitive(Primitive::Void),&[])}
+                .map(|_|()).map_err(|_|Error::Locked)
+        }
+        fn progress(&mut self,total:i64)->Result<(),Error>{
+            unsafe{self.env.call_method_unchecked(&self.progress,self.report,ReturnType::Primitive(Primitive::Void),&[JValue::Long(total).as_jni()])}
+                .map(|_|()).map_err(|_|Error::Io)
+        }
+    }
+    let run=(||->Option<i64>{
+        if env.get_array_length(&key).ok()!=Some(32)||env.get_array_length(&id).ok()!=Some(16)
+            ||env.get_array_length(&scratch).ok()!=Some(SCRATCH as i32)
+            ||env.get_array_length(&prefix).ok()!=Some(if decrypt!=0{0}else{19}) {return None;}
+        let key=Zeroizing::new(env.convert_byte_array(&key).ok()?);
+        let id=env.convert_byte_array(&id).ok()?;
+        let prefix=env.convert_byte_array(&prefix).ok()?;
+        let read=env.get_method_id(env.get_object_class(&input).ok()?,"read","([BII)I").ok()?;
+        let write=env.get_method_id(env.get_object_class(&output).ok()?,"write","([BII)V").ok()?;
+        let check=env.get_method_id(env.get_object_class(&active).ok()?,"run","()V").ok()?;
+        let report=env.get_method_id(env.get_object_class(&progress).ok()?,"accept","(J)V").ok()?;
+        let mut pipe=JavaPipe{env:&mut env,input,output,scratch,active,progress,read,write,check,report};
+        Some(match vault_stream::run(&mut pipe,&key,&id,&prefix,u8::try_from(log).ok()?,decrypt!=0){
+            Ok(n)=>n,Err(Error::Auth|Error::Invalid)=>-2,Err(Error::TooLarge)=>-3,Err(Error::Locked)=>-4,Err(Error::Io)=>-1,
+        })
+    })();
+    run.unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_syncRecord(
+    mut env: JNIEnv, _this: JObject, data: JByteArray, to_disk: jboolean, pending: jboolean,
+) -> jbyteArray {
+    if !matches!(env.get_array_length(&data),Ok(0..=41_943_040)){return to_java(&mut env,&[]);}
+    let Ok(data)=env.convert_byte_array(&data) else{return null_bytes();};
+    to_java(&mut env,&sync_record::transcode(&data,to_disk!=0,pending!=0))
 }

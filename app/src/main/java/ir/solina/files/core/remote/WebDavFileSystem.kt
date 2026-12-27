@@ -317,9 +317,18 @@ class WebDavFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
                 if (n > MAX_XML - raw.size()) invalidListing()
                 raw.write(buffer, 0, n)
             }
+            val bytes = raw.toByteArray()
+            NativeDavListing.parse(bytes, strict)?.let { rows ->
+                val paths = HashSet<String>()
+                return rows.map { row ->
+                    val path = decodeHref(row.href, origin)
+                    if (!paths.add(path)) invalidListing()
+                    RemoteEntry(RemotePaths.name(path).ifEmpty { "/" }, path, row.directory, row.size, parseDate(row.modified))
+                }
+            }
             val text = try {
                 Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(raw.toByteArray())).toString()
+                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
             } catch (_: Exception) { invalidListing() }
             if ("<!DOCTYPE" in text || '\u0000' in text) invalidListing()
             val doc = try {

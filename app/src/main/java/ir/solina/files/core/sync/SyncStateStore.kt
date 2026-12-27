@@ -1,10 +1,12 @@
 package ir.solina.files.core.sync
 
+import ir.solina.files.BuildConfig
 import ir.solina.files.R
 import ir.solina.files.core.i18n.tr
 import ir.solina.files.core.nativebridge.NativeBridge
 import ir.solina.files.core.remote.RemoteConnection
 import ir.solina.files.core.remote.RemotePaths
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -32,6 +34,28 @@ internal data class SyncCheckpoint(
     val after get() = when (action) {
         SyncAction.DELETE_LOCAL, SyncAction.DELETE_REMOTE -> null
         else -> source
+    }
+}
+
+private class SyncInput(private val stream: DataInputStream, private val packet: Boolean) {
+    fun readInt() = stream.readInt()
+    fun readLong() = stream.readLong()
+    fun readBoolean(): Boolean = when (stream.readUnsignedByte()) { 0 -> false; 1 -> true; else -> error("Invalid sync flag") }
+    fun read() = stream.read()
+    fun readUTF(): String {
+        if (!packet) return stream.readUTF()
+        val n = stream.readInt()
+        require(n in 0..65_535 && n <= stream.available()/2)
+        return CharArray(n) { stream.readChar() }.concatToString()
+    }
+}
+private class SyncOutput(private val stream: DataOutputStream, private val packet: Boolean) {
+    fun writeInt(value: Int) = stream.writeInt(value)
+    fun writeLong(value: Long) = stream.writeLong(value)
+    fun writeBoolean(value: Boolean) = stream.writeBoolean(value)
+    fun writeUTF(value: String) {
+        if (!packet) stream.writeUTF(value)
+        else { require(value.length <= 65_535); stream.writeInt(value.length); stream.writeChars(value) }
     }
 }
 
@@ -124,11 +148,19 @@ class SyncStateStore(directory: File, pair: SyncPair, connection: RemoteConnecti
         }
     }
 
-    private fun <T> read(file: File, decode: (DataInputStream, String) -> T): T? {
+    private fun <T> read(file: File, decode: (SyncInput, String) -> T): T? {
         if (!file.exists()) return null
         try {
-            require(file.isFile && file.length() in 1..MAX_BYTES.toLong())
-            return DataInputStream(file.inputStream().buffered()).use { input ->
+            val length = file.length()
+            require(file.isFile && length in 1..MAX_BYTES.toLong())
+            val bytes = ByteArray(length.toInt())
+            DataInputStream(file.inputStream()).use { stream ->
+                stream.readFully(bytes); require(stream.read() == -1)
+            }
+            val native = if (BuildConfig.NATIVE_SYNC) NativeBridge.trySyncRecord(bytes, false, file == pendingFile) else null
+            require(native == null || native.isNotEmpty())
+            return DataInputStream(ByteArrayInputStream(native ?: bytes)).use { stream ->
+                val input = SyncInput(stream, native != null)
                 require(input.readInt() == MAGIC)
                 val result = decode(input, input.readUTF())
                 require(input.read() == -1)
@@ -140,18 +172,25 @@ class SyncStateStore(directory: File, pair: SyncPair, connection: RemoteConnecti
         }
     }
 
-    private fun save(file: File, encode: DataOutputStream.() -> Unit) {
+    private fun save(file: File, encode: SyncOutput.() -> Unit) {
         val dir = requireNotNull(file.parentFile)
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException(tr(R.string.sync_state_error))
-        val bytes = ByteArrayOutputStream()
-        DataOutputStream(bytes).use { out ->
-            out.writeInt(MAGIC); out.writeUTF(identity); out.encode()
+        fun serialize(packet: Boolean): ByteArray {
+            val bytes = ByteArrayOutputStream()
+            DataOutputStream(bytes).use { stream ->
+                val out = SyncOutput(stream, packet)
+                out.writeInt(MAGIC); out.writeUTF(identity); out.encode()
+            }
+            return bytes.toByteArray()
         }
-        if (bytes.size() > MAX_BYTES || NativeBridge.trySaveQueueRecord(file.path, bytes.toByteArray()) != true)
+        val native = if (BuildConfig.NATIVE_SYNC) NativeBridge.trySyncRecord(serialize(true), true, file == pendingFile) else null
+        if (native != null && native.isEmpty()) throw IOException(tr(R.string.sync_state_error))
+        val bytes = native ?: serialize(false)
+        if (bytes.size > MAX_BYTES || NativeBridge.trySaveQueueRecord(file.path, bytes) != true)
             throw IOException(tr(R.string.sync_state_error))
     }
 
-    private fun DataOutputStream.entry(value: SyncEntry?) {
+    private fun SyncOutput.entry(value: SyncEntry?) {
         writeBoolean(value != null)
         if (value != null) {
             writeInt(value.kind.ordinal); writeLong(value.size); writeLong(value.modified)
@@ -159,7 +198,7 @@ class SyncStateStore(directory: File, pair: SyncPair, connection: RemoteConnecti
         }
     }
 
-    private fun DataInputStream.entry(): SyncEntry? {
+    private fun SyncInput.entry(): SyncEntry? {
         if (!readBoolean()) return null
         val kind = SyncKind.entries[readInt()]
         val size = readLong(); val modified = readLong()

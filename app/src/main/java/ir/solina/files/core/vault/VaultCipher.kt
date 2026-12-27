@@ -47,6 +47,15 @@ object VaultCipher {
         onBytes: (Long) -> Unit = {},
     ): Long {
         val prefix = ByteArray(PREFIX_SIZE).also(random::nextBytes)
+        require(id.size == ID_SIZE && chunkLog2 in 12..24)
+        if (NativeVaultStream.supported()) return NativeVaultStream.run(input, output, key, id, prefix, chunkLog2, false, alive, onBytes)
+        return encryptJvm(input, output, key, id, prefix, chunkLog2, alive, onBytes)
+    }
+
+    internal fun encryptJvm(
+        input: InputStream, output: OutputStream, key: ByteArray, id: ByteArray, prefix: ByteArray,
+        chunkLog2: Int, alive: () -> Boolean = { true }, onBytes: (Long) -> Unit = {},
+    ): Long {
         val header = header(id, prefix, chunkLog2)
         val chunk = 1 shl chunkLog2
         val source = BufferedInputStream(input, chunk + 1)
@@ -81,18 +90,22 @@ object VaultCipher {
         alive: () -> Boolean = { true },
         onBytes: (Long) -> Unit = {},
     ): Long {
+        if (NativeVaultStream.supported()) return input.use {
+            NativeVaultStream.run(it, output, key, id, ByteArray(0), 0, true, alive, onBytes)
+        }
         val stream = DecryptingStream(input, { key }, id, alive)
         var total = 0L
         stream.use {
             val buf = ByteArray(64 * 1024)
-            while (true) {
-                val n = it.read(buf)
-                if (n < 0) break
-                output.write(buf, 0, n)
-                total += n
-                onBytes(total)
-            }
-            buf.fill(0)
+            try {
+                while (true) {
+                    val n = it.read(buf)
+                    if (n < 0) break
+                    output.write(buf, 0, n)
+                    total += n
+                    onBytes(total)
+                }
+            } finally { buf.fill(0) }
         }
         return total
     }
@@ -121,9 +134,15 @@ object VaultCipher {
 
     private fun readUpTo(input: InputStream, buf: ByteArray, want: Int): Int {
         var n = 0
+        var empty = 0
         while (n < want) {
             val r = input.read(buf, n, want - n)
             if (r < 0) break
+            if (r == 0) {
+                if (++empty >= 16) throw IOException(tr(R.string.files_cipher_failed))
+                continue
+            }
+            empty = 0
             n += r
         }
         return n
@@ -167,6 +186,7 @@ object VaultCipher {
 
         private fun fill(): Boolean {
             if (finished) return false
+            if (index > MAX_CHUNKS) throw VaultDamagedException()
             if (!alive()) throw VaultLockedException()
             val n = readUpTo(source, sealed, sealedSize)
             if (n < TAG_SIZE) throw VaultDamagedException()

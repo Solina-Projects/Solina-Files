@@ -31,8 +31,13 @@ sources=(
     "$core"/text/{TextEncoding,TextPager,TextLiteral,TextBatch}.kt
     "$core"/apk/Il2CppMetadata.kt
     "$core"/archive/PayloadBin.kt
+    "$core"/archive/{ArchiveModels,NativeArchiveTree}.kt
+    "$core"/download/{DownloadJournal,ResumePolicy,NativeDownload}.kt
+    "$core"/remote/{NativeDavListing,RemoteModel,RemoteStreamPump}.kt
+    "$core"/sync/{SyncPlanner,SyncModels,NativeSyncSnapshot,SyncStateStore,FolderSyncEngine}.kt
+    "$core"/vault/{VaultModel,VaultCipher,NativeVaultStream}.kt
 )
-python3 - "$work/R.kt" "${sources[@]}" "$core/fs/FileOperations.kt" "$core/hex/ByteSource.kt" <<'PY'
+python3 - "$work/R.kt" "${sources[@]}" "$core/fs/FileOperations.kt" "$core/hex/ByteSource.kt" "$core/remote/RemoteFileSystem.kt" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -49,7 +54,7 @@ fun tr(id: Int, vararg args: Any?): String = "error $id"
 KT
 cat > "$work/BuildConfig.kt" <<'KT'
 package ir.solina.files
-object BuildConfig { const val NATIVE_TOOLING = true; const val NATIVE_IMAGE = true; const val NATIVE_RENAME = true; const val NATIVE_COPY = true; const val NATIVE_QUEUE = true }
+object BuildConfig { const val NATIVE_TOOLING = true; const val NATIVE_IMAGE = true; const val NATIVE_RENAME = true; const val NATIVE_COPY = true; const val NATIVE_QUEUE = true; const val NATIVE_SYNC = true; const val NATIVE_REMOTE = true }
 KT
 # Only Android's FsUtil link calls are adapted to the host; real FileAccess
 # and staged writes below use actual files. Include an Android-compatible
@@ -90,6 +95,10 @@ s = (core / "hex/ByteSource.kt").read_text()
 (out/"ByteSource.kt").write_text(s[:s.index("object ByteSources {")].replace("import ir.solina.files.core.root.RootManager\n", ""))
 s = (core / "model/Sort.kt").read_text()
 (out/"Sort.kt").write_text("package ir.solina.files.core.model\n" + s[s.index("enum class SortBy"):s.index("object FolderSorts")])
+# The adapter factory links Android and the protocol clients; the real
+# interface and default transfer contract are independent of them.
+s=(core/"remote/RemoteFileSystem.kt").read_text()
+(out/"RemoteFileSystem.kt").write_text(s[:s.index("object RemoteFileSystems")].replace("import ir.solina.files.core.vault.Vault\n","").replace("import ir.solina.files.core.vault.VaultFileSystem\n",""))
 PYHOST
 cat > "$work/Build.kt" <<'KT'
 package android.os
@@ -109,7 +118,11 @@ KT
 java -cp "$KOTLIN_CLASSPATH" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   -no-stdlib -no-reflect -jvm-target 17 -classpath "$KOTLIN_CLASSPATH" -d "$work/tooling.jar" \
   "$work/"*.kt "${sources[@]}" \
-  "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeToolingTest.kt"
+  "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeToolingTest.kt" \
+  "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeTransferBatchTest.kt" \
+  "$root/app/src/androidTest/java/ir/solina/files/core/sync/FolderSyncTest.kt"
 java -Xmx512m -Dsolina.requireNative=true -Djava.library.path="$(dirname "$lib")" \
   -cp "$work/tooling.jar:$KOTLIN_CLASSPATH" org.junit.runner.JUnitCore \
-  ir.solina.files.core.nativebridge.NativeToolingTest
+  ir.solina.files.core.nativebridge.NativeToolingTest \
+  ir.solina.files.core.nativebridge.NativeTransferBatchTest \
+  ir.solina.files.core.sync.FolderSyncTest
