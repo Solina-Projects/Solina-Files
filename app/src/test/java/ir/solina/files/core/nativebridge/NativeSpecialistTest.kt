@@ -12,6 +12,8 @@ import ir.solina.files.core.res.NativeTranslationPlan
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import ir.solina.files.core.compare.*
+import ir.solina.files.core.model.FileItem
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.nio.ByteBuffer
@@ -202,5 +204,28 @@ class NativeSpecialistTest {
             assertEquals(original.count(path),tree.count(path))
         }
         assertNull(DexTree(listOf(DexClass("La//b/X;")),true).plan)
+    }
+
+    @Test fun panelComparisonParity() {
+        native()
+        val random = Random(61)
+        val names = listOf("سلام","a","A",".hidden","😀","\uD800","\uE000","dir","file")
+        fun items() = List(random.nextInt(20)) {
+            val name = names.random(random)
+            FileItem(name,"/test/$name",random.nextBoolean(),0,random.nextLong(-1,5),
+                name.startsWith('.'),random.nextInt(6)!=0,random.nextInt(7)==0)
+        }
+        repeat(1000) { i ->
+            val left = items()
+            val right = items()
+            val hidden = random.nextBoolean()
+            val changes = if (i%7==0) null else List(random.nextInt(30)) {
+                val path = if (i%11==0) "." else names.random(random) + if (random.nextBoolean()) "/sub/file" else ""
+                ArchiveEntryDiff(path,EntryDiff.entries.random(random),0,0)
+            }
+            val expected = PanelComparison.jvmRows(left,right,hidden,changes)
+            assertEquals(expected,PanelComparison.nativeRows(left,right,hidden,changes))
+            assertEquals(expected,PanelComparison.rows(left,right,hidden,changes))
+        }
     }
 }

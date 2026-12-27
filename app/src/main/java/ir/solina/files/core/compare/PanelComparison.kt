@@ -21,6 +21,62 @@ internal object PanelComparison {
         source: List<FileItem>, target: List<FileItem>, showHidden: Boolean,
         results: List<ArchiveEntryDiff>?,
     ): List<PanelRow> {
+        if (ir.solina.files.BuildConfig.NATIVE_COMPARE)
+            nativeRows(source,target,showHidden,results)?.let { return it }
+        return jvmRows(source,target,showHidden,results)
+    }
+
+    internal fun nativeRows(source: List<FileItem>, target: List<FileItem>, showHidden: Boolean,
+        results: List<ArchiveEntryDiff>?): List<PanelRow>? {
+        val n = source.size.toLong() + target.size
+        val changes = results.orEmpty()
+        if (n > 200_000 || changes.size > 200_000) return null
+        val units = source.sumOf { it.name.length.toLong() } + target.sumOf { it.name.length.toLong() } +
+            changes.sumOf { it.path.length.toLong() }
+        if (units > 4_000_000) return null
+        val buf = java.nio.ByteBuffer.allocate((13 + n*13 + changes.size*5 + units*2).toInt())
+        fun text(value: String) {
+            buf.putInt(value.length)
+            for (c in value) buf.putChar(c)
+        }
+        buf.put(((if (showHidden) 1 else 0) + (if (results == null) 2 else 0)).toByte())
+        for (items in listOf(source,target)) {
+            buf.putInt(items.size)
+            for (item in items) {
+                text(item.name)
+                var flags = if (item.isHidden) 1 else 0
+                if (!item.canRead || item.isSymlink) flags = flags or 2
+                if (item.isDirectory) flags = flags or 4
+                buf.put(flags.toByte()).putLong(item.lastModified)
+            }
+        }
+        buf.putInt(changes.size)
+        for (change in changes) {
+            text(change.path)
+            buf.put(change.diff.ordinal.toByte())
+        }
+        val raw = ir.solina.files.core.nativebridge.NativeBridge.tryToolBytes(61,buf.array()) ?: return null
+        if (raw.size % 9 != 0 || raw.size/9 > n) return null
+        val input = java.nio.ByteBuffer.wrap(raw)
+        var previous: String? = null
+        val rows = ArrayList<PanelRow>(raw.size/9)
+        while (input.hasRemaining()) {
+            val i = input.int
+            val j = input.int
+            if (i !in -1 until source.size || j !in -1 until target.size || i == -1 && j == -1) return null
+            val a = source.getOrNull(i)
+            val b = target.getOrNull(j)
+            val status = PanelStatus.entries.getOrNull(input.get().toInt()) ?: return null
+            val row = PanelRow(a,b,status)
+            if (a != null && b != null && a.name != b.name || previous?.let { it >= row.name } == true) return null
+            previous = row.name
+            rows += row
+        }
+        return rows
+    }
+
+    internal fun jvmRows(source: List<FileItem>, target: List<FileItem>, showHidden: Boolean,
+        results: List<ArchiveEntryDiff>?): List<PanelRow> {
         val left = source.associateBy { it.name }
         val right = target.associateBy { it.name }
         val changes = HashMap<String, EntryDiff>()
