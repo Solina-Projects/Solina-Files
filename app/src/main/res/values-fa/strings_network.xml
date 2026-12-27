@@ -123,6 +123,7 @@
     <string name="remote_storage_gone">این حافظه دیگر وجود ندارد</string>
     <string name="remote_not_on_storage_item">\u200F\u200E%1$s\u200E: روی حافظه شبکه نیست</string>
     <string name="remote_copied_not_removed">کپی شد، اما نسخه اصلی حذف نشد</string>
+    <string name="remote_move_safe_delete_unsupported">این حافظه نمی‌تواند پوشه‌های خالی را هنگام جابه‌جایی به‌صورت امن حذف کند. به‌جای جابه‌جایی، پوشه را کپی کنید.</string>
     <string name="share_title">اشتراک‌گذاری با Wi-Fi</string>
     <string name="share_this_phone">این گوشی در شبکه: \u200E%1$s\u200E</string>
     <string name="share_not_on_wifi">به Wi-Fi متصل نیستید — به یک شبکه وصل شوید یا نقطه اتصال را روشن کنید</string>

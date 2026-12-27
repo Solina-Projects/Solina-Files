@@ -54,35 +54,19 @@ object ArchiveVolumes {
         val old = rarOld.matchEntire(file.name)
         val zip = zipOld.matchEntire(file.name)
         val base = baseName(file) ?: file.name
-        val stem = base.dropLast(4)
         val isRar = base.endsWith(".rar", true)
         val isZip = base.endsWith(".zip", true)
         if (raw == null && modern == null && old == null && zip == null && !isRar && !isZip)
             return Resolved(file, access, listOf(file))
         val siblings = file.parentFile?.listFiles().orEmpty()
-        val pattern = when {
-            raw != null -> numbered
-            modern != null -> rarNew
-            isRar -> rarOld
-            isZip -> zipOld
-            else -> return Resolved(file, access, listOf(file))
-        }
-        val matches = siblings.mapNotNull { f ->
-            val m = pattern.matchEntire(f.name) ?: return@mapNotNull null
-            val key = if (raw != null) "${m.groupValues[1]}.${m.groupValues[2]}" else m.groupValues[1]
-            if (!key.equals(if (raw != null) base else stem, true)) return@mapNotNull null
-            (m.groupValues.last().toIntOrNull() ?: missing(f.name)) to f
-        }.sortedBy { it.first }
-        if (matches.isEmpty() && !isVolumePart(file.name) && (!isRar || access === LocalFileAccess && file.canRead()))
-            return Resolved(file, access, listOf(file))
-        val start = if (pattern === rarOld) 0 else 1
-        if (matches.size > 9999 || matches.withIndex().any { (i, p) -> p.first != start + i }) missing(base)
-        if (matches.isEmpty() && isVolumePart(file.name)) missing(base)
-        val diskZip = raw == null && isZip && matches.isNotEmpty()
-        val parts = if (raw != null || modern != null) matches.map { it.second } else {
-            val first = siblings.filter { it.name.equals(base, true) }.singleOrNull() ?: if (matches.isEmpty()) file else missing(base)
-            if (diskZip) matches.map { it.second } + first else listOf(first) + matches.map { it.second }
-        }
+        val native = if (access === LocalFileAccess && file.canRead()) NativeArchiveVolumes.plan(file, siblings) else null
+        val (parts, diskZip) = if (native != null) {
+            when (native.kind) {
+                0 -> missing(base)
+                1 -> return Resolved(file, access, listOf(file))
+                else -> native.parts to (native.kind == 4)
+            }
+        } else legacyParts(file, access, siblings) ?: return Resolved(file, access, listOf(file))
         if (parts.isEmpty() || parts.any { !it.isFile || access.isSymlink(it) }) missing(base)
         if (raw == null && access === LocalFileAccess && parts.all { it.canRead() })
             return Resolved(if (diskZip) parts.last() else parts.first(), access, parts, splitZip = if (diskZip) parts else emptyList())
@@ -91,6 +75,11 @@ object ArchiveVolumes {
         val output = File(temp, if (raw != null) base else if (diskZip) parts.last().name else parts.first().name)
         val stamps = parts.map { it.length() to it.lastModified() }
         try {
+            if (raw != null && access === LocalFileAccess &&
+                NativeArchiveVolumes.join(parts, output, ArchiveWalk.MAX_TOTAL, { job?.ensureActive() })) {
+                if (parts.map { it.length() to it.lastModified() } != stamps) throw IOException(tr(R.string.archive_unsafe_or_damaged))
+                return Resolved(output, LocalFileAccess, parts, temp)
+            }
             var total = 0L
             val buf = ByteArray(65536)
             for (p in parts) {
@@ -114,6 +103,39 @@ object ArchiveVolumes {
             temp.deleteRecursively()
             throw e
         }
+    }
+
+    private fun legacyParts(file: File, access: FileAccess, siblings: Array<out File>): Pair<List<File>, Boolean>? {
+        val raw = numbered.matchEntire(file.name)
+        val modern = rarNew.matchEntire(file.name)
+        val base = baseName(file) ?: file.name
+        val stem = base.dropLast(4)
+        val isRar = base.endsWith(".rar", true)
+        val isZip = base.endsWith(".zip", true)
+        val pattern = when {
+            raw != null -> numbered
+            modern != null -> rarNew
+            isRar -> rarOld
+            isZip -> zipOld
+            else -> return null
+        }
+        val matches = siblings.mapNotNull { f ->
+            val m = pattern.matchEntire(f.name) ?: return@mapNotNull null
+            val key = if (raw != null) "${m.groupValues[1]}.${m.groupValues[2]}" else m.groupValues[1]
+            if (!key.equals(if (raw != null) base else stem, true)) return@mapNotNull null
+            (m.groupValues.last().toIntOrNull() ?: missing(f.name)) to f
+        }.sortedBy { it.first }
+        if (matches.isEmpty() && !isVolumePart(file.name) && (!isRar || access === LocalFileAccess && file.canRead()))
+            return null
+        val start = if (pattern === rarOld) 0 else 1
+        if (matches.size > 9999 || matches.withIndex().any { (i, p) -> p.first != start + i }) missing(base)
+        if (matches.isEmpty() && isVolumePart(file.name)) missing(base)
+        val diskZip = raw == null && isZip && matches.isNotEmpty()
+        val parts = if (raw != null || modern != null) matches.map { it.second } else {
+            val first = siblings.filter { it.name.equals(base, true) }.singleOrNull() ?: if (matches.isEmpty()) file else missing(base)
+            if (diskZip) matches.map { it.second } + first else listOf(first) + matches.map { it.second }
+        }
+        return parts to diskZip
     }
 
     private fun File.outputStream(append: Boolean) = java.io.FileOutputStream(this, append)

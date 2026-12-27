@@ -195,6 +195,8 @@ class SmbFileSystem(private val c: RemoteConnection) : RemoteFileSystem {
         smb { share.mkdir(inner) }
     }
 
+    override val nonRecursiveDirectoryDelete: Boolean get() = true
+
     override fun delete(path: String, recursive: Boolean) {
         val (share, inner) = fileIn(path)
         smb {

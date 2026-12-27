@@ -23,7 +23,7 @@ sources=(
     "$core"/pdf/{PdfFilters,PdfLexer,PdfObjects,PdfNativeObjects,PdfNativeIndex,PdfFile,PdfWriter,PdfSecurity,PdfPageTree,PdfMerger}.kt
     "$core"/pdf/view/{PdfBidiOrder,PdfSearch,PdfTextLayout,PdfDocument,Pdfium}.kt
     "$core"/docs/{OfficePreview,SvgPathCodec,JsonTool,JsonNative}.kt
-    "$core"/fs/{FileAccess,StagedWrite,TransferQueue,QueueCodec,DropRules,TransferControl,VerifiedCopy}.kt
+    "$core"/fs/{FileAccess,StagedWrite,TransferQueue,QueueCodec,DropRules,TransferControl,VerifiedCopy,MoveInventory}.kt
     "$core"/compare/{TextDiffEngine,ArchiveDiffEngine}.kt
     "$core"/dex/{SmaliFlow,SmaliFlowNative,SmaliOutline,SmaliRefs,SmaliText,NativeDexIndex}.kt
     "$core"/res/{AxmlDecoder,NativeArscIndex}.kt
@@ -31,9 +31,9 @@ sources=(
     "$core"/text/{TextEncoding,TextPager,TextLiteral,TextBatch}.kt
     "$core"/apk/Il2CppMetadata.kt
     "$core"/archive/PayloadBin.kt
-    "$core"/archive/{ArchiveModels,NativeArchiveTree,NativeZipEdit}.kt
-    "$core"/download/{DownloadJournal,ResumePolicy,NativeDownload}.kt
-    "$core"/remote/{NativeDavListing,RemoteModel,RemoteStreamPump}.kt
+    "$core"/archive/{ArchiveModels,NativeArchiveTree,NativeZipEdit,ArchiveVolumes,NativeArchiveVolumes}.kt
+    "$core"/download/{DownloadJournal,ResumePolicy,NativeDownload,PublicationIntegrity}.kt
+    "$core"/remote/{NativeDavListing,RemoteModel,RemoteStreamPump,NativeRemoteInventory,RemoteMoveInventory,RemoteTransfers,RemoteSessions,RemoteUri}.kt
     "$core"/sync/{SyncPlanner,SyncModels,NativeSyncSnapshot,SyncStateStore,FolderSyncEngine}.kt
     "$core"/vault/{VaultModel,VaultCipher,NativeVaultStream}.kt
 )
@@ -54,7 +54,7 @@ fun tr(id: Int, vararg args: Any?): String = "error $id"
 KT
 cat > "$work/BuildConfig.kt" <<'KT'
 package ir.solina.files
-object BuildConfig { const val NATIVE_TOOLING = true; const val NATIVE_IMAGE = true; const val NATIVE_RENAME = true; const val NATIVE_COPY = true; const val NATIVE_QUEUE = true; const val NATIVE_SYNC = true; const val NATIVE_REMOTE = true }
+object BuildConfig { const val NATIVE_TOOLING = true; const val NATIVE_IMAGE = true; const val NATIVE_RENAME = true; const val NATIVE_COPY = true; const val NATIVE_MOVE = true; const val NATIVE_QUEUE = true; const val NATIVE_SYNC = true; const val NATIVE_REMOTE = true }
 KT
 # Only Android's FsUtil link calls are adapted to the host; real FileAccess
 # and staged writes below use actual files. Include an Android-compatible
@@ -87,6 +87,9 @@ python3 - "$work" "$core" <<'PYHOST'
 from pathlib import Path
 import sys
 out, core = map(Path, sys.argv[1:])
+import re
+limit = re.search(r"const val MAX_TOTAL = [^\n]+", (core / "archive/ArchiveWalk.kt").read_text()).group(0)
+(out/"ArchiveWalk.kt").write_text("package ir.solina.files.core.archive\nobject ArchiveWalk { " + limit + " }\n")
 s = (core / "fs/FileOperations.kt").read_text()
 a=s.index("    fun validateName(")
 b=s.index("    suspend fun mkdir(", a)
@@ -98,7 +101,12 @@ s = (core / "model/Sort.kt").read_text()
 # The adapter factory links Android and the protocol clients; the real
 # interface and default transfer contract are independent of them.
 s=(core/"remote/RemoteFileSystem.kt").read_text()
-(out/"RemoteFileSystem.kt").write_text(s[:s.index("object RemoteFileSystems")].replace("import ir.solina.files.core.vault.Vault\n","").replace("import ir.solina.files.core.vault.VaultFileSystem\n",""))
+(out/"RemoteFileSystem.kt").write_text(s[:s.index("object RemoteFileSystems")].replace("import ir.solina.files.core.vault.Vault\n","").replace("import ir.solina.files.core.vault.VaultFileSystem\n","") +
+    "object RemoteFileSystems { fun create(connection: RemoteConnection): RemoteFileSystem = error(\"Inject a host test adapter\") }\n")
+# Use the actual pure helpers for the end-to-end remote transfer tests.
+s=(core/"fs/FsUtil.kt").read_text()
+fs_stub=out/"FsUtil.kt"
+fs_stub.write_text(fs_stub.read_text().rstrip().removesuffix("}") + s[s.index("    fun deleteRecursively("):s.index("    fun copyTree(")] + "}\n")
 PYHOST
 cat > "$work/Build.kt" <<'KT'
 package android.os
@@ -121,10 +129,12 @@ java -cp "$KOTLIN_CLASSPATH" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeToolingTest.kt" \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeTransferBatchTest.kt" \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeArchiveDexResourceTest.kt" \
+  "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeInventoryVolumeTest.kt" \
   "$root/app/src/androidTest/java/ir/solina/files/core/sync/FolderSyncTest.kt"
 java -Xmx512m -Dsolina.requireNative=true -Djava.library.path="$(dirname "$lib")" \
   -cp "$work/tooling.jar:$KOTLIN_CLASSPATH" org.junit.runner.JUnitCore \
   ir.solina.files.core.nativebridge.NativeToolingTest \
   ir.solina.files.core.nativebridge.NativeTransferBatchTest \
   ir.solina.files.core.nativebridge.NativeArchiveDexResourceTest \
+  ir.solina.files.core.nativebridge.NativeInventoryVolumeTest \
   ir.solina.files.core.sync.FolderSyncTest

@@ -73,6 +73,7 @@ object RemotePaths {
     }
 
     fun checkedListing(dir: String, entries: List<RemoteEntry>): List<RemoteEntry> {
+        if (NativeRemoteInventory.listing(dir, entries) == true) return entries
         val base = normalize(dir)
         val seen = HashSet<String>()
         var chars = 0L

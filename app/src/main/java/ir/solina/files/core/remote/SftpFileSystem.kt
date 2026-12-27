@@ -146,6 +146,8 @@ class SftpFileSystem(private val connection: RemoteConnection) : RemoteFileSyste
 
     override fun mkdir(path: String) = client().mkdir(RemotePaths.commandPath(path))
 
+    override val nonRecursiveDirectoryDelete: Boolean get() = true
+
     override fun delete(path: String, recursive: Boolean) {
         val p = RemotePaths.commandPath(path)
         val entry = stat(p)

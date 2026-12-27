@@ -28,6 +28,8 @@ class VaultFileSystem(private val store: VaultStore) : RemoteFileSystem {
 
     override fun mkdir(path: String) = store.mkdir(path)
 
+    override val nonRecursiveDirectoryDelete: Boolean get() = true
+
     override fun delete(path: String, recursive: Boolean) = store.delete(path, recursive)
 
     override fun rename(from: String, to: String) = store.rename(from, to)

@@ -37,6 +37,16 @@ object NativeBridge {
         null
     }
 
+    private external fun moveInventoryVersion(): Int
+    private external fun captureMoveInventory(path: String, active: Runnable): ByteArray?
+    private external fun removeMoveInventory(path: String, packet: ByteArray, verify: java.util.function.Predicate<String>): Boolean
+    internal fun supportsMoveInventory(): Boolean = if (!ensureLoaded()) false else try {
+        moveInventoryVersion() == 1
+    } catch (_: UnsatisfiedLinkError) { false }
+    internal fun snapshotMoveInventory(path: String, active: Runnable): ByteArray? = captureMoveInventory(path, active)
+    internal fun cleanMoveInventory(path: String, packet: ByteArray, verify: java.util.function.Predicate<String>): Boolean =
+        removeMoveInventory(path, packet, verify)
+
     private external fun dexScan(path: String, names: Array<String>, mode: Int, query: CharArray, sensitive: Boolean, expected: LongArray): ByteArray?
     internal fun tryDexScan(path: String, names: Array<String>, mode: Int, query: CharArray, sensitive: Boolean, expected: LongArray): ByteArray? =
         if (!ensureLoaded()) null else try { dexScan(path, names, mode, query, sensitive, expected) } catch (_: UnsatisfiedLinkError) { null }

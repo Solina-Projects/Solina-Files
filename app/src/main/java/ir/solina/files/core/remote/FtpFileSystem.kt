@@ -175,6 +175,8 @@ class FtpFileSystem(private val connection: RemoteConnection) : RemoteFileSystem
         }
     }
 
+    override val nonRecursiveDirectoryDelete: Boolean get() = true
+
     override fun delete(path: String, recursive: Boolean) {
         val p = RemotePaths.commandPath(path)
         val entry = stat(p)

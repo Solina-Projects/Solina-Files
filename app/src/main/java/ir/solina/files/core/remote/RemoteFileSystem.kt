@@ -45,6 +45,9 @@ interface RemoteFileSystem : Closeable {
 
     fun delete(path: String, recursive: Boolean)
 
+    /** True only where the server can reject deletion of a nonempty directory. */
+    val nonRecursiveDirectoryDelete: Boolean get() = false
+
     /** True only when the protocol rename contract rejects an existing destination. */
     val syncNoReplaceRename: Boolean get() = false
 

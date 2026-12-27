@@ -127,6 +127,7 @@
     <string name="remote_storage_gone">Это хранилище больше не существует</string>
     <string name="remote_not_on_storage_item">%1$s: не в сетевом хранилище</string>
     <string name="remote_copied_not_removed">Скопировано, но не удалось удалить оригинал</string>
+    <string name="remote_move_safe_delete_unsupported">Это хранилище не поддерживает безопасное удаление пустых папок при перемещении. Вместо перемещения скопируйте папку.</string>
     <string name="share_title">Доступ по Wi-Fi</string>
     <string name="share_this_phone">Этот телефон в сети: %1$s</string>
     <string name="share_not_on_wifi">Нет подключения к Wi-Fi — подключитесь к сети или включите точку доступа</string>

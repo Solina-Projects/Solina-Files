@@ -5,6 +5,7 @@ mod seven;
 mod trash;
 mod rename;
 mod moving;
+mod move_inventory;
 mod copy;
 mod copy_tree;
 mod queue;
@@ -15,12 +16,14 @@ mod sync_snapshot;
 mod download_record;
 mod webdav_listing;
 mod archive_tree;
+mod archive_volumes;
 mod zip_edit;
 mod dex_index;
 mod arsc_index;
 mod vault_stream;
 mod sync_record;
 mod remote_stream;
+mod remote_inventory;
 mod image_preview;
 mod explorer_order;
 mod duplicates;
@@ -1481,4 +1484,43 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_dexId
     let Ok(out)=env.new_long_array(7) else{return std::ptr::null_mut();};
     if env.set_long_array_region(&out,0,&stamp).is_err(){return std::ptr::null_mut();}
     out.into_raw()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_moveInventoryVersion(
+    _env: JNIEnv, _this: JObject,
+)->jint{1}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_captureMoveInventory(
+    mut env:JNIEnv,_this:JObject,path:JString,active:JObject,
+)->jbyteArray{
+    let Some(path)=java_string(&mut env,&path) else{return null_bytes();};
+    let Ok(class)=env.get_object_class(&active) else{return null_bytes();};
+    let Ok(check)=env.get_method_id(&class,"run","()V") else{return null_bytes();};
+    let result=move_inventory::capture(path.as_ref(),||{
+        unsafe{env.call_method_unchecked(&active,check,ReturnType::Primitive(Primitive::Void),&[])}
+            .map(|_|()).map_err(|_|io::ErrorKind::Interrupted.into())
+    });
+    if env.exception_check().unwrap_or(true){return null_bytes();}
+    match result {Ok(b)=>to_java(&mut env,&b),Err(_)=>null_bytes()}
+}
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_removeMoveInventory(
+    mut env:JNIEnv,_this:JObject,path:JString,packet:JByteArray,verify:JObject,
+)->jboolean{
+    let Some(path)=java_string(&mut env,&path) else{return JNI_FALSE;};
+    if !matches!(env.get_array_length(&packet),Ok(1..=16_777_216)){return JNI_FALSE;}
+    let Ok(packet)=env.convert_byte_array(&packet) else{return JNI_FALSE;};
+    let Ok(class)=env.get_object_class(&verify) else{return JNI_FALSE;};
+    let Ok(test)=env.get_method_id(&class,"test","(Ljava/lang/Object;)Z") else{return JNI_FALSE;};
+    let result=move_inventory::remove(path.as_ref(),&packet,|rel|{
+        let value=env.new_string(rel).map_err(|_|io::ErrorKind::Interrupted)?;
+        let obj=JObject::from(value);
+        let ok=unsafe{env.call_method_unchecked(&verify,test,ReturnType::Primitive(Primitive::Boolean),&[JValue::Object(&obj).as_jni()])}
+            .and_then(|v|v.z());
+        let _=env.delete_local_ref(obj);
+        ok.map_err(|_|io::ErrorKind::Interrupted.into())
+    });
+    if result.is_ok(){JNI_TRUE}else{JNI_FALSE}
 }

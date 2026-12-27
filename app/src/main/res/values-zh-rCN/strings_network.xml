@@ -121,6 +121,7 @@
     <string name="remote_storage_gone">此存储已不存在</string>
     <string name="remote_not_on_storage_item">%1$s：不在网络存储中</string>
     <string name="remote_copied_not_removed">已复制，但无法删除原文件</string>
+    <string name="remote_move_safe_delete_unsupported">此存储不支持在移动时安全删除空文件夹。请改为复制文件夹。</string>
     <string name="share_title">Wi-Fi 共享</string>
     <string name="share_this_phone">本机网络地址：%1$s</string>
     <string name="share_not_on_wifi">未连接 Wi-Fi，请连接网络或开启热点</string>

@@ -44,7 +44,9 @@ object RemoteTransfers {
         var totalBytes = 0L
         var totalFiles = 0
         for (s in sources) {
-            val (b, f) = measure(s, sessions)
+            val (b, f) = measure(s, sessions) { ensureActive() }
+            if (b < 0 || f < 0 || b > Long.MAX_VALUE - totalBytes || f > Int.MAX_VALUE - totalFiles)
+                throw IOException(tr(R.string.remote_stream_invalid))
             totalBytes += b
             totalFiles += f
         }
@@ -108,9 +110,12 @@ object RemoteTransfers {
             is Place.Local -> throw IllegalArgumentException("Local copies go through FileOperations")
             is Place.Remote -> sessions.use(to.connectionId) { fs ->
                 val target = remoteTarget(fs, to.dir, s.name, s.isDirectory, conflict) ?: return@use null
-                val inventory = if (move) MoveInventory().apply { capture(s.file) } else null
+                val inventory = if (move) MoveInventory().apply { capture(s.file) { progress.check() } } else null
                 upload(fs, s.file, target, progress)
-                if (inventory != null && !inventory.removeUnchanged()) throw IOException(tr(R.string.remote_copied_not_removed))
+                if (inventory != null && !inventory.removeUnchanged { file ->
+                    val dst = if (file == s.file) target else RemotePaths.join(target, file.relativeTo(s.file).invariantSeparatorsPath)
+                    RemoteMoveInventory.matchesLocal(fs, file, dst) { progress.check() }
+                }) throw IOException(tr(R.string.remote_copied_not_removed))
                 RemoteUri.of(to.connectionId, target)
             }
         }
@@ -118,14 +123,19 @@ object RemoteTransfers {
             is Place.Local -> {
                 val target = localTarget(File(to.dir), s.name, s.isDirectory, conflict)
                 if (target == null) null else {
-                    sessions.use(s.id) { fs -> download(fs, s.path, s.isDirectory, s.size, target, progress) }
-                    if (move) sessions.use(s.id) { fs -> fs.delete(s.path, recursive = s.isDirectory) }
+                    sessions.use(s.id) { fs ->
+                        val inventory = if (move) RemoteMoveInventory.capture(fs, s.path, s.isDirectory, s.size) { progress.check() } else null
+                        download(fs, s.path, s.isDirectory, s.size, target, progress)
+                        inventory?.remove(fs, target) { progress.check() }
+                    }
                     target.path
                 }
             }
             is Place.Remote -> when {
                 move && s.id == to.connectionId && RemotePaths.parent(s.path) == RemotePaths.normalize(to.dir) -> null
                 move && s.id == to.connectionId -> sessions.use(s.id) { fs ->
+                    val dir = RemotePaths.normalize(to.dir)
+                    if (s.isDirectory && (dir == s.path || dir.startsWith("${s.path}/"))) throw IOException(tr(R.string.remote_unsafe_listing))
                     val target = remoteTarget(fs, to.dir, s.name, s.isDirectory, conflict) ?: return@use null
                     fs.rename(s.path, target)
                     progress.fileDone(s.name, s.size)
@@ -145,16 +155,23 @@ object RemoteTransfers {
         tempDir: File,
         progress: Progress,
     ): String? {
-        val tmp = File(tempDir, "transfer-${System.nanoTime()}").apply { mkdirs() }
+        if (!RemotePaths.validChild(s.name)) throw IOException(tr(R.string.remote_unsafe_listing))
+        val tmp = File(tempDir, "transfer-${java.util.UUID.randomUUID()}")
+        if (!tmp.mkdir()) throw IOException(tmp.path)
         try {
             val local = File(tmp, s.name)
-            sessions.use(s.id) { fs -> download(fs, s.path, s.isDirectory, s.size, local, progress.silent()) }
+            val inventory = sessions.use(s.id) { fs ->
+                val captured = if (move) RemoteMoveInventory.capture(fs, s.path, s.isDirectory, s.size) { progress.check() } else null
+                download(fs, s.path, s.isDirectory, s.size, local, progress.silent())
+                captured
+            }
             val created = sessions.use(to.connectionId) { fs ->
                 val target = remoteTarget(fs, to.dir, s.name, s.isDirectory, conflict) ?: return@use null
                 upload(fs, local, target, progress)
+                inventory?.verifyTarget(fs, local, target) { progress.check() }
                 RemoteUri.of(to.connectionId, target)
             }
-            if (move && created != null) sessions.use(s.id) { fs -> fs.delete(s.path, recursive = s.isDirectory) }
+            if (inventory != null && created != null) sessions.use(s.id) { fs -> inventory.remove(fs, local) { progress.check() } }
             return created
         } finally {
             FsUtil.deleteRecursively(tmp)
@@ -162,7 +179,8 @@ object RemoteTransfers {
     }
 
     private fun remoteTarget(fs: RemoteFileSystem, dir: String, name: String, isDirectory: Boolean, conflict: Conflict): String? {
-        val taken = fs.list(dir).mapTo(HashSet()) { it.name }
+        if (!RemotePaths.validChild(name)) throw IOException(tr(R.string.remote_unsafe_listing))
+        val taken = RemotePaths.checkedListing(dir, fs.list(dir)).mapTo(HashSet()) { it.name }
         if (name !in taken) return RemotePaths.join(dir, name)
         return when (conflict) {
             Conflict.SKIP -> null
@@ -172,6 +190,7 @@ object RemoteTransfers {
     }
 
     private fun localTarget(dir: File, name: String, isDirectory: Boolean, conflict: Conflict): File? {
+        if (!RemotePaths.validChild(name)) throw IOException(tr(R.string.remote_unsafe_listing))
         val target = File(dir, name)
         if (!target.exists()) return target
         return when (conflict) {
@@ -188,7 +207,7 @@ object RemoteTransfers {
                 "${src.name}: ${tr(R.string.files_list_unreadable)}"
             }
             if (fs.stat(target)?.isDirectory != true) fs.mkdir(target)
-            children.forEach { upload(fs, it, RemotePaths.join(target, it.name), progress) }
+            children.forEach { upload(fs, it, RemotePaths.checkedChild(target, it.name), progress) }
         } else {
             src.inputStream().use { input -> fs.upload(input, target) { n -> progress.bytes(src.name, n) } }
             progress.fileDone(src.name, src.length())
@@ -222,30 +241,20 @@ object RemoteTransfers {
         }
     }
 
-    private suspend fun measure(s: Source, sessions: RemoteSessions): Pair<Long, Int> = when (s) {
+    private suspend fun measure(s: Source, sessions: RemoteSessions, active: () -> Unit): Pair<Long, Int> = when (s) {
         is Source.Local -> if (s.file.isDirectory) {
-            s.file.walkTopDown().onEnter { !FsUtil.isSymlink(it) }.filter { it.isFile }.fold(0L to 0) { (b, f), file -> (b + file.length()) to (f + 1) }
+            s.file.walkTopDown().onEnter { active(); !FsUtil.isSymlink(it) }.filter { it.isFile }.fold(0L to 0) { (b, f), file ->
+                active()
+                val size = file.length()
+                if (size < 0 || size > Long.MAX_VALUE - b || f == Int.MAX_VALUE) throw IOException(tr(R.string.remote_stream_invalid))
+                (b + size) to (f + 1)
+            }
         } else {
             s.file.length() to 1
         }
-        is Source.Remote -> if (s.isDirectory) sessions.read(s.id) { fs -> measureRemote(fs, s.path) } else s.size.coerceAtLeast(0) to 1
-    }
-
-    private fun measureRemote(fs: RemoteFileSystem, path: String): Pair<Long, Int> {
-        var bytes = 0L
-        var files = 0
-        for (e in RemotePaths.checkedListing(path, fs.list(path))) {
-            if (e.isSymlink || e.isSpecial) throw IOException(e.path)
-            if (e.isDirectory) {
-                val (b, f) = measureRemote(fs, e.path)
-                bytes += b
-                files += f
-            } else {
-                bytes += e.size.coerceAtLeast(0)
-                files++
-            }
-        }
-        return bytes to files
+        is Source.Remote -> if (s.isDirectory) sessions.read(s.id) { fs ->
+            RemoteMoveInventory.capture(fs, s.path, true, s.size, requireSafeDelete = false, active = active).counts()
+        } else s.size.coerceAtLeast(0) to 1
     }
 
     private sealed interface Source {

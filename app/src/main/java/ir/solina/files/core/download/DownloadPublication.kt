@@ -15,8 +15,6 @@ import ir.solina.files.core.nativebridge.NativeBridge
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.io.InputStream
-import java.security.MessageDigest
 
 /** The private part stays intact until a verified public copy is durable and recorded. */
 internal class DownloadPublication(private val context: Context, directory: File) {
@@ -78,16 +76,16 @@ internal class DownloadPublication(private val context: Context, directory: File
         if (!row.pending) {
             // Previous publication may have succeeded before DONE was recorded.
             // Never reopen a public row for writing.
-            if (!matches(resolver.openInputStream(uri), checkpoint, active)) throw IOException("published download changed")
+            if (!PublicationIntegrity.matches(resolver.openInputStream(uri), checkpoint, active)) throw IOException("published download changed")
             return current.copy(fileName = row.name)
         }
         active()
         val pfd = resolver.openFileDescriptor(uri, "rwt") ?: throw IOException("download destination")
         ParcelFileDescriptor.AutoCloseOutputStream(pfd).use { output ->
-            journal.part.inputStream().use { input -> copy(input, output, active) }
+            journal.part.inputStream().use { input -> PublicationIntegrity.copy(input, output, checkpoint, active) }
             output.fd.sync()
         }
-        if (!matches(resolver.openInputStream(uri), checkpoint, active)) throw IOException("publication integrity")
+        if (!PublicationIntegrity.matches(resolver.openInputStream(uri), checkpoint, active)) throw IOException("publication integrity")
         active()
         if (!mediaRow(uri).pending) throw IOException("download destination changed")
         if (resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null) != 1)
@@ -108,19 +106,19 @@ internal class DownloadPublication(private val context: Context, directory: File
         val previous = current.destPath?.let(::File)
         if (previous != null) {
             if (!valid(previous)) throw IOException("download destination")
-            if (!staging.exists() && previous.exists() && matches(previous.inputStream(), checkpoint, active))
+            if (!staging.exists() && previous.exists() && PublicationIntegrity.matches(previous.inputStream(), checkpoint, active))
                 return current.copy(fileName = previous.name)
         }
-        if (!staging.exists() || !matches(staging.inputStream(), checkpoint, active)) {
+        if (!staging.exists() || !PublicationIntegrity.matches(staging.inputStream(), checkpoint, active)) {
             if (staging.exists() && !staging.delete()) throw IOException("download staging")
             val fd = Os.open(staging.path, OsConstants.O_WRONLY or OsConstants.O_CREAT or
                 OsConstants.O_EXCL or OsConstants.O_NOFOLLOW, 0x1b6)
             FileOutputStream(fd).use { output ->
-                journal.part.inputStream().use { input -> copy(input, output, active) }
+                journal.part.inputStream().use { input -> PublicationIntegrity.copy(input, output, checkpoint, active) }
                 output.fd.sync()
             }
         }
-        if (!matches(staging.inputStream(), checkpoint, active)) throw IOException("publication integrity")
+        if (!PublicationIntegrity.matches(staging.inputStream(), checkpoint, active)) throw IOException("publication integrity")
         val requested = current.fileName
         // Every competing name is preserved, including a late name collision.
         val base = requested.substringBeforeLast('.', requested)
@@ -151,34 +149,6 @@ internal class DownloadPublication(private val context: Context, directory: File
         } else {
             val part = File(directory, ".solina-download-${item.id}.part")
             if (part.canonicalFile == part.absoluteFile && part.isFile) part.delete()
-        }
-    }
-
-    private fun copy(input: InputStream, output: java.io.OutputStream, active: () -> Unit) {
-        val buffer = ByteArray(64 * 1024)
-        while (true) {
-            active()
-            val n = input.read(buffer)
-            if (n < 0) break
-            if (n > 0) output.write(buffer, 0, n)
-        }
-    }
-
-    private fun matches(input: InputStream?, expected: DownloadCheckpoint, active: () -> Unit): Boolean {
-        if (input == null) return false
-        return input.use {
-            val digest = MessageDigest.getInstance("SHA-256")
-            val buffer = ByteArray(64 * 1024)
-            var remaining = expected.offset
-            while (true) {
-                active()
-                val n = it.read(buffer)
-                if (n < 0) break
-                if (n.toLong() > remaining) return@use false
-                digest.update(buffer, 0, n)
-                remaining -= n
-            }
-            remaining == 0L && ResumePolicy.sha(digest.digest()) == expected.sha256
         }
     }
 

@@ -123,6 +123,7 @@
     <string name="remote_storage_gone">This storage no longer exists</string>
     <string name="remote_not_on_storage_item">%1$s: not on a network storage</string>
     <string name="remote_copied_not_removed">Copied, but couldn\'t remove the original</string>
+    <string name="remote_move_safe_delete_unsupported">This storage cannot safely remove empty folders during a move. Copy the folder instead.</string>
     <string name="share_title">Wi-Fi sharing</string>
     <string name="share_this_phone">This phone on the network: %1$s</string>
     <string name="share_not_on_wifi">Not on Wi-Fi — connect to one, or turn on the hotspot</string>
