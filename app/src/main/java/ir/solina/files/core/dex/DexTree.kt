@@ -7,7 +7,8 @@ sealed interface DexNode {
 
 data class DexCrumb(val path: String, val label: String)
 
-class DexTree(classes: List<DexClass>) {
+class DexTree(classes: List<DexClass>, native: Boolean = ir.solina.files.BuildConfig.NATIVE_TOOLING) {
+    internal val plan = if (native) PackagePlan.build(classes) else null
 
     private val direct = HashMap<String, MutableList<DexClass>>()
     private val subs = HashMap<String, MutableSet<String>>()
@@ -16,7 +17,15 @@ class DexTree(classes: List<DexClass>) {
     val size: Int = classes.size
 
     init {
-        for (c in classes) {
+        if (plan != null) {
+            for ((i,c) in classes.withIndex()) direct.getOrPut(plan.paths[plan.owners[i]]) { ArrayList() } += c
+            counts[""] = classes.size
+            for (i in 1 until plan.paths.size) {
+                val path = plan.paths[i]
+                counts[path] = plan.totals[i]
+                subs.getOrPut(plan.paths[plan.parents[i]]) { LinkedHashSet() } += path
+            }
+        } else for (c in classes) {
             val pkg = c.packageName
             direct.getOrPut(pkg) { ArrayList() } += c
             counts[""] = (counts[""] ?: 0) + 1
@@ -55,6 +64,7 @@ class DexTree(classes: List<DexClass>) {
 
     fun parent(pkg: String): String? {
         if (pkg.isEmpty()) return null
+        plan?.let { p -> p.ids[pkg]?.let { return p.paths[p.visibleParents[it]] } }
         var p = pkg.substringBeforeLast('.', "")
         while (!shown(p)) p = p.substringBeforeLast('.', "")
         return p
@@ -72,10 +82,60 @@ class DexTree(classes: List<DexClass>) {
     }
 
     private fun compact(pkg: String): String {
+        plan?.let { p -> p.ids[pkg]?.let { return p.paths[p.compact[it]] } }
         var p = pkg
         while (direct[p].isNullOrEmpty() && subs[p].orEmpty().size == 1) p = subs[p]!!.first()
         return p
     }
 
     private fun label(parent: String, pkg: String): String = if (parent.isEmpty()) pkg else pkg.removePrefix("$parent.")
+}
+
+internal class PackagePlan private constructor(val paths: Array<String>, val ids: Map<String,Int>,
+    val parents: IntArray,val totals: IntArray,val compact: IntArray,val visibleParents: IntArray,val owners: IntArray) {
+    companion object {
+        fun build(classes: List<DexClass>): PackagePlan? {
+            if (classes.size > 250_000) return null
+            val packages = classes.map { it.packageName }
+            val units = packages.sumOf { it.length.toLong() }
+            if (units > 4_000_000 || packages.any { it.length > 65535 }) return null
+            val input = java.nio.ByteBuffer.allocate(4 + classes.size*4 + units.toInt()*2)
+            input.putInt(classes.size)
+            for (path in packages) {
+                input.putInt(path.length)
+                for (c in path) input.putChar(c)
+            }
+            val bytes = ir.solina.files.core.nativebridge.NativeBridge.tryToolBytes(60,input.array()) ?: return null
+            return runCatching {
+                val data = java.nio.ByteBuffer.wrap(bytes)
+                val n = data.int
+                require(n in 0 until 250_000 && data.remaining() == n*24 + classes.size*4)
+                val paths = Array(n+1) { "" }
+                val ids = HashMap<String,Int>()
+                val parents = IntArray(n+1)
+                val totals = IntArray(n+1)
+                val compact = IntArray(n+1)
+                val visible = IntArray(n+1)
+                var budget = 4_000_000
+                for (i in 1..n) {
+                    val parent = data.int
+                    val source = packages[data.int]
+                    val length = data.int
+                    require(parent in 0 until i && length in 1..minOf(source.length,budget))
+                    budget -= length
+                    val path = source.substring(0,length)
+                    require(path.substringBeforeLast('.', "") == paths[parent] && ids.put(path,i)==null)
+                    paths[i] = path
+                    parents[i] = parent
+                    totals[i] = data.int.also { require(it in 1..classes.size) }
+                    compact[i] = data.int.also { require(it in i..n) }
+                    visible[i] = data.int.also { require(it in 0..parent) }
+                }
+                val owners = IntArray(classes.size) { i ->
+                    data.int.also { require(it in 0..n && paths[it] == packages[i]) }
+                }
+                PackagePlan(paths,ids,parents,totals,compact,visible,owners)
+            }.getOrNull()
+        }
+    }
 }

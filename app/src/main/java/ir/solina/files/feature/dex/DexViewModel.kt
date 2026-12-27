@@ -115,7 +115,9 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result = runCatching { withContext(Dispatchers.Default) { DexIndex.load(File(path)).also { index = it } } }
             result.onSuccess { loaded ->
-                _state.update { it.copy(loading = false, classes = loaded.classes, tree = DexTree(loaded.classes)) }
+                val tree = withContext(Dispatchers.Default) { DexTree(loaded.classes) }
+                if (index !== loaded) return@onSuccess
+                _state.update { it.copy(loading = false, classes = loaded.classes, tree = tree) }
             }.onFailure { e ->
                 _state.update { it.copy(loading = false, error = e.message ?: tr(R.string.dex_cant_read)) }
             }
@@ -286,7 +288,8 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
                 report to loaded
             }
             result.onSuccess { (report, loaded) ->
-                val tree = DexTree(loaded.classes)
+                val tree = withContext(Dispatchers.Default) { DexTree(loaded.classes) }
+                if (index !== loaded) return@onSuccess
                 _state.update {
                     it.copy(
                         classes = loaded.classes,
@@ -433,8 +436,9 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
             }
             result.onSuccess { loaded ->
                 if (_state.value.open == cls) savedSmali = code
+                val tree = withContext(Dispatchers.Default) { DexTree(loaded.classes) }
+                if (index !== loaded) return@onSuccess
                 _state.update {
-                    val tree = DexTree(loaded.classes)
                     it.copy(
                         classes = loaded.classes,
                         tree = tree,

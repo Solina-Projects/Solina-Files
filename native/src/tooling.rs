@@ -106,6 +106,7 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         57 => crate::axml_text::packet(data),
         58 => crate::jks_records::packet(data),
         59 => crate::arsc_translation::plan(data),
+        60 => crate::dex_tree::plan(data),
         _ => None,
     }
 }

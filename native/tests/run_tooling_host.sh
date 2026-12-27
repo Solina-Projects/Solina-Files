@@ -25,7 +25,7 @@ sources=(
     "$core"/docs/{OfficePreview,SvgPathCodec,JsonTool,JsonNative}.kt
     "$core"/fs/{FileAccess,StagedWrite,TransferQueue,QueueCodec,DropRules,TransferControl,VerifiedCopy,MoveInventory}.kt
     "$core"/compare/{TextDiffEngine,ArchiveDiffEngine}.kt
-    "$core"/dex/{SmaliFlow,SmaliFlowNative,NativeSmaliMembers,SmaliOutline,SmaliRefs,SmaliText,NativeDexIndex}.kt
+    "$core"/dex/{SmaliFlow,SmaliFlowNative,NativeSmaliMembers,SmaliOutline,SmaliRefs,SmaliText,DexTree,NativeDexIndex}.kt
     "$core"/res/{AxmlDecoder,AxmlLiteralText,NativeArscIndex,NativeTranslationPlan}.kt
     "$core"/sys/BootImage.kt
     "$core"/text/{TextEncoding,TextPager,TextLiteral,TextBatch}.kt
@@ -88,6 +88,8 @@ python3 - "$work" "$core" <<'PYHOST'
 from pathlib import Path
 import sys
 out, core = map(Path, sys.argv[1:])
+dex=(core/"dex/DexTools.kt").read_text()
+(out/"DexClass.kt").write_text("package ir.solina.files.core.dex\n"+dex[dex.index("data class DexClass"):dex.index("object DexTools")])
 import re
 limit = re.search(r"const val MAX_TOTAL = [^\n]+", (core / "archive/ArchiveWalk.kt").read_text()).group(0)
 (out/"ArchiveWalk.kt").write_text("package ir.solina.files.core.archive\nobject ArchiveWalk { " + limit + " }\n")

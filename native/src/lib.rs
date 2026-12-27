@@ -19,6 +19,7 @@ mod archive_tree;
 mod archive_volumes;
 mod zip_edit;
 mod dex_index;
+mod dex_tree;
 mod apk_bundle;
 mod jks_records;
 mod arsc_index;

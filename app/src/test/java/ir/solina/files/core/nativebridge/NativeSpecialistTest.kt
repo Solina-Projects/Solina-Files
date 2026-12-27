@@ -1,6 +1,8 @@
 package ir.solina.files.core.nativebridge
 
 import ir.solina.files.core.apk.JksRecords
+import ir.solina.files.core.dex.DexTree
+import ir.solina.files.core.dex.DexClass
 import ir.solina.files.core.dex.NativeDexIndex
 import ir.solina.files.core.dex.NativeSmaliMembers
 import ir.solina.files.core.dex.SmaliOutline
@@ -180,5 +182,25 @@ class NativeSpecialistTest {
             }
             assertEquals(expected,actual)
         }
+    }
+
+    @Test fun packageTreeMatchesNavigationAndOrdering() {
+        native()
+        val random = Random(60)
+        val parts = listOf("سلام","😀","A","a","b","java","کام","nested")
+        val classes = List(3000) { i ->
+            val prefix = List(random.nextInt(7)) { parts.random(random) }
+            DexClass("L"+(prefix+"Class$i").joinToString("/")+";")
+        }
+        val tree = DexTree(classes,true)
+        val original = DexTree(classes,false)
+        assertNotNull(tree.plan)
+        for (path in tree.plan!!.paths + listOf("missing","a.unknown")) {
+            assertEquals(original.children(path),tree.children(path))
+            assertEquals(original.crumbs(path),tree.crumbs(path))
+            assertEquals(original.landing(path),tree.landing(path))
+            assertEquals(original.count(path),tree.count(path))
+        }
+        assertNull(DexTree(listOf(DexClass("La//b/X;")),true).plan)
     }
 }
