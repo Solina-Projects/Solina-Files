@@ -47,6 +47,10 @@ object NativeBridge {
     internal fun cleanMoveInventory(path: String, packet: ByteArray, verify: java.util.function.Predicate<String>): Boolean =
         removeMoveInventory(path, packet, verify)
 
+    private external fun apkBundle(path: String, entry: String, manifest: Boolean): ByteArray?
+    internal fun tryApkBundle(path: String, entry: String? = null): ByteArray? =
+        if (!ensureLoaded()) null else try { apkBundle(path,entry.orEmpty(),entry != null) } catch (_: UnsatisfiedLinkError) { null }
+
     private external fun dexScan(path: String, names: Array<String>, mode: Int, query: CharArray, sensitive: Boolean, expected: LongArray): ByteArray?
     internal fun tryDexScan(path: String, names: Array<String>, mode: Int, query: CharArray, sensitive: Boolean, expected: LongArray): ByteArray? =
         if (!ensureLoaded()) null else try { dexScan(path, names, mode, query, sensitive, expected) } catch (_: UnsatisfiedLinkError) { null }
@@ -371,6 +375,23 @@ object NativeBridge {
     private external fun rarList(path: String, password: String?, status: IntArray): Array<String>?
     private external fun rarExtract(path: String, password: String?, sink: RarSink): Int
     private external fun encDeriveKey(password: ByteArray, salt: ByteArray, mCostKib: Int, tCost: Int, pCost: Int): ByteArray?
+    private external fun vaultIndexVersion(): Int
+    private external fun vaultIndexCodec(data: ByteArray, toDisk: Boolean): ByteArray?
+    internal fun supportsVaultIndex(): Boolean = if (!ensureLoaded()) false else try {
+        vaultIndexVersion() == 1
+    } catch (_: UnsatisfiedLinkError) { false }
+    internal fun runVaultIndex(data: ByteArray, toDisk: Boolean): ByteArray? = vaultIndexCodec(data, toDisk)
+
+    private external fun vaultCommitVersion(): Int
+    private external fun vaultCommit(dir: String, kind: Int, data: ByteArray, expected: ByteArray, token: String): Int
+    private external fun vaultBlobPublish(dir: String, name: String): Int
+    internal fun runVaultBlobPublish(dir: String, name: String): Int = vaultBlobPublish(dir,name)
+    internal fun supportsVaultCommit(): Boolean = if (!ensureLoaded()) false else try {
+        vaultCommitVersion() == 1
+    } catch (_: UnsatisfiedLinkError) { false }
+    internal fun runVaultCommit(dir: String, kind: Int, data: ByteArray, expected: ByteArray, token: String): Int =
+        vaultCommit(dir, kind, data, expected, token)
+
     private external fun vaultStreamVersion(): Int
     private external fun vaultStream(
         input: java.io.InputStream, output: java.io.OutputStream, scratch: ByteArray, key: ByteArray,

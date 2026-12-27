@@ -19,8 +19,11 @@ mod archive_tree;
 mod archive_volumes;
 mod zip_edit;
 mod dex_index;
+mod apk_bundle;
 mod arsc_index;
 mod vault_stream;
+mod vault_index;
+mod vault_commit;
 mod sync_record;
 mod remote_stream;
 mod remote_inventory;
@@ -1523,4 +1526,69 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_remov
         ok.map_err(|_|io::ErrorKind::Interrupted.into())
     });
     if result.is_ok(){JNI_TRUE}else{JNI_FALSE}
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_vaultIndexVersion(
+    _env:JNIEnv,_this:JObject,
+)->jint{1}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_vaultIndexCodec(
+    mut env:JNIEnv,_this:JObject,data:JByteArray,to_disk:jboolean,
+)->jbyteArray{
+    if !matches!(env.get_array_length(&data),Ok(0..=16_777_216)){return null_bytes();}
+    let Ok(data)=env.convert_byte_array(&data) else{return null_bytes();};
+    let data=zeroize::Zeroizing::new(data);
+    let Some(out)=vault_index::transcode(&data,to_disk!=0) else{return null_bytes();};
+    let out=zeroize::Zeroizing::new(out);
+    to_java(&mut env,&out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_vaultCommitVersion(
+    _env:JNIEnv,_this:JObject,
+)->jint{1}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_vaultCommit(
+    mut env:JNIEnv,_this:JObject,dir:JString,kind:jint,data:JByteArray,expected:JByteArray,token:JString,
+)->jint{
+    let Some(dir)=java_string(&mut env,&dir)else{return 1;};
+    let Some(token)=java_string(&mut env,&token)else{return 1;};
+    if !matches!(env.get_array_length(&data),Ok(1..=16_777_280))||
+        !matches!(env.get_array_length(&expected),Ok(0|32)){return 1;}
+    let Ok(data)=env.convert_byte_array(&data)else{return 1;};
+    let Ok(expected)=env.convert_byte_array(&expected)else{return 1;};
+    let data=zeroize::Zeroizing::new(data);
+    match vault_commit::commit(dir.as_ref(),kind,&data,&expected,&token){
+        Ok(vault_commit::Outcome::Durable)=>0,
+        Ok(vault_commit::Outcome::Published)=>2,
+        Err(_)=>1,
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_apkBundle(
+    mut env:JNIEnv,_this:JObject,path:JString,entry:JString,manifest:jboolean,
+)->jbyteArray{
+    let Some(path)=java_string(&mut env,&path)else{return null_bytes();};
+    let Some(entry)=java_string(&mut env,&entry)else{return null_bytes();};
+    if entry.len()>4096{return null_bytes();}
+    match apk_bundle::read(path.as_ref(),(manifest!=0).then_some(entry.as_str())){
+        Ok(data)=>to_java(&mut env,&data),Err(_)=>null_bytes()
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_vaultBlobPublish(
+    mut env:JNIEnv,_this:JObject,dir:JString,name:JString,
+)->jint{
+    let Some(dir)=java_string(&mut env,&dir)else{return 1;};
+    let Some(name)=java_string(&mut env,&name)else{return 1;};
+    match vault_commit::publish_blob(dir.as_ref(),&name){
+        Ok(vault_commit::Outcome::Durable)=>0,
+        Ok(vault_commit::Outcome::Published)=>2,
+        Err(_)=>1,
+    }
 }

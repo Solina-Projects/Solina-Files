@@ -50,7 +50,10 @@ internal object Hex {
     fun decode(text: String): ByteArray {
         require(text.length % 2 == 0) { "Odd hex length" }
         return ByteArray(text.length / 2) { i ->
-            ((Character.digit(text[2 * i], 16) shl 4) or Character.digit(text[2 * i + 1], 16)).toByte()
+            val high = Character.digit(text[2 * i], 16)
+            val low = Character.digit(text[2 * i + 1], 16)
+            require(high >= 0 && low >= 0) { "Invalid hex" }
+            ((high shl 4) or low).toByte()
         }
     }
 

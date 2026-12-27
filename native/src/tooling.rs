@@ -100,6 +100,7 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         51 => crate::arsc_index::inventory(data),
         52 => Some(crate::remote_inventory::process(data,a)),
         53 => crate::archive_volumes::plan(data),
+        54 => crate::apk_bundle::select(data),
         _ => None,
     }
 }

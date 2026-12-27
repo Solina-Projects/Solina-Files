@@ -7,7 +7,7 @@ const MAX_NODES: usize = 100_000;
 const MAX_DEPTH: usize = 128;
 
 #[derive(Debug)]
-enum Value<'a> {
+pub(crate) enum Value<'a> {
     Object(Vec<(String, Value<'a>)>),
     Array(Vec<Value<'a>>),
     String(String),
@@ -204,9 +204,9 @@ impl<'a> Parser<'a> {
     }
 }
 
-struct Output(Vec<u8>);
+pub(crate) struct Output(pub(crate) Vec<u8>);
 impl Output {
-    fn add(&mut self, data: &[u8]) -> Option<()> {
+    pub(crate) fn add(&mut self, data: &[u8]) -> Option<()> {
         if data.len() > MAX_OUTPUT.saturating_sub(self.0.len()) {
             return None;
         }
@@ -258,7 +258,7 @@ impl Output {
         }
         Some(())
     }
-    fn quote(&mut self, s: &str) -> Option<()> {
+    pub(crate) fn quote(&mut self, s: &str) -> Option<()> {
         self.add(b"\"")?;
         for c in s.chars() {
             match c {
@@ -328,21 +328,23 @@ impl Output {
 }
 
 // 0 tree, 1 pretty, 2 compact, 3 strict-valid marker. None permits compatibility.
-pub fn process(data: &[u8], mode: i32) -> Option<Vec<u8>> {
-    if data.len() > MAX_INPUT {
+pub(crate) fn parse_document(data: &[u8], max_bytes: usize, max_nodes: usize) -> Option<Value<'_>> {
+    if data.len() > max_bytes {
         return None;
     }
     let text = std::str::from_utf8(data).ok()?;
     let mut p = Parser {
         text,
         at: 0,
-        budget: MAX_NODES,
+        budget: max_nodes,
     };
     let v = p.value(0)?;
     p.skip();
-    if p.at != text.len() {
-        return None;
-    }
+    (p.at == text.len()).then_some(v)
+}
+
+pub fn process(data: &[u8], mode: i32) -> Option<Vec<u8>> {
+    let v = parse_document(data, MAX_INPUT, MAX_NODES)?;
     let mut out = Output(Vec::new());
     match mode {
         0 => out.tree(&v)?,

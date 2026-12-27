@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Linux host tests for real release JNI; only Android resources/annotations are
-# stubbed. Build the host release library and supply compiler/runtime/JUnit jars.
+# Linux host tests for real release JNI; Android framework and unused
+# platform-specific dependencies are stubbed. Build the host release library and supply compiler/runtime/JUnit jars.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 : "${KOTLIN_CLASSPATH:?Set KOTLIN_CLASSPATH to Kotlin compiler/runtime, coroutines, annotations, JUnit and Hamcrest jars}"
@@ -29,13 +29,14 @@ sources=(
     "$core"/res/{AxmlDecoder,NativeArscIndex}.kt
     "$core"/sys/BootImage.kt
     "$core"/text/{TextEncoding,TextPager,TextLiteral,TextBatch}.kt
-    "$core"/apk/Il2CppMetadata.kt
+    "$core"/apk/{Il2CppMetadata,SplitBundle,NativeSplitBundle}.kt
     "$core"/archive/PayloadBin.kt
     "$core"/archive/{ArchiveModels,NativeArchiveTree,NativeZipEdit,ArchiveVolumes,NativeArchiveVolumes}.kt
     "$core"/download/{DownloadJournal,ResumePolicy,NativeDownload,PublicationIntegrity}.kt
     "$core"/remote/{NativeDavListing,RemoteModel,RemoteStreamPump,NativeRemoteInventory,RemoteMoveInventory,RemoteTransfers,RemoteSessions,RemoteUri}.kt
     "$core"/sync/{SyncPlanner,SyncModels,NativeSyncSnapshot,SyncStateStore,FolderSyncEngine}.kt
-    "$core"/vault/{VaultModel,VaultCipher,NativeVaultStream}.kt
+    "$core"/vault/{VaultModel,VaultCipher,NativeVaultStream,NativeVaultIndex,VaultIndexPublication,VaultStore}.kt
+    "$core"/crypto/FileCipher.kt
 )
 python3 - "$work/R.kt" "${sources[@]}" "$core/fs/FileOperations.kt" "$core/hex/ByteSource.kt" "$core/remote/RemoteFileSystem.kt" <<'PY'
 import re
@@ -118,6 +119,28 @@ KT
 cat > "$work/Serializable.kt" <<'KT'
 package kotlinx.serialization
 annotation class Serializable
+fun <T> kotlinx.serialization.json.Json.encodeToString(value: T): String = error("Serialization runtime not installed")
+KT
+# Store tests inject a real data key and encrypted v1 index. Password/key
+# serialization and apksig manifest interpretation are Android-only here;
+# fail loudly if any host test accidentally invokes these compile-only stubs.
+cat > "$work/Json.kt" <<'KT'
+package kotlinx.serialization.json
+class Json(configure: Config.() -> Unit) {
+    class Config { var ignoreUnknownKeys = false }
+    init { Config().configure() }
+    inline fun <reified T> decodeFromString(value: String): T = error("Serialization runtime not installed")
+}
+KT
+cat > "$work/ApkUtils.kt" <<'KT'
+package com.android.apksig.apk
+import java.nio.ByteBuffer
+object ApkUtils {
+    const val ANDROID_MANIFEST_ZIP_ENTRY_NAME = "AndroidManifest.xml"
+    fun getPackageNameFromBinaryAndroidManifest(b: ByteBuffer): String = error("Android-only")
+    fun getLongVersionCodeFromBinaryAndroidManifest(b: ByteBuffer): Long = error("Android-only")
+    fun getMinSdkVersionFromBinaryAndroidManifest(b: ByteBuffer): Int = error("Android-only")
+}
 KT
 cat > "$work/StringRes.kt" <<'KT'
 package androidx.annotation
@@ -130,6 +153,7 @@ java -cp "$KOTLIN_CLASSPATH" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeTransferBatchTest.kt" \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeArchiveDexResourceTest.kt" \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeInventoryVolumeTest.kt" \
+  "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeVaultBundleTest.kt" \
   "$root/app/src/androidTest/java/ir/solina/files/core/sync/FolderSyncTest.kt"
 java -Xmx512m -Dsolina.requireNative=true -Djava.library.path="$(dirname "$lib")" \
   -cp "$work/tooling.jar:$KOTLIN_CLASSPATH" org.junit.runner.JUnitCore \
@@ -137,4 +161,5 @@ java -Xmx512m -Dsolina.requireNative=true -Djava.library.path="$(dirname "$lib")
   ir.solina.files.core.nativebridge.NativeTransferBatchTest \
   ir.solina.files.core.nativebridge.NativeArchiveDexResourceTest \
   ir.solina.files.core.nativebridge.NativeInventoryVolumeTest \
+  ir.solina.files.core.nativebridge.NativeVaultBundleTest \
   ir.solina.files.core.sync.FolderSyncTest

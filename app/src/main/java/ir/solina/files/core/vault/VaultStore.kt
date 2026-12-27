@@ -1,6 +1,7 @@
 package ir.solina.files.core.vault
 
 import ir.solina.files.R
+import ir.solina.files.BuildConfig
 import ir.solina.files.core.crypto.FileCipher
 import ir.solina.files.core.fs.FsUtil
 import ir.solina.files.core.i18n.tr
@@ -49,6 +50,10 @@ class VaultStore(
     private val entries = TreeMap<String, VaultEntry>()
     private val lockListeners = CopyOnWriteArrayList<() -> Unit>()
     private val opened = ConcurrentHashMap<String, Opened>()
+    // Digest of the authenticated/written primary. Null after loading a
+    // backup: the next commit must preserve that backup, not rotate damage.
+    private var primaryHash: ByteArray? = null
+    private val inFlightBlobs = HashSet<String>()
 
     @Volatile
     private var session: Session? = null
@@ -68,18 +73,38 @@ class VaultStore(
 
     fun create(password: CharArray) {
         require(password.isNotEmpty())
-        synchronized(this) { if (exists) throw IOException(tr(R.string.vault_err_exists)) }
+        fun requireEmpty() {
+            if (session != null || listOf(keyFile,indexFile,backupIndex).any { it.exists() || FsUtil.isSymlink(it) } ||
+                FsUtil.isSymlink(dir) || FsUtil.isSymlink(blobDir) ||
+                blobDir.exists() && (!blobDir.isDirectory || blobDir.list()?.isNotEmpty() != false))
+                throw IOException(tr(R.string.vault_err_exists))
+        }
+        synchronized(this) { requireEmpty() }
         val dataKey = ByteArray(KEY_SIZE).also(random::nextBytes)
         val salt = ByteArray(SALT_SIZE).also(random::nextBytes)
-        val wrapped = wrap(dataKey, password, salt, kdf)
-        synchronized(this) {
-            dir.mkdirs()
-            blobDir.mkdirs()
-            writeKeyFile(VaultKeyFile(memoryKib = kdf.memoryKib, passes = kdf.passes, lanes = kdf.lanes, salt = Hex.encode(salt), password = Hex.encode(wrapped)))
-            entries.clear()
-            session = Session(dataKey)
-            saveIndex()
-            _state.value = State.UNLOCKED
+        var installed = false
+        try {
+            val wrapped = wrap(dataKey, password, salt, kdf)
+            synchronized(this) {
+                requireEmpty()
+                if ((!dir.isDirectory && !dir.mkdirs()) || (!blobDir.isDirectory && !blobDir.mkdirs()))
+                    throw VaultDamagedException()
+                writeKeyFile(VaultKeyFile(memoryKib = kdf.memoryKib, passes = kdf.passes, lanes = kdf.lanes, salt = Hex.encode(salt), password = Hex.encode(wrapped)))
+                entries.clear()
+                session = Session(dataKey)
+                primaryHash = null
+                try {
+                    saveIndex()
+                    _state.value = State.UNLOCKED
+                    installed = true
+                } catch (e: Throwable) {
+                    session = null
+                    _state.value = State.LOCKED
+                    throw e
+                }
+            }
+        } finally {
+            if (!installed) dataKey.fill(0)
         }
     }
 
@@ -126,6 +151,7 @@ class VaultStore(
         synchronized(this) {
             s = session ?: return
             session = null
+            primaryHash = null
             entries.clear()
             _state.value = if (exists) State.LOCKED else State.NONE
         }
@@ -270,38 +296,44 @@ class VaultStore(
     fun write(path: String, input: InputStream, origin: String? = null, modified: Long? = null, onBytes: (Long) -> Unit = {}) {
         val p = RemotePaths.normalize(path)
         if (p == "/") throw IOException(tr(R.string.vault_err_is_folder, "/"))
-        val s = synchronized(this) {
+        val id = ByteArray(VaultCipher.ID_SIZE).also(random::nextBytes)
+        val blob = Hex.encode(id)
+        val part = File(blobDir, "$blob.part")
+        val target = File(blobDir, blob)
+        val (s,key) = synchronized(this) {
             val s = current()
             checkParent(p)
             if (entries[p]?.dir == true) throw IOException(tr(R.string.vault_err_is_folder, RemotePaths.name(p)))
-            s
+            if (target.exists() || part.exists() || FsUtil.isSymlink(target) || FsUtil.isSymlink(part) ||
+                !inFlightBlobs.add(blob)) throw IOException(tr(R.string.vault_err_write, RemotePaths.name(p)))
+            s to s.key.copyOf()
         }
-        val id = ByteArray(VaultCipher.ID_SIZE).also(random::nextBytes)
-        val blob = Hex.encode(id)
-        blobDir.mkdirs()
-        val part = File(blobDir, "$blob.part")
-        val key = s.key.copyOf()
-        val size = try {
-            FileOutputStream(part).use { fos ->
+        var ownedPart = false
+        var published = false
+        var committed = false
+        try {
+            if (!blobDir.isDirectory && !blobDir.mkdirs() || FsUtil.isSymlink(blobDir)) throw VaultDamagedException()
+            if (!part.createNewFile()) throw IOException(tr(R.string.vault_err_write, RemotePaths.name(p)))
+            ownedPart = true
+            val size = FileOutputStream(part).use { fos ->
                 val out = fos.buffered(64 * 1024)
                 val n = VaultCipher.encrypt(input, out, key, id, random, chunkLog2, alive = { session === s }, onBytes = onBytes)
                 out.flush()
                 fos.fd.sync()
                 n
             }
-        } catch (e: Throwable) {
-            part.delete()
-            throw e
-        } finally {
-            key.fill(0)
-        }
-        val target = File(blobDir, blob)
-        if (!part.renameTo(target)) {
-            part.delete()
-            throw IOException(tr(R.string.vault_err_write, RemotePaths.name(p)))
-        }
-        val replaced = synchronized(this) {
-            try {
+            if (target.exists() || FsUtil.isSymlink(target)) throw IOException(tr(R.string.vault_err_write, RemotePaths.name(p)))
+            if (BuildConfig.NATIVE_TOOLING && NativeBridge.supportsVaultCommit()) {
+                val result = NativeBridge.runVaultBlobPublish(blobDir.absolutePath,blob)
+                if (result == 0 || result == 2) { published = true; ownedPart = false }
+                if (result != 0) throw IOException(tr(R.string.vault_err_write, RemotePaths.name(p)))
+            } else {
+                val native = NativeBridge.tryPublishNewFile(part.absolutePath,target.absolutePath)
+                if (!(native ?: part.renameTo(target))) throw IOException(tr(R.string.vault_err_write, RemotePaths.name(p)))
+                published = true
+                ownedPart = false
+            }
+            synchronized(this) {
                 if (session !== s) throw VaultLockedException()
                 checkParent(p)
                 val old = entries[p]
@@ -310,17 +342,20 @@ class VaultStore(
                 entries[p] = VaultEntry(p, dir = false, blob = blob, size = size, modified = modified ?: now, added = old?.added ?: now, origin = origin ?: old?.origin)
                 try {
                     saveIndex()
+                    committed = true
                 } catch (e: Throwable) {
                     if (old != null) entries[p] = old else entries.remove(p)
                     throw e
                 }
-                old?.blob
-            } catch (e: Throwable) {
-                target.delete()
-                throw e
             }
+            // Older blobs may still be referenced by index.bin.bak. Only
+            // garbage-collect after authenticating both generations on unlock.
+        } finally {
+            key.fill(0)
+            if (ownedPart) part.delete()
+            if (published && !committed) target.delete()
+            synchronized(this) { inFlightBlobs.remove(blob) }
         }
-        replaced?.let { File(blobDir, it).delete() }
     }
 
     @Synchronized
@@ -341,7 +376,7 @@ class VaultStore(
     }
 
     fun delete(path: String, recursive: Boolean) {
-        val removed = synchronized(this) {
+        synchronized(this) {
             current()
             val p = RemotePaths.normalize(path)
             if (p == "/") throw IOException(tr(R.string.vault_err_root))
@@ -356,9 +391,9 @@ class VaultStore(
                 all.forEach { entries[it.path] = it }
                 throw e
             }
-            all
         }
-        removed.mapNotNull { it.blob }.forEach { File(blobDir, it).delete() }
+        // The previous index may reference removed blobs until a later
+        // successful rotation and unlock. Do not delete them here.
     }
 
     @Synchronized
@@ -435,81 +470,113 @@ class VaultStore(
         }
     }
 
+    private data class IndexGeneration(val rows: List<VaultEntry>, val digest: ByteArray)
+    private data class LoadedIndex(val rows: List<VaultEntry>, val primaryHash: ByteArray?, val garbageKeep: Set<String>?)
+
     private fun open(dataKey: ByteArray) {
-        val fresh = synchronized(this) {
-            val (loaded, fromFile) = try {
-                loadIndex(dataKey)
-            } catch (e: Throwable) {
+        synchronized(this) {
+            val loaded = try { loadIndex(dataKey) } catch (e: Throwable) {
                 dataKey.fill(0)
                 throw e
             }
             session?.key?.fill(0)
             entries.clear()
-            loaded.forEach { entries[it.path] = it }
+            loaded.rows.forEach { entries[it.path] = it }
+            primaryHash = loaded.primaryHash
             session = Session(dataKey)
             _state.value = State.UNLOCKED
-            fromFile
+            // Both index generations must be authenticated and complete (or
+            // the backup absent). Never collect after backup-only recovery.
+            loaded.garbageKeep?.let { keep -> runCatching { collectGarbage(keep) } }
         }
-        if (fresh) collectGarbage()
     }
 
-    private fun loadIndex(key: ByteArray): Pair<List<VaultEntry>, Boolean> {
-        if (!indexFile.isFile && !backupIndex.isFile) return emptyList<VaultEntry>() to false
-        for (file in listOf(indexFile, backupIndex)) {
-            if (!file.isFile) continue
-            val bytes = file.readBytes()
-            if (bytes.size < INDEX_HEADER.size || !INDEX_HEADER.indices.all { bytes[it] == INDEX_HEADER[it] }) continue
-            val plain = VaultCipher.open(key, bytes.copyOfRange(INDEX_HEADER.size, bytes.size), INDEX_HEADER) ?: continue
-            val parsed = runCatching { json.decodeFromString<VaultIndexFile>(String(plain, Charsets.UTF_8)) }.getOrNull()
-            plain.fill(0)
-            if (parsed != null) return parsed.entries to (file == indexFile)
+    /** Validate referenced blob identity/header/length before exposing any
+     * recovered index. Full content authentication stays in the read engine. */
+    private fun blobAvailable(entry: VaultEntry): Boolean {
+        val name = entry.blob ?: return entry.dir
+        if (!Hex.isBlobName(name) || !blobDir.isDirectory || FsUtil.isSymlink(blobDir)) return false
+        val file = File(blobDir,name)
+        if (!file.isFile || FsUtil.isSymlink(file)) return false
+        return runCatching {
+            val header = ByteArray(VaultCipher.HEADER_SIZE)
+            java.io.DataInputStream(file.inputStream()).use { it.readFully(header) }
+            val chunkLog = header[9].toInt() and 255
+            if (!header.copyOfRange(0,8).contentEquals("STRAVLT1".toByteArray(Charsets.US_ASCII)) ||
+                header[8] != 1.toByte() || chunkLog !in 12..24 ||
+                !header.copyOfRange(16,32).contentEquals(Hex.decode(name))) return false
+            val chunk = 1L shl chunkLog
+            val chunks = if (entry.size == 0L) 1L else (entry.size - 1) / chunk + 1
+            if (entry.size > Long.MAX_VALUE - VaultCipher.HEADER_SIZE ||
+                chunks > 0x1_0000_0000L ||
+                chunks > (Long.MAX_VALUE - VaultCipher.HEADER_SIZE - entry.size) / VaultCipher.TAG_SIZE) return false
+            file.length() == VaultCipher.HEADER_SIZE + entry.size + chunks * VaultCipher.TAG_SIZE
+        }.getOrDefault(false)
+    }
+
+    private fun generation(file: File, key: ByteArray): IndexGeneration? = runCatching {
+        val bytes = VaultIndexPublication.read(file,VaultIndexPublication.INDEX_LIMIT)
+        if (bytes.size < INDEX_HEADER.size || !INDEX_HEADER.indices.all { bytes[it] == INDEX_HEADER[it] }) return null
+        val plain = VaultCipher.open(key,bytes.copyOfRange(INDEX_HEADER.size,bytes.size),INDEX_HEADER) ?: return null
+        val rows = try {
+            NativeVaultIndex.decode(plain) ?: run {
+                val parsed = json.decodeFromString<VaultIndexFile>(String(plain,Charsets.UTF_8))
+                if (parsed.version != 1) throw VaultDamagedException()
+                NativeVaultIndex.validate(parsed.entries)
+                parsed.entries
+            }
+        } finally { plain.fill(0) }
+        if (!rows.all(::blobAvailable)) return null
+        IndexGeneration(rows,VaultIndexPublication.digest(bytes))
+    }.getOrNull()
+
+    private fun loadIndex(key: ByteArray): LoadedIndex {
+        val primary = generation(indexFile,key)
+        val backup = generation(backupIndex,key)
+        if (primary != null) {
+            val keep = if (backup != null || !backupIndex.exists() && !FsUtil.isSymlink(backupIndex))
+                (primary.rows + backup?.rows.orEmpty()).mapNotNullTo(HashSet()) { it.blob } else null
+            return LoadedIndex(primary.rows,primary.digest,keep)
         }
+        if (backup != null) return LoadedIndex(backup.rows,null,null)
         throw VaultDamagedException()
     }
 
     private fun saveIndex() {
         val s = current()
-        val plain = json.encodeToString(VaultIndexFile(entries = entries.values.toList())).toByteArray(Charsets.UTF_8)
+        val rows = entries.values.toList()
+        val plain = NativeVaultIndex.encode(rows) ?: json.encodeToString(VaultIndexFile(entries = rows)).toByteArray(Charsets.UTF_8)
         val sealed = try {
-            VaultCipher.seal(s.key, plain, INDEX_HEADER, random)
-        } finally {
-            plain.fill(0)
-        }
-        dir.mkdirs()
-        val tmp = File(dir, "index.bin.tmp")
-        tmp.outputStream().use { out ->
-            out.write(INDEX_HEADER)
-            out.write(sealed)
-            out.flush()
-            out.fd.sync()
-        }
-        if (indexFile.exists()) {
-            backupIndex.delete()
-            indexFile.renameTo(backupIndex)
-        }
-        if (!tmp.renameTo(indexFile)) throw IOException(tr(R.string.vault_err_write, indexFile.name))
+            if (plain.size > NativeVaultIndex.MAX_BYTES) throw VaultDamagedException()
+            VaultCipher.seal(s.key,plain,INDEX_HEADER,random)
+        } finally { plain.fill(0) }
+        val data = INDEX_HEADER + sealed
+        val digest = VaultIndexPublication.digest(data)
+        VaultIndexPublication.commit(dir,data,previous = primaryHash)
+        // No fallible IO after the commit: callers must not roll back a
+        // published index or remove the newly referenced blob.
+        primaryHash = digest
     }
 
-    private fun collectGarbage() {
-        val referenced = synchronized(this) { entries.values.mapNotNullTo(HashSet()) { it.blob } }
+    private fun collectGarbage(keep: Set<String>) {
+        if (!blobDir.isDirectory || FsUtil.isSymlink(blobDir)) return
         blobDir.listFiles()?.forEach { f ->
-            val live = Hex.isBlobName(f.name) && f.name in referenced
-            if (!live && session != null) f.delete()
+            val name = f.name
+            if (Hex.isBlobName(name) && name !in keep && name !in inFlightBlobs &&
+                f.isFile && !FsUtil.isSymlink(f)) f.delete()
         }
     }
 
     private fun readKeyFile(): VaultKeyFile? =
-        if (!keyFile.isFile) null else runCatching { json.decodeFromString<VaultKeyFile>(keyFile.readText()) }.getOrElse { throw VaultDamagedException() }
+        if (!keyFile.exists() && !FsUtil.isSymlink(keyFile)) null else runCatching {
+            val bytes = VaultIndexPublication.read(keyFile,VaultIndexPublication.KEY_LIMIT)
+            val parsed = json.decodeFromString<VaultKeyFile>(String(bytes,Charsets.UTF_8))
+            if (parsed.version != 1) throw VaultDamagedException()
+            parsed
+        }.getOrElse { throw VaultDamagedException() }
 
     private fun writeKeyFile(file: VaultKeyFile) {
-        dir.mkdirs()
-        val tmp = File(dir, "vault.json.tmp")
-        tmp.outputStream().use { out ->
-            out.write(json.encodeToString(file).toByteArray(Charsets.UTF_8))
-            out.flush()
-            out.fd.sync()
-        }
-        if (!tmp.renameTo(keyFile)) throw IOException(tr(R.string.vault_err_write, keyFile.name))
+        VaultIndexPublication.commit(dir,json.encodeToString(file).toByteArray(Charsets.UTF_8),key = true)
         if (_state.value == State.NONE) _state.value = if (session != null) State.UNLOCKED else State.LOCKED
     }
 

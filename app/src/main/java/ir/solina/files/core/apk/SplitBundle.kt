@@ -2,6 +2,9 @@ package ir.solina.files.core.apk
 
 import com.android.apksig.apk.ApkUtils
 import java.io.File
+import java.io.InputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
@@ -36,13 +39,24 @@ object SplitBundles {
         "xhdpi" to 320, "xxhdpi" to 480, "xxxhdpi" to 640,
     )
 
-    fun read(bundle: File): SplitBundle = ZipFile(bundle).use { zip ->
+    fun read(bundle: File): SplitBundle {
+        NativeSplitBundle.read(bundle)?.let { return it }
+        return readJvm(bundle)
+    }
+
+    internal fun readJvm(bundle: File): SplitBundle = ZipFile(bundle).use { zip ->
+        if (zip.size() > NativeSplitBundle.MAX_ENTRIES) throw IOException("Too many bundle entries")
         val entries = zip.entries().asSequence().filterNot { it.isDirectory }.toList()
+        if (entries.map { it.name }.distinct().size != entries.size) throw IOException("Duplicate bundle entry")
         val apks = entries.filter { it.name.endsWith(".apk", ignoreCase = true) }
-            .map { SplitApk(it.name, it.size, kindOf(it.name)) }
+            .map {
+                if (!NativeSplitBundle.safeEntry(it.name) || it.size < 0) throw IOException("Invalid APK entry")
+                SplitApk(it.name, it.size, kindOf(it.name))
+            }
         val obbs = entries.map { it.name }.filter { it.endsWith(".obb", ignoreCase = true) }
+        if (obbs.any { !NativeSplitBundle.safeEntry(it) }) throw IOException("Invalid OBB entry")
         val pkg = zip.getEntry("manifest.json")?.let { e ->
-            zip.getInputStream(e).bufferedReader().use { packageFromXapkManifest(it.readText()) }
+            zip.getInputStream(e).use { packageFromXapkManifest(readBounded(it,NativeSplitBundle.MAX_JSON).toString(Charsets.UTF_8)) }
         }
         val normalized = if (apks.none { it.kind == SplitKind.Base } && apks.size == 1) {
             listOf(apks.single().copy(kind = SplitKind.Base))
@@ -50,6 +64,18 @@ object SplitBundles {
             apks
         }
         SplitBundle(normalized, obbs, pkg)
+    }
+
+    private fun readBounded(input: InputStream, limit: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            if (n == 0 || n > limit - out.size()) throw IOException("Bundle metadata limit")
+            out.write(buffer,0,n)
+        }
+        return out.toByteArray()
     }
 
     fun kindOf(entry: String): SplitKind {
@@ -71,7 +97,10 @@ object SplitBundles {
         }
     }
 
-    fun select(bundle: SplitBundle, device: DeviceConfig): List<SplitApk> {
+    fun select(bundle: SplitBundle, device: DeviceConfig): List<SplitApk> =
+        NativeSplitBundle.select(bundle,device) ?: selectJvm(bundle,device)
+
+    internal fun selectJvm(bundle: SplitBundle, device: DeviceConfig): List<SplitApk> {
         val apks = bundle.apks
         val abiSplits = apks.filter { it.kind is SplitKind.Abi }
         val bestAbi = device.abis.map { it.replace('-', '_') }.firstNotNullOfOrNull { abi ->
@@ -93,20 +122,23 @@ object SplitBundles {
     }
 
     fun readBaseInfo(bundle: File, base: SplitApk): BaseInfo? = runCatching {
-        ZipFile(bundle).use { zip ->
+        if (!NativeSplitBundle.safeEntry(base.entry)) return null
+        // Stored nested APKs are seekable in Rust without loading the APK.
+        // Compressed entries retain Java's streaming compatibility path.
+        val bytes = NativeSplitBundle.baseManifest(bundle,base.entry) ?: ZipFile(bundle).use { zip ->
             val entry = zip.getEntry(base.entry) ?: return null
             ZipInputStream(zip.getInputStream(entry).buffered()).use { inner ->
-                generateSequence { inner.nextEntry }.firstOrNull { it.name == ApkUtils.ANDROID_MANIFEST_ZIP_ENTRY_NAME }
-                    ?: return null
-                val bytes = inner.readBytes()
-                fun manifest() = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-                BaseInfo(
-                    packageName = ApkUtils.getPackageNameFromBinaryAndroidManifest(manifest()),
-                    versionCode = ApkUtils.getLongVersionCodeFromBinaryAndroidManifest(manifest()),
-                    minSdk = runCatching { ApkUtils.getMinSdkVersionFromBinaryAndroidManifest(manifest()) }.getOrDefault(1),
-                )
+                generateSequence { inner.nextEntry }.take(NativeSplitBundle.MAX_ENTRIES)
+                    .firstOrNull { it.name == ApkUtils.ANDROID_MANIFEST_ZIP_ENTRY_NAME } ?: return null
+                readBounded(inner,NativeSplitBundle.MAX_MANIFEST)
             }
         }
+        fun manifest() = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        BaseInfo(
+            packageName = ApkUtils.getPackageNameFromBinaryAndroidManifest(manifest()),
+            versionCode = ApkUtils.getLongVersionCodeFromBinaryAndroidManifest(manifest()),
+            minSdk = runCatching { ApkUtils.getMinSdkVersionFromBinaryAndroidManifest(manifest()) }.getOrDefault(1),
+        )
     }.getOrNull()
 
     fun packageFromXapkManifest(json: String): String? =
@@ -116,7 +148,7 @@ object SplitBundles {
         val idx = entry.indexOf("Android/obb/")
         if (idx < 0) return null
         val rel = entry.substring(idx)
-        if (rel.split('/').any { it == ".." }) return null
+        if (!NativeSplitBundle.safeEntry(rel)) return null
         return "$storageRoot/$rel"
     }
 }
