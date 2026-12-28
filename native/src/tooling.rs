@@ -139,6 +139,7 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         90 => crate::group_index::groups(data),
         91 => crate::archive_tree::network_order(data, a),
         92 => crate::storage_report::report(data),
+        93 => crate::storage_report::subtree_sizes(data),
         _ => None,
     }
 }

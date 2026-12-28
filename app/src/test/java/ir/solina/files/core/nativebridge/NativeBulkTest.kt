@@ -28,6 +28,30 @@ import org.junit.Before
 import org.junit.Test
 
 class NativeBulkTest {
+    @Test fun folderTotalsIgnoreVisiblePrefixAndPreserveEmptyBatches() {
+        fun folder(path: String) = FileItem(path.substringAfterLast('/'), path, true, 0, 0, false, true)
+        val dirs = listOf("/a/فرزند", "/ab", "/a", "/a/فرزند/sub", "/a/empty").map(::folder)
+        val files = List(4097) { i ->
+            val owner = when (i) {
+                0 -> "/"
+                in 1..1024 -> dirs[0].path
+                in 1025..2048 -> dirs[1].path
+                in 2049..3072 -> dirs[2].path
+                else -> dirs[3].path
+            }
+            FileItem("f$i", "$owner/f$i", false, if (i == 0) Long.MAX_VALUE else i.toLong() - 3, 0, false, true)
+        }
+        val ends = listOf(1025, 2049, 3073, 4097, 4097)
+        val expected = dirs.map { dir ->
+            files.drop(1).filter { it.path.startsWith(dir.path + "/") }.sumOf { it.size.coerceAtLeast(0L) }
+        }.toLongArray()
+        assertArrayEquals(expected, requireNotNull(StorageReport.subtreeSizes(dirs, files, 1, ends)))
+        assertNull(StorageReport.subtreeSizes(dirs, files, 1, ends.reversed()))
+        assertNull(StorageReport.subtreeSizes(dirs, files, 1, ends.dropLast(1)))
+        assertNull(StorageReport.subtreeSizes(dirs + dirs.first(), files, 1, ends + files.size))
+        assertNull(StorageReport.subtreeSizes(dirs, files, 0, ends))
+    }
+
     private enum class Kind { IMAGE, TEXT, OTHER }
 
     @Test fun storageReportMatchesStableJvmAnalysis() {

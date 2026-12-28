@@ -176,3 +176,130 @@ mod tests {
         assert!(report(&input(&[], &[1, 2])).is_some());
     }
 }
+
+// Each directory owns a contiguous batch of filtered files. The prefix of
+// visible files belongs to no scanned directory. Parent indices may point
+// forward when the initial selection contains both a folder and its child.
+pub fn subtree_sizes(data: &[u8]) -> Option<Vec<u8>> {
+    let mut r = Reader(data);
+    let dirs = r.count()?;
+    let files = r.count()?;
+    if dirs + files > LIMIT || r.0.len() != dirs * 8 + files * 8 {
+        return None;
+    }
+    let mut parents = Vec::with_capacity(dirs);
+    let mut remaining = vec![0usize; dirs];
+    let mut sizes = Vec::with_capacity(dirs);
+    let mut consumed = 0usize;
+    for id in 0..dirs {
+        let parent = r.count()?;
+        // Zero marks a root, other indices are one-based.
+        if parent > dirs || parent == id + 1 {
+            return None;
+        }
+        let owner = parent.checked_sub(1);
+        parents.push(owner);
+        if let Some(p) = owner {
+            remaining[p] += 1;
+        }
+        let count = r.count()?;
+        consumed += count;
+        if consumed > files {
+            return None;
+        }
+        let mut bytes = 0i64;
+        for _ in 0..count {
+            bytes = bytes.checked_add(r.long()?.max(0))?;
+        }
+        sizes.push(bytes);
+    }
+    if consumed != files || !r.0.is_empty() {
+        return None;
+    }
+    // Process leaves iteratively to avoid recursion on deep trees.
+    let mut ready: Vec<_> = (0..dirs).filter(|&i| remaining[i] == 0).collect();
+    let mut processed = 0;
+    while let Some(i) = ready.pop() {
+        processed += 1;
+        if let Some(p) = parents[i] {
+            sizes[p] = sizes[p].checked_add(sizes[i])?;
+            remaining[p] -= 1;
+            if remaining[p] == 0 {
+                ready.push(p);
+            }
+        }
+    }
+    if processed != dirs {
+        return None;
+    }
+    let mut output = Vec::with_capacity(dirs * 8);
+    for size in sizes {
+        output.extend_from_slice(&size.to_be_bytes());
+    }
+    Some(output)
+}
+
+#[cfg(test)]
+mod subtree_tests {
+    use super::*;
+    fn packet(rows: &[(usize, &[i64])]) -> Vec<u8> {
+        let mut d = Vec::new();
+        int(&mut d, rows.len());
+        int(&mut d, rows.iter().map(|(_, v)| v.len()).sum());
+        for (parent, values) in rows {
+            int(&mut d, *parent);
+            int(&mut d, values.len());
+            for value in *values {
+                d.extend_from_slice(&value.to_be_bytes());
+            }
+        }
+        d
+    }
+    #[test]
+    fn mixed_roots_and_forward_references() {
+        let d = packet(&[(3, &[1, -1, 2]), (0, &[9]), (0, &[5]), (1, &[7]), (3, &[])]);
+        assert_eq!(
+            subtree_sizes(&d).unwrap(),
+            [10i64, 9, 15, 7, 0].map(i64::to_be_bytes).concat()
+        );
+        assert_eq!(subtree_sizes(&packet(&[])), Some(vec![]));
+    }
+    #[test]
+    fn rejects_cycles_bad_indices_and_overflow() {
+        for d in [
+            packet(&[(1, &[])]),
+            packet(&[(2, &[]), (1, &[])]),
+            packet(&[(2, &[])]),
+            packet(&[(0, &[i64::MAX, 1])]),
+            packet(&[(0, &[i64::MAX]), (1, &[1])]),
+        ] {
+            assert!(subtree_sizes(&d).is_none());
+        }
+    }
+    #[test]
+    fn validates_batch_boundaries() {
+        let mut d = packet(&[(0, &[1, 2]), (1, &[3])]);
+        for i in 0..d.len() {
+            assert!(subtree_sizes(&d[..i]).is_none());
+        }
+        d[15] = 4;
+        assert!(subtree_sizes(&d).is_none());
+        d[15] = 2;
+        d.push(0);
+        assert!(subtree_sizes(&d).is_none());
+    }
+    #[test]
+    fn deep_chain_without_recursion() {
+        let mut d = Vec::new();
+        int(&mut d, LIMIT - 1);
+        int(&mut d, 1);
+        for i in 0..LIMIT - 1 {
+            int(&mut d, i);
+            int(&mut d, usize::from(i == LIMIT - 2));
+        }
+        d.extend_from_slice(&42i64.to_be_bytes());
+        let result = subtree_sizes(&d).unwrap();
+        assert_eq!(result.len(), (LIMIT - 1) * 8);
+        assert!(result.chunks_exact(8).all(|b| b == 42i64.to_be_bytes()));
+    }
+}

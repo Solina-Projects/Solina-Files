@@ -44,7 +44,7 @@ internal suspend fun analysisScope(
     val visited = HashSet<String>()
     val empty = mutableListOf<FileItem>()
     val directories = mutableListOf<FileItem>()
-    val bytes = HashMap<String, Long>()
+    val ends = ArrayList<Int>()
     var skipped = 0
     fun matches(item: FileItem) = filter.isBlank() || item.name.contains(filter, ignoreCase = true)
     fun include(item: FileItem, child: Boolean) {
@@ -54,10 +54,10 @@ internal suspend fun analysisScope(
             if (recursive) pending.addLast(item)
         } else if (!child || matches(item)) {
             files.add(item)
-            if (child) item.parentPath?.let { bytes[it] = (bytes[it] ?: 0L) + item.size.coerceAtLeast(0L) }
         }
     }
     visible.forEach { include(it, false) }
+    val firstChild = files.size
     while (pending.isNotEmpty()) {
         ensureActive()
         val folder = pending.removeFirst()
@@ -79,14 +79,32 @@ internal suspend fun analysisScope(
         // Inspect raw entries before applying hidden, symlink or name filters.
         if (children.isEmpty() && matches(folder)) empty.add(folder)
         children.forEach { include(it, true) }
+        ends.add(files.size)
     }
-    // Children were visited after their parents. Sum each subtree once.
     val folders = mutableListOf<FileItem>()
-    for (folder in directories.asReversed()) {
+    val totals = if (BuildConfig.NATIVE_TOOLING && directories.isNotEmpty() &&
+        directories.size.toLong() + files.size - firstChild >= 512) {
         ensureActive()
-        val size = bytes[folder.path] ?: continue
-        folder.parentPath?.let { bytes[it] = (bytes[it] ?: 0L) + size }
-        if (size > 0) folders.add(folder.copy(size = size))
+        StorageReport.subtreeSizes(directories, files, firstChild, ends)
+    } else null
+    if (totals != null) {
+        for (i in directories.indices.reversed()) {
+            ensureActive()
+            if (totals[i] > 0) folders.add(directories[i].copy(size = totals[i]))
+        }
+    } else {
+        val bytes = HashMap<String, Long>()
+        for (i in firstChild until files.size) {
+            ensureActive()
+            val item = files[i]
+            item.parentPath?.let { bytes[it] = (bytes[it] ?: 0L) + item.size.coerceAtLeast(0L) }
+        }
+        for (folder in directories.asReversed()) {
+            ensureActive()
+            val size = bytes[folder.path] ?: continue
+            folder.parentPath?.let { bytes[it] = (bytes[it] ?: 0L) + size }
+            if (size > 0) folders.add(folder.copy(size = size))
+        }
     }
     val cutoff = now - 365L * 86_400_000L
     fun interrupted(item: FileItem) = downloads[item.path]

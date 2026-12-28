@@ -13,6 +13,34 @@ internal class StorageReport<K>(
     val categories: List<Triple<K, List<FileItem>, Long>>,
 ) {
     companion object {
+        // Each end is the exclusive file position after visiting one directory.
+        fun subtreeSizes(
+            directories: List<FileItem>, files: List<FileItem>, first: Int, ends: List<Int>,
+        ): LongArray? {
+            if (first !in 0..files.size || ends.size != directories.size) return null
+            val count = files.size - first
+            if (count.toLong() + directories.size > 250_000) return null
+            val ids = HashMap<String, Int>(directories.size)
+            directories.forEachIndexed { index, folder ->
+                if (ids.put(folder.path, index + 1) != null) return null
+            }
+            val packet = ByteBuffer.allocate(8 + 8 * (directories.size + count))
+            packet.putInt(directories.size).putInt(count)
+            var cursor = first
+            directories.forEachIndexed { index, folder ->
+                val end = ends[index]
+                if (end !in cursor..files.size) return null
+                val parent = folder.parentPath?.let { ids[it] } ?: 0
+                packet.putInt(parent).putInt(end - cursor)
+                while (cursor < end) packet.putLong(files[cursor++].size)
+            }
+            if (cursor != files.size) return null
+            val raw = NativeBridge.tryToolBytes(93, packet.array()) ?: return null
+            if (raw.size != directories.size * 8) return null
+            val data = ByteBuffer.wrap(raw)
+            return LongArray(directories.size) { data.long.also { if (it < 0) return null } }
+        }
+
         fun <K : Enum<K>> analyze(
             files: List<FileItem>, folders: List<FileItem>, cutoff: Long,
             kind: (FileItem) -> K, interrupted: (FileItem) -> Boolean,
