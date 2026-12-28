@@ -37,9 +37,10 @@ object FolderCompare {
             require(length in 1..data.remaining())
             val path = String(bytes, data.position(), length, Charsets.UTF_8)
             data.position(data.position() + length)
+            require(rows.isEmpty() || rows.last().path < path) { "Invalid comparison order" }
             rows += ArchiveEntryDiff(path, status, left, right)
         }
-        return rows.sortedBy { it.path }
+        return rows
     }
 
     private data class Pairing(val path: String, val left: File?, val right: File?)

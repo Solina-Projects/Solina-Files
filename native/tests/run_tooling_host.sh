@@ -24,7 +24,7 @@ sources=(
     "$core"/pdf/view/{DocLayout,PdfBidiOrder,PdfSearch,PdfTextLayout,PdfDocument,Pdfium}.kt
     "$core"/docs/{OfficePreview,DocxWriter,SvgPathCodec,JsonTool,JsonNative}.kt
     "$core"/fs/{DuplicateFiles,FileAccess,StagedWrite,TransferQueue,QueueCodec,DropRules,TransferControl,VerifiedCopy,MoveInventory}.kt
-    "$core"/compare/{TextDiffEngine,ArchiveDiffEngine,PanelComparison,ApkInventory}.kt
+    "$core"/compare/{FileCompare,FolderCompare,TextDiffEngine,ArchiveDiffEngine,PanelComparison,ApkInventory}.kt
     "$core"/dex/{SmaliFlow,SmaliFlowNative,NativeSmaliMembers,SmaliOutline,SmaliRefs,SmaliText,DexTree,DexOrder,NativeDexIndex}.kt
     "$core"/res/{AxmlDecoder,AxmlLiteralText,NativeArscIndex,NativeTranslationPlan}.kt
     "$core"/sys/BootImage.kt
@@ -128,6 +128,10 @@ KT
 # Store tests inject a real data key and encrypted v1 index. Password/key
 # serialization and apksig manifest interpretation are Android-only here;
 # fail loudly if any host test accidentally invokes these compile-only stubs.
+cat > "$work/ArchiveReader.kt" <<'KT'
+package ir.solina.files.core.archive
+object ArchiveReader { fun isZip(path: String): Boolean = error("Unused host stub: $path") }
+KT
 cat > "$work/Json.kt" <<'KT'
 package kotlinx.serialization.json
 class Json(configure: Config.() -> Unit) {

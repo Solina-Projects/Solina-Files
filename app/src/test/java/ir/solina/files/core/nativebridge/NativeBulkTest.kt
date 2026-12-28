@@ -28,6 +28,31 @@ import org.junit.Before
 import org.junit.Test
 
 class NativeBulkTest {
+    @Test fun folderDiffMatchesJvmAcrossNestedPaths() = kotlinx.coroutines.runBlocking {
+        val root = Files.createTempDirectory("solina-folders").toFile()
+        try {
+            val left = root.resolve("left").apply { mkdir() }
+            val right = root.resolve("right").apply { mkdir() }
+            val engine = ir.solina.files.core.compare.FolderCompare
+            val names = listOf("a/z", "a-", "a0", "a/سند", "😀", "\uE000", "a/b/c", "line\nbreak")
+            for ((i, name) in names.withIndex()) {
+                if (i != 1) left.resolve(name).apply { parentFile.mkdirs(); writeText("a") }
+                if (i != 2) right.resolve(name).apply { parentFile.mkdirs(); writeText(if (i == 3) "b" else "a") }
+            }
+            left.resolve("empty").mkdir()
+            right.resolve("only/empty").mkdirs()
+            for ((a,b) in listOf(left to right, right to left)) {
+                val packet = requireNotNull(NativeBridge.tryCompare(a.path, b.path, true))
+                val actual = engine.decode(packet)
+                assertEquals((names + listOf("empty", "only/empty")).sorted(), actual.map { it.path })
+                assertEquals(engine.compare(a,b,false), actual)
+                assertTrue(runCatching { engine.decode(packet + packet) }.isFailure)
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun analysisListingPreservesRealEmptinessAndTraversal() = kotlinx.coroutines.runBlocking {
         val root = Files.createTempDirectory("solina-analysis").toFile()
         try {
