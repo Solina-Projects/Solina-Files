@@ -17,23 +17,23 @@ internal suspend fun findDuplicates(
     files: List<File>,
     native: Boolean = BuildConfig.NATIVE_DUPLICATES,
 ): DuplicateReport = withContext(Dispatchers.IO) {
-    val unique = files.distinctBy { it.absolutePath }
-    if (native && unique.isNotEmpty()) {
+    if (native && files.isNotEmpty()) {
+        val rows = if (files is RandomAccess) files else files.toList()
         val bytes = LongArray(1)
-        val ids = NativeBridge.duplicateIds(Array(unique.size) { unique[it].absolutePath }, bytes)
+        val ids = NativeBridge.duplicateIds(Array(rows.size) { ensureActive(); rows[it].absolutePath }, bytes)
         if (ids != null) {
             val groups = linkedMapOf<Int, MutableList<File>>()
             var skipped = 0
             ids.forEachIndexed { index, id ->
                 ensureActive()
                 if (id < 0) skipped++
-                if (id > 0) groups.getOrPut(id) { mutableListOf() }.add(unique[index])
+                if (id > 0) groups.getOrPut(id) { mutableListOf() }.add(rows[index])
             }
             return@withContext DuplicateReport(groups.values.filter { it.size > 1 }, skipped, bytes[0])
         }
     }
     ensureActive()
-    kotlinDuplicates(unique)
+    kotlinDuplicates(files.distinctBy { it.absolutePath })
 }
 
 private suspend fun kotlinDuplicates(files: List<File>): DuplicateReport {

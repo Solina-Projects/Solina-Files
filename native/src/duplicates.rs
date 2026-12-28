@@ -9,7 +9,7 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 const SAMPLE: usize = 4096;
 const BLOCK: usize = 64 * 1024;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Stamp {
     dev: u64,
     ino: u64,
@@ -108,13 +108,48 @@ fn equal(
     Ok(true)
 }
 
-// -1 = unreadable or changed, 0 = unique, positive = equivalence class.
+// Limit reuse to one hash pass over a single size bucket. Each alias must
+// independently pass the same descriptor and path checks as a fresh read.
+#[derive(Default)]
+struct LinkDigests {
+    values: HashMap<Stamp, [u8; 32]>,
+}
+impl LinkDigests {
+    fn fingerprint(
+        &mut self,
+        candidate: &Candidate,
+        sample: bool,
+        buf: &mut [u8],
+        token: i64,
+    ) -> io::Result<[u8; 32]> {
+        if candidate.stamp.links <= 1 {
+            return candidate.digest(sample, buf, token);
+        }
+        if let Some(key) = self.values.get(&candidate.stamp) {
+            candidate.open()?;
+            return Ok(*key);
+        }
+        let key = candidate.digest(sample, buf, token)?;
+        if candidate.unchanged() && self.values.len() < 16384 {
+            self.values.insert(candidate.stamp, key);
+        }
+        Ok(key)
+    }
+}
+
+// -1 = unreadable or changed, 0 = unique or repeated path, positive = equivalence class.
 pub fn scan(paths: &[String], token: i64) -> Option<(Vec<i32>, i64)> {
     let mut result = vec![0; paths.len()];
     let mut sizes = HashMap::<u64, Vec<Candidate>>::new();
+    let mut seen = HashSet::new();
     for (index, path) in paths.iter().enumerate() {
         if is_cancelled(token) {
             return None;
+        }
+        // Repeated paths are not extra directory entries. Leave their output
+        // slots zero so they cannot inflate missing counts or freeable bytes.
+        if !seen.insert(path.as_str()) {
+            continue;
         }
         if let Some(stamp) = fs::symlink_metadata(path).ok().and_then(Stamp::from) {
             sizes
@@ -125,6 +160,7 @@ pub fn scan(paths: &[String], token: i64) -> Option<(Vec<i32>, i64)> {
             result[index] = -1;
         }
     }
+    drop(seen);
     let mut x = vec![0; BLOCK];
     let mut y = vec![0; BLOCK];
     let mut verify = Vec::new();
@@ -148,11 +184,12 @@ pub fn scan(paths: &[String], token: i64) -> Option<(Vec<i32>, i64)> {
             let mut next = Vec::new();
             for group in groups {
                 let mut buckets = HashMap::<[u8; 32], Vec<Candidate>>::new();
+                let mut links = LinkDigests::default();
                 for c in group {
                     if is_cancelled(token) {
                         return None;
                     }
-                    match c.digest(sample, &mut x, token) {
+                    match links.fingerprint(&c, sample, &mut x, token) {
                         Ok(key) if c.unchanged() => buckets.entry(key).or_default().push(c),
                         _ => result[c.index] = -1,
                     }
@@ -232,6 +269,60 @@ mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
 
+    #[test]
+    fn repeated_paths_do_not_simulate_extra_links() {
+        let d = std::env::temp_dir().join(format!("solina-repeat-{}", std::process::id()));
+        fs::create_dir(&d).unwrap();
+        let path = |n: &str| d.join(n).to_str().unwrap().to_owned();
+        let first = path("first");
+        let copy = path("copy");
+        let missing = path("missing");
+        fs::write(&first, b"same").unwrap();
+        fs::write(&copy, b"same").unwrap();
+        fs::hard_link(&copy, path("outside")).unwrap();
+        let paths = [
+            first.clone(),
+            copy.clone(),
+            copy,
+            first,
+            missing.clone(),
+            missing,
+        ];
+        let (ids, bytes) = scan(&paths, 0).unwrap();
+        assert_eq!(ids, [1, 1, 0, 0, -1, 0]);
+        assert_eq!(bytes, 0);
+        fs::remove_dir_all(d).unwrap();
+    }
+    #[test]
+    fn cached_alias_still_requires_original_file() {
+        let d = std::env::temp_dir().join(format!("solina-link-cache-{}", std::process::id()));
+        fs::create_dir(&d).unwrap();
+        let a = d.join("a");
+        let b = d.join("b");
+        fs::write(&a, vec![42; BLOCK * 2]).unwrap();
+        fs::hard_link(&a, &b).unwrap();
+        let stamp = Stamp::from(fs::metadata(&a).unwrap()).unwrap();
+        let first = Candidate {
+            path: a.to_str().unwrap(),
+            index: 0,
+            stamp,
+        };
+        let alias = Candidate {
+            path: b.to_str().unwrap(),
+            index: 1,
+            stamp,
+        };
+        let mut buf = vec![0; BLOCK];
+        let mut cache = LinkDigests::default();
+        let key = cache.fingerprint(&first, false, &mut buf, 0).unwrap();
+        buf.fill(0);
+        assert_eq!(cache.fingerprint(&alias, false, &mut buf, 0).unwrap(), key);
+        assert!(buf.iter().all(|&b| b == 0));
+        fs::remove_file(&b).unwrap();
+        fs::write(&b, vec![42; BLOCK * 2]).unwrap();
+        assert!(cache.fingerprint(&alias, false, &mut buf, 0).is_err());
+        fs::remove_dir_all(d).unwrap();
+    }
     #[test]
     fn counts_blocks_once_only_after_last_link() {
         let d = std::env::temp_dir().join(format!("solina-links-{}", std::process::id()));

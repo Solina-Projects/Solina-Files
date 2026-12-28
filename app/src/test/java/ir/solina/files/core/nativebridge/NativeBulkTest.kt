@@ -28,6 +28,31 @@ import org.junit.Before
 import org.junit.Test
 
 class NativeBulkTest {
+    @Test fun duplicatePathsAndHardLinksAreAccountedSeparately() = kotlinx.coroutines.runBlocking {
+        val root = Files.createTempDirectory("solina-duplicate").toFile()
+        try {
+            val content = ByteArray(150000) { (it % 213).toByte() }
+            val first = root.resolve("اول").apply { writeBytes(content) }
+            val copy = root.resolve("copy").apply { writeBytes(content) }
+            val alias = Files.createLink(root.resolve("alias").toPath(), copy.toPath()).toFile()
+            val absent = root.resolve("missing")
+            val rows = listOf(first, copy, absent, copy, absent, first)
+            val ids = requireNotNull(NativeBridge.duplicateIds(rows.map { it.absolutePath }.toTypedArray()))
+            assertArrayEquals(intArrayOf(1, 1, -1, 0, 0, 0), ids)
+            val report = findDuplicates(rows, true)
+            assertEquals(0L, report.recoverable)
+            assertEquals(findDuplicates(rows, false), report.copy(recoverable = null))
+            val complete = findDuplicates(rows + alias, true)
+            assertEquals(listOf(listOf(first, copy, alias)), complete.groups)
+            assertEquals(1, complete.unreadable)
+            assertEquals(findDuplicates(rows + alias, false), complete.copy(recoverable = null))
+            assertTrue(findDuplicates(List(512) { first }, true).groups.isEmpty())
+            assertArrayEquals(content, alias.readBytes())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun folderTotalsIgnoreVisiblePrefixAndPreserveEmptyBatches() {
         fun folder(path: String) = FileItem(path.substringAfterLast('/'), path, true, 0, 0, false, true)
         val dirs = listOf("/a/فرزند", "/ab", "/a", "/a/فرزند/sub", "/a/empty").map(::folder)

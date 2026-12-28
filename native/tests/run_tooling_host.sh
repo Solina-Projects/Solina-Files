@@ -23,7 +23,7 @@ sources=(
     "$core"/pdf/{PdfCompression,PdfFilters,PdfLexer,PdfObjects,PdfNativeObjects,PdfNativeIndex,PdfFile,PdfWriter,PdfSecurity,PdfPageTree,PdfMerger}.kt
     "$core"/pdf/view/{DocLayout,PdfBidiOrder,PdfSearch,PdfTextLayout,PdfDocument,Pdfium}.kt
     "$core"/docs/{OfficePreview,DocxWriter,SvgPathCodec,JsonTool,JsonNative}.kt
-    "$core"/fs/{FileAccess,StagedWrite,TransferQueue,QueueCodec,DropRules,TransferControl,VerifiedCopy,MoveInventory}.kt
+    "$core"/fs/{DuplicateFiles,FileAccess,StagedWrite,TransferQueue,QueueCodec,DropRules,TransferControl,VerifiedCopy,MoveInventory}.kt
     "$core"/compare/{TextDiffEngine,ArchiveDiffEngine,PanelComparison,ApkInventory}.kt
     "$core"/dex/{SmaliFlow,SmaliFlowNative,NativeSmaliMembers,SmaliOutline,SmaliRefs,SmaliText,DexTree,DexOrder,NativeDexIndex}.kt
     "$core"/res/{AxmlDecoder,AxmlLiteralText,NativeArscIndex,NativeTranslationPlan}.kt
@@ -55,7 +55,7 @@ fun tr(id: Int, vararg args: Any?): String = "error $id"
 KT
 cat > "$work/BuildConfig.kt" <<'KT'
 package ir.solina.files
-object BuildConfig { const val NATIVE_COMPARE = true; const val NATIVE_TOOLING = true; const val NATIVE_IMAGE = true; const val NATIVE_RENAME = true; const val NATIVE_COPY = true; const val NATIVE_MOVE = true; const val NATIVE_QUEUE = true; const val NATIVE_SYNC = true; const val NATIVE_REMOTE = true }
+object BuildConfig { const val NATIVE_DUPLICATES = true; const val NATIVE_COMPARE = true; const val NATIVE_TOOLING = true; const val NATIVE_IMAGE = true; const val NATIVE_RENAME = true; const val NATIVE_COPY = true; const val NATIVE_MOVE = true; const val NATIVE_QUEUE = true; const val NATIVE_SYNC = true; const val NATIVE_REMOTE = true }
 KT
 # Only Android's FsUtil link calls are adapted to the host; real FileAccess
 # and staged writes below use actual files. Include an Android-compatible
