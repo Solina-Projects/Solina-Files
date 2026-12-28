@@ -3,9 +3,14 @@ package ir.solina.files.core.nativebridge
 import ir.solina.files.core.pdf.*
 import ir.solina.files.core.fs.*
 import ir.solina.files.core.model.FileItem
+import ir.solina.files.core.remote.NativeRemoteInventory
+import ir.solina.files.core.remote.RemoteEntry
 import java.nio.file.Files
 import ir.solina.files.core.pdf.view.*
 import ir.solina.files.core.dex.SmaliText
+import ir.solina.files.core.dex.DexClass
+import ir.solina.files.core.res.ArscResource
+import ir.solina.files.core.res.ArscValue
 import ir.solina.files.core.res.AxmlLiteralText
 import java.io.ByteArrayOutputStream
 import java.util.zip.DeflaterOutputStream
@@ -197,5 +202,62 @@ class NativeBulkTest {
             assertTrue(again.recoverable().isEmpty())
             assertTrue(next.recoverable().isEmpty())
         } finally { root.deleteRecursively() }
+    }
+
+    @Test fun dexAndResourceQueries() {
+        val scope = List(500) { DexClass("Lcom/sample/Name$it;") }
+        val matches = requireNotNull(NativeSourceSearch.classes(scope, "nAme", false, false, 50))
+        assertEquals(51, matches.size)
+        assertEquals("Name", matches[0].name.substring(matches[0].start, matches[0].end))
+        assertTrue(requireNotNull(NativeSourceSearch.classes(scope, "name", false, true, 10)).isEmpty())
+        val rows = List(500) { i ->
+            ArscResource(0x7f000000 + i, if (i%2 == 0) "string" else "array", "key$i",
+                listOf(ArscValue("", "string", "Document", true), ArscValue("fa", "string", "سند$i", true)))
+        }
+        for (type in listOf(null,"string","array")) for (q in listOf("0x7f00", "سند1", "key0", "doc", "missing", "KEY4")) {
+            val expected = rows.filter { r -> (type == null || type == r.type) &&
+                (r.name.contains(q,true) || r.hexId.contains(q,true) || r.values.any { it.text.contains(q,true) }) }
+            assertEquals(expected, NativeSourceSearch.resources(rows,type,q))
+        }
+        val smali = ".method public make()V\r\n   const-string v0, \"\\u06CC\"\n.field private data:I"
+        for ((mode, q, number) in listOf(Triple(0,"ی",2),Triple(2,"make",1),Triple(3,"data",3),Triple(4,"const",2))) {
+            val hit = requireNotNull(NativeSourceSearch.lines(smali,q,mode,false,false)).single()
+            assertEquals(number, hit.line)
+            val source = smali.substring(hit.from, hit.until)
+            assertEquals(smali.lines()[number-1],source)
+            assertEquals(q,SmaliText.unescape(source.substring(hit.start, hit.end)))
+        }
+    }
+
+    @Test fun explorerMembershipAndReveal() {
+        val random = Random(84)
+        val rows = List(1200) { i -> FileItem("سند$i","remote://test/سند$i",false,1,1,false,true) }
+        repeat(40) {
+            val selected = rows.shuffled(random).take(300).map { it.path }.toSet() + "/gone"
+            val visible = rows.shuffled(random).take(800)
+            val paths = visible.map { it.path }
+            assertEquals(paths.toSet(), ExplorerSets.selectAll(paths + paths))
+            assertEquals(paths.toSet() - selected, ExplorerSets.invert(paths, selected))
+            assertEquals(selected.intersect(paths.toSet()), ExplorerSets.retain(visible, selected))
+            assertEquals(visible.filter { it.path in selected }, ExplorerSets.items(visible, selected))
+            assertEquals(visible.filterNot { it.path in selected }, ExplorerSets.items(visible, selected, true))
+            assertEquals(visible.indexOfFirst { it.path in selected }, ExplorerSets.firstVisible(visible, selected))
+            assertEquals(paths.filter { it in selected }, ExplorerSets.conflicts(paths, selected))
+        }
+    }
+
+    @Test fun remoteConflictPolicies() {
+        val names = listOf("سند.txt", "سند (1).txt", "سند (3).txt", ".profile", "a.b")
+        val rows = names.map { RemoteEntry(it,"/dst/$it",it == "a.b",1,0) }
+        for (name in names + "new") for (policy in Conflict.entries) {
+            val expected = NativeRemoteInventory.destination("/dst", rows, name, name == "a.b", policy, false)
+            assertEquals(expected, NativeRemoteInventory.destination("/dst", rows, name, name == "a.b", policy, true))
+        }
+        for (enabled in listOf(false,true)) {
+            val unsafe = rows.first().copy(isSymlink = true)
+            assertThrows(java.io.IOException::class.java) {
+                NativeRemoteInventory.destination("/dst", listOf(unsafe), unsafe.name, false, Conflict.OVERWRITE, enabled)
+            }
+        }
     }
 }

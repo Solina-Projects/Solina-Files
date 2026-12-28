@@ -244,3 +244,213 @@ mod tests {
         .is_none());
     }
 }
+
+// Destination decisions are made against a single checked listing. They
+// are advisory: publication still needs a non-replacing server operation
+// when the adapter supports one.
+mod conflicts {
+    use super::*;
+    const OVERWRITE: i32 = 0;
+    const SKIP: i32 = 1;
+    const BOTH: i32 = 2;
+    const MAX_FILENAME: usize = 4096;
+
+    #[derive(Debug, PartialEq)]
+    enum Decision {
+        Create,
+        Replace,
+        Skip,
+        Suffix(u32),
+    }
+
+    struct Stem<'a> {
+        base: &'a [u16],
+        extension: &'a [u16],
+    }
+    impl<'a> Stem<'a> {
+        fn of(name: &'a [u16], folder: bool) -> Self {
+            let dot = if folder {
+                None
+            } else {
+                name.iter().rposition(|&c| c == DOT).filter(|&i| i > 0)
+            };
+            let (base, extension) = name.split_at(dot.unwrap_or(name.len()));
+            Self { base, extension }
+        }
+
+        // Match only the canonical decimal suffixes produced by FsUtil.
+        // A server entry named "a (001).txt" must not consume slot 1.
+        fn occupied(&self, name: &[u16], limit: usize) -> Option<usize> {
+            let tail = name.strip_prefix(self.base)?.strip_suffix(self.extension)?;
+            let digits = tail.strip_prefix(&[32, 40])?.strip_suffix(&[41])?;
+            if digits.is_empty() || digits[0] == 48 {
+                return None;
+            }
+            let mut n = 0usize;
+            for &digit in digits {
+                if !(48..=57).contains(&digit) {
+                    return None;
+                }
+                n = n.checked_mul(10)?.checked_add((digit - 48) as usize)?;
+                if n > limit {
+                    return None;
+                }
+            }
+            Some(n)
+        }
+
+        fn free(&self, rows: &[Row]) -> Option<u32> {
+            // At most listing size candidates can be taken.
+            let mut used = vec![false; rows.len() + 2];
+            for row in rows {
+                if let Some(slot) = self.occupied(&row.name, rows.len() + 1) {
+                    used[slot] = true;
+                }
+            }
+            let n = (1..used.len()).find(|&n| !used[n])?;
+            let size = self.base.len() + self.extension.len() + 3 + n.to_string().len();
+            if size > MAX_FILENAME {
+                return None;
+            }
+            u32::try_from(n).ok()
+        }
+    }
+
+    fn decide(
+        base: &[u16],
+        rows: &[Row],
+        name: &[u16],
+        folder: bool,
+        policy: i32,
+    ) -> Option<Decision> {
+        if !matches!(policy, OVERWRITE | SKIP | BOTH)
+            || !component(name)
+            || !checked_path(base)
+            || !listing(base, rows)
+        {
+            return None;
+        }
+        let Some(existing) = rows.iter().find(|r| r.name == name) else {
+            return Some(Decision::Create);
+        };
+        match policy {
+            SKIP => Some(Decision::Skip),
+            BOTH => Some(Decision::Suffix(Stem::of(name, folder).free(rows)?)),
+            OVERWRITE if existing.flags == u8::from(folder) => Some(Decision::Replace),
+            _ => None,
+        }
+    }
+
+    pub(super) fn process(data: &[u8], policy: i32, folder: i32) -> Option<Vec<u8>> {
+        if !matches!(folder, 0 | 1) {
+            return None;
+        }
+        let mut reader = Reader(data);
+        let name = reader.string()?;
+        let (base, rows) = read(reader.0)?;
+        let (kind, number) = match decide(&base, &rows, &name, folder == 1, policy)? {
+            Decision::Create => (1, 0),
+            Decision::Replace => (2, 0),
+            Decision::Skip => (3, 0),
+            Decision::Suffix(n) => (4, n),
+        };
+        let mut out = vec![kind];
+        out.extend_from_slice(&number.to_be_bytes());
+        Some(out)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        fn u(value: &str) -> Vec<u16> {
+            value.encode_utf16().collect()
+        }
+        fn row(name: &str, flags: u8) -> Row {
+            Row {
+                path: u(&format!("/dst/{name}")),
+                name: u(name),
+                flags,
+                size: 1,
+                modified: 0,
+            }
+        }
+        #[test]
+        fn decision_matrix() {
+            for flags in 0..=7 {
+                let rows = [row("a", flags)];
+                for folder in [true, false] {
+                    let test =
+                        |name: &str, policy| decide(&u("/dst"), &rows, &u(name), folder, policy);
+                    assert_eq!(test("b", SKIP), Some(Decision::Create));
+                    assert_eq!(test("a", SKIP), Some(Decision::Skip));
+                    assert_eq!(test("a", BOTH), Some(Decision::Suffix(1)));
+                    assert_eq!(
+                        test("a", OVERWRITE),
+                        if flags == u8::from(folder) {
+                            Some(Decision::Replace)
+                        } else {
+                            None
+                        }
+                    );
+                }
+            }
+        }
+        #[test]
+        fn dot_files_folders_and_compound_extensions() {
+            for (file, folder, first) in [
+                (".profile", false, ".profile (1)"),
+                ("archive.tar.gz", false, "archive.tar (1).gz"),
+                ("بایگانی.۱۴۰۵", true, "بایگانی.۱۴۰۵ (1)"),
+                ("😀.", false, "😀 (1)."),
+            ] {
+                let rows = [row(first, 0), row(file, 0)];
+                assert_eq!(
+                    decide(&u("/dst"), &rows, &u(file), folder, BOTH),
+                    Some(Decision::Suffix(2))
+                );
+            }
+        }
+        #[test]
+        fn holes_and_noncanonical_indices() {
+            let names = [
+                "a.txt",
+                "a (1).txt",
+                "a (3).txt",
+                "a (02).txt",
+                "a (-2).txt",
+                "a (2).TXT",
+                "a (99999999999).txt",
+            ];
+            let rows = names.map(|name| row(name, 0));
+            assert_eq!(
+                decide(&u("/dst"), &rows, &u("a.txt"), false, BOTH),
+                Some(Decision::Suffix(2))
+            );
+        }
+        #[test]
+        fn reject_inconsistent_directory_before_picking() {
+            let mut rows = [row("a", 0), row("b", 0)];
+            let base = u("/dst");
+            for name in ["..", ".", "a/b", "a\\b", "a\r", "a\n", ""] {
+                assert!(decide(&base, &rows, &u(name), false, BOTH).is_none());
+            }
+            rows[1].path = u("/wrong/b");
+            assert!(decide(&base, &rows, &u("free"), false, BOTH).is_none());
+            rows[1] = row("a", 0);
+            assert!(decide(&base, &rows, &u("free"), false, BOTH).is_none());
+        }
+        #[test]
+        fn dense_sibling_set() {
+            let mut rows = vec![row("doc.txt", 0)];
+            rows.extend((1..10_000).rev().map(|i| row(&format!("doc ({i}).txt"), 0)));
+            assert_eq!(
+                decide(&u("/dst"), &rows, &u("doc.txt"), false, BOTH),
+                Some(Decision::Suffix(10_000))
+            );
+        }
+    }
+}
+
+pub fn destination(data: &[u8], policy: i32, folder: i32) -> Vec<u8> {
+    conflicts::process(data, policy, folder).unwrap_or_else(|| vec![0])
+}

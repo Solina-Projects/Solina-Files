@@ -111,7 +111,7 @@ object RemoteTransfers {
             is Place.Remote -> sessions.use(to.connectionId) { fs ->
                 val target = remoteTarget(fs, to.dir, s.name, s.isDirectory, conflict) ?: return@use null
                 val inventory = if (move) MoveInventory().apply { capture(s.file) { progress.check() } } else null
-                upload(fs, s.file, target, progress)
+                upload(fs, s.file, target, progress, conflict == Conflict.OVERWRITE)
                 if (inventory != null && !inventory.removeUnchanged { file ->
                     val dst = if (file == s.file) target else RemotePaths.join(target, file.relativeTo(s.file).invariantSeparatorsPath)
                     RemoteMoveInventory.matchesLocal(fs, file, dst) { progress.check() }
@@ -125,13 +125,18 @@ object RemoteTransfers {
                 if (target == null) null else {
                     sessions.use(s.id) { fs ->
                         val inventory = if (move) RemoteMoveInventory.capture(fs, s.path, s.isDirectory, s.size) { progress.check() } else null
-                        download(fs, s.path, s.isDirectory, s.size, target, progress)
+                        download(fs, s.path, s.isDirectory, s.size, target, progress, conflict == Conflict.OVERWRITE)
                         inventory?.remove(fs, target) { progress.check() }
                     }
                     target.path
                 }
             }
             is Place.Remote -> when {
+                s.id == to.connectionId && s.isDirectory &&
+                    (RemotePaths.normalize(to.dir) == s.path || RemotePaths.normalize(to.dir).startsWith("${s.path}/")) ->
+                    throw IOException(tr(R.string.remote_unsafe_listing))
+                s.id == to.connectionId && conflict == Conflict.OVERWRITE &&
+                    RemotePaths.parent(s.path) == RemotePaths.normalize(to.dir) -> null
                 move && s.id == to.connectionId && RemotePaths.parent(s.path) == RemotePaths.normalize(to.dir) -> null
                 move && s.id == to.connectionId -> sessions.use(s.id) { fs ->
                     val dir = RemotePaths.normalize(to.dir)
@@ -162,12 +167,12 @@ object RemoteTransfers {
             val local = File(tmp, s.name)
             val inventory = sessions.use(s.id) { fs ->
                 val captured = if (move) RemoteMoveInventory.capture(fs, s.path, s.isDirectory, s.size) { progress.check() } else null
-                download(fs, s.path, s.isDirectory, s.size, local, progress.silent())
+                download(fs, s.path, s.isDirectory, s.size, local, progress.silent(), false)
                 captured
             }
             val created = sessions.use(to.connectionId) { fs ->
                 val target = remoteTarget(fs, to.dir, s.name, s.isDirectory, conflict) ?: return@use null
-                upload(fs, local, target, progress)
+                upload(fs, local, target, progress, conflict == Conflict.OVERWRITE)
                 inventory?.verifyTarget(fs, local, target) { progress.check() }
                 RemoteUri.of(to.connectionId, target)
             }
@@ -180,19 +185,13 @@ object RemoteTransfers {
 
     private fun remoteTarget(fs: RemoteFileSystem, dir: String, name: String, isDirectory: Boolean, conflict: Conflict): String? {
         if (!RemotePaths.validChild(name)) throw IOException(tr(R.string.remote_unsafe_listing))
-        val taken = RemotePaths.checkedListing(dir, fs.list(dir)).mapTo(HashSet()) { it.name }
-        if (name !in taken) return RemotePaths.join(dir, name)
-        return when (conflict) {
-            Conflict.SKIP -> null
-            Conflict.OVERWRITE -> RemotePaths.join(dir, name)
-            Conflict.KEEP_BOTH -> RemotePaths.join(dir, FsUtil.uniqueName(name, isDirectory) { it in taken })
-        }
+        return NativeRemoteInventory.destination(dir, fs.list(dir), name, isDirectory, conflict)
     }
 
     private fun localTarget(dir: File, name: String, isDirectory: Boolean, conflict: Conflict): File? {
         if (!RemotePaths.validChild(name)) throw IOException(tr(R.string.remote_unsafe_listing))
         val target = File(dir, name)
-        if (!target.exists()) return target
+        if (!target.exists() && !FsUtil.isSymlink(target)) return target
         return when (conflict) {
             Conflict.SKIP -> null
             Conflict.OVERWRITE -> target
@@ -200,38 +199,66 @@ object RemoteTransfers {
         }
     }
 
-    private fun upload(fs: RemoteFileSystem, src: File, target: String, progress: Progress) {
+    private fun upload(fs: RemoteFileSystem, src: File, target: String, progress: Progress, replace: Boolean, depth: Int = 0) {
+        progress.check()
+        if (depth > 64) throw IOException(tr(R.string.remote_unsafe_listing))
         if (FsUtil.isSymlink(src)) throw IOException(src.path)
         if (src.isDirectory) {
             val children = requireUploadListing(src.listFiles()) {
                 "${src.name}: ${tr(R.string.files_list_unreadable)}"
             }
-            if (fs.stat(target)?.isDirectory != true) fs.mkdir(target)
-            children.forEach { upload(fs, it, RemotePaths.checkedChild(target, it.name), progress) }
+            val old = fs.stat(target)
+            if (old == null) fs.mkdir(target)
+            else if (!replace || !old.isDirectory || old.isSymlink || old.isSpecial || old.path != target) {
+                throw IOException(tr(R.string.remote_unsafe_listing))
+            }
+            children.forEach { upload(fs, it, RemotePaths.checkedChild(target, it.name), progress, replace, depth + 1) }
         } else {
-            src.inputStream().use { input -> fs.upload(input, target) { n -> progress.bytes(src.name, n) } }
-            progress.fileDone(src.name, src.length())
+            if (!src.isFile) throw IOException(src.path)
+            val expected = src.length()
+            val modified = src.lastModified()
+            val old = fs.stat(target)
+            if (old != null && (!replace || old.isDirectory || old.isSymlink || old.isSpecial || old.path != target)) {
+                throw IOException(tr(R.string.remote_unsafe_listing))
+            }
+            src.inputStream().use { input ->
+                val report = { n: Long -> progress.bytes(src.name, n) }
+                if (!replace && fs.syncNoReplaceRename) fs.uploadForSync(input, target, report)
+                else fs.upload(input, target, report)
+            }
+            progress.check()
+            if (src.length() != expected || src.lastModified() != modified || !src.isFile || FsUtil.isSymlink(src)) {
+                throw IOException(tr(R.string.remote_stream_invalid))
+            }
+            if (fs.exactFileSizes) {
+                val current = fs.stat(target)
+                if (current == null || current.path != target || current.isSymlink || current.isSpecial ||
+                    current.isDirectory || current.size != expected) throw IOException(tr(R.string.remote_stream_invalid))
+            }
+            progress.fileDone(src.name, expected)
         }
     }
 
-    private fun download(fs: RemoteFileSystem, path: String, isDirectory: Boolean, size: Long, target: File, progress: Progress) {
+    private fun download(fs: RemoteFileSystem, path: String, isDirectory: Boolean, size: Long, target: File, progress: Progress, replace: Boolean, depth: Int = 0) {
         progress.check()
+        if (depth > 64 || FsUtil.isSymlink(target) || (!replace && target.exists())) {
+            throw IOException(tr(R.string.remote_unsafe_listing))
+        }
         if (fs.exactFileSizes) {
             val current = fs.stat(path) ?: throw IOException(tr(R.string.remote_stream_invalid))
             if (current.isDirectory != isDirectory || current.isSpecial || current.isSymlink ||
                 (!isDirectory && current.size != size)) throw IOException(tr(R.string.remote_stream_invalid))
         }
         if (isDirectory) {
-            if (FsUtil.isSymlink(target)) throw IOException(target.path)
-            if (!target.isDirectory && !target.mkdirs()) throw IOException(target.path)
+            if (!target.mkdir() && (!replace || !target.isDirectory || FsUtil.isSymlink(target))) throw IOException(target.path)
             val children = fs.list(path)
             RemotePaths.checkedListing(path, children).forEach { e ->
                 if (e.isSymlink || e.isSpecial) throw IOException(e.path)
-                download(fs, e.path, e.isDirectory, e.size, File(target, e.name), progress)
+                download(fs, e.path, e.isDirectory, e.size, File(target, e.name), progress, replace, depth + 1)
             }
         } else {
             target.parentFile?.mkdirs()
-            ir.solina.files.core.fs.LocalFileAccess.stagedWrite(target) { out ->
+            ir.solina.files.core.fs.LocalFileAccess.stagedWrite(target, replace = replace) { out ->
                 fs.downloadChecked(path, out, if (fs.exactFileSizes || size > 0) size else -1) { n ->
                     progress.bytes(target.name, n)
                 }

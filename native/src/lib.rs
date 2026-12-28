@@ -21,6 +21,7 @@ mod zip_edit;
 mod dex_index;
 mod dex_tree;
 mod panel_rows;
+mod path_sets;
 mod drop_target;
 mod docx;
 mod pdf_fold;

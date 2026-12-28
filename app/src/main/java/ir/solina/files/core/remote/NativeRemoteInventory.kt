@@ -2,6 +2,8 @@ package ir.solina.files.core.remote
 
 import ir.solina.files.BuildConfig
 import ir.solina.files.R
+import ir.solina.files.core.fs.Conflict
+import ir.solina.files.core.fs.FsUtil
 import ir.solina.files.core.i18n.tr
 import ir.solina.files.core.nativebridge.NativeBridge
 import java.io.ByteArrayOutputStream
@@ -36,6 +38,50 @@ internal object NativeRemoteInventory {
             }
         }.toByteArray()
     }
+    fun destination(
+        dir: String, rows: List<RemoteEntry>, name: String, directory: Boolean, policy: Conflict,
+        native: Boolean = BuildConfig.NATIVE_REMOTE,
+    ): String? {
+        if (!RemotePaths.validChild(name)) invalid()
+        val base = RemotePaths.commandPath(dir)
+        if (native) {
+            val listing = packet(base, rows)
+            val data = java.nio.ByteBuffer.allocate(4 + 2 * name.length + listing.size)
+            data.putInt(name.length)
+            for (c in name) data.putChar(c)
+            data.put(listing)
+            val mode = when (policy) { Conflict.OVERWRITE -> 0; Conflict.SKIP -> 1; Conflict.KEEP_BOTH -> 2 }
+            val result = NativeBridge.tryToolBytes(86, data.array(), mode, if (directory) 1 else 0)
+            if (result != null) {
+                if (result.size != 5) invalid()
+                val code = result[0].toInt()
+                val suffix = java.nio.ByteBuffer.wrap(result).getInt(1)
+                val target = when {
+                    code == 1 && suffix == 0 -> name
+                    code == 2 && policy == Conflict.OVERWRITE && suffix == 0 -> name
+                    code == 3 && policy == Conflict.SKIP -> return null
+                    code == 4 && policy == Conflict.KEEP_BOTH && suffix in 1..rows.size + 1 -> {
+                        val dot = name.lastIndexOf('.')
+                        val at = if (!directory && dot > 0) dot else name.length
+                        name.substring(0, at) + " ($suffix)" + name.substring(at)
+                    }
+                    else -> invalid()
+                }
+                return RemotePaths.checkedChild(base, target)
+            }
+        }
+        val taken = RemotePaths.checkedListing(base, rows).associateBy { it.name }
+        val old = taken[name] ?: return RemotePaths.checkedChild(base, name)
+        return when (policy) {
+            Conflict.SKIP -> null
+            Conflict.OVERWRITE -> {
+                if (old.isSymlink || old.isSpecial || old.isDirectory != directory) invalid()
+                RemotePaths.checkedChild(base, name)
+            }
+            Conflict.KEEP_BOTH -> RemotePaths.checkedChild(base, FsUtil.uniqueName(name, directory) { it in taken })
+        }
+    }
+
     fun listing(base: String, rows: List<RemoteEntry>, enabled: Boolean = BuildConfig.NATIVE_REMOTE): Boolean? {
         if (!enabled) return null
         val result = NativeBridge.tryToolBytes(52, packet(base, rows), 0) ?: return null

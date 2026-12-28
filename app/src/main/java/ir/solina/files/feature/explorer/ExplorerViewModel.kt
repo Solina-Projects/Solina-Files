@@ -37,6 +37,7 @@ import ir.solina.files.core.data.SavedTab
 import ir.solina.files.core.data.SettingsRepository
 import ir.solina.files.core.data.SolinaSettings
 import ir.solina.files.core.data.StartFolders
+import ir.solina.files.core.nativebridge.ExplorerSets
 import ir.solina.files.core.fs.DropRules
 import ir.solina.files.core.fs.DropVerdict
 import ir.solina.files.core.fs.TopLevel
@@ -411,7 +412,7 @@ class ExplorerViewModel(
             val taken = runCatching {
                 sessions.read(RemoteUri.id(path)) { fs -> fs.list(RemoteUri.path(path)).mapTo(HashSet()) { it.name } }
             }.getOrDefault(emptySet())
-            return@withContext names.filter { it in taken }
+            return@withContext ExplorerSets.conflicts(names, taken)
         }
         val to = runCatching { access(path, write = true, viaRoot = viaRoot) }.getOrNull() ?: return@withContext emptyList<String>()
         val destFile = to.file(path)
@@ -503,11 +504,10 @@ class ExplorerViewModel(
                 return@launch
             }
             val items = listing.items
-            // Perf: the old selection filter was O(n^2) — items.any{} per
-            // selected path, i.e. 25M comparisons for select-all in a
-            // 5000-item folder. Build one Set of item paths and filter
-            // against it instead.
-            val itemPaths = items.mapTo(HashSet()) { it.path }
+            val previous = _state.value.pane(pane)
+            val retained = if (previous.path == opened && previous.selected.isNotEmpty()) {
+                withContext(Dispatchers.Default) { ExplorerSets.retain(items, previous.selected) }
+            } else emptySet()
             // A re-list means a directory's contents may have changed, so
             // the per-folder hasSmali cache (see hasSmali) is stale now.
             smaliCache.clear()
@@ -520,7 +520,11 @@ class ExplorerViewModel(
                     loading = false,
                     error = null,
                     viaRoot = listing.viaRoot,
-                    selected = if (samePath) p.selected.filterTo(HashSet()) { s -> s in itemPaths } else emptySet(),
+                    selected = when {
+                        !samePath -> emptySet()
+                        p.selected === previous.selected -> retained
+                        else -> ExplorerSets.retain(items, p.selected)
+                    },
                     direction = if (initial || refresh || samePath) NavDirection.NONE else dir,
                     cameFrom = if (!samePath && dir == NavDirection.BACK) childTowards(opened, p.path) else null,
                     history = if (samePath) p.history else when (history) {
@@ -620,17 +624,17 @@ class ExplorerViewModel(
     }
 
     fun selectAll(pane: Pane, visiblePaths: List<String>) =
-        updatePane(pane) { it.copy(selected = visiblePaths.toSet()) }
+        updatePane(pane) { it.copy(selected = ExplorerSets.selectAll(visiblePaths)) }
 
     fun invertSelection(pane: Pane, visiblePaths: List<String>) = updatePane(pane) {
-        it.copy(selected = visiblePaths.filterNot { p -> p in it.selected }.toSet())
+        it.copy(selected = ExplorerSets.invert(visiblePaths, it.selected))
     }
 
     fun clearSelection(pane: Pane) = updatePane(pane) { it.copy(selected = emptySet()) }
 
     private fun selectedItems(pane: Pane): List<FileItem> {
         val ps = _state.value.pane(pane)
-        return ps.items.filter { it.path in ps.selected }
+        return ExplorerSets.items(ps.items, ps.selected)
     }
 
     fun selectionOf(pane: Pane): List<FileItem> = selectedItems(pane)
@@ -752,7 +756,7 @@ class ExplorerViewModel(
     }
 
     private fun finishPaste(clip: ClipboardState, done: OpProgress.Finished) {
-        val remaining = clip.items.filterNot { it.path in done.completedSources }
+        val remaining = ExplorerSets.items(clip.items, done.completedSources, exclude = true)
         _state.update { state ->
             if (state.clipboard != clip) state else state.copy(
                 clipboard = if (remaining.isEmpty()) null else clip.copy(items = remaining),

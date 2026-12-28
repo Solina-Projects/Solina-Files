@@ -366,7 +366,13 @@ private fun FolderList(
         val targets = folder.reveal
         if (targets.isEmpty()) return@LaunchedEffect
         withFrameNanos { }
-        val index = items.indexOfFirst { it.path in targets }
+        val snapshot = items
+        val index = if (snapshot.size >= 512 && targets.size >= 32) {
+            val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                ir.solina.files.core.nativebridge.ExplorerSets.firstVisible(snapshot, targets)
+            }
+            if (items === snapshot) found else items.indexOfFirst { it.path in targets }
+        } else items.indexOfFirst { it.path in targets }
         if (index >= 0) {
             val row = index + offset
             val layout = listState.layoutInfo
@@ -578,7 +584,13 @@ private fun FolderGrid(
         val targets = folder.reveal
         if (targets.isEmpty()) return@LaunchedEffect
         withFrameNanos { }
-        val index = items.indexOfFirst { it.path in targets }
+        val snapshot = items
+        val index = if (snapshot.size >= 512 && targets.size >= 32) {
+            val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                ir.solina.files.core.nativebridge.ExplorerSets.firstVisible(snapshot, targets)
+            }
+            if (items === snapshot) found else items.indexOfFirst { it.path in targets }
+        } else items.indexOfFirst { it.path in targets }
         if (index >= 0) {
             val cell = index + offset
             val layout = gridState.layoutInfo

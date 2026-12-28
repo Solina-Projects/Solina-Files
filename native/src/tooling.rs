@@ -130,6 +130,9 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         81 => crate::source_search::smali(data,a,b),
         82 => crate::source_search::classes(data,a,b),
         83 => crate::source_search::resources(data,a!=0),
+        84 => crate::path_sets::select(data,a),
+        85 => crate::path_sets::locate(data),
+        86 => Some(crate::remote_inventory::destination(data,a,b)),
         _ => None,
     }
 }
