@@ -228,4 +228,25 @@ class NativeSpecialistTest {
             assertEquals(expected,PanelComparison.rows(left,right,hidden,changes))
         }
     }
+
+    @Test fun apkInventoryComparison() {
+        native()
+        val random = Random(62)
+        val strings = listOf("سلام","😀","\uD800","\uE000","a","b","|","")
+        fun classes() = List(10) { strings.random(random) to strings.random(random) }.toMap()
+        fun resources() = List(80) {
+            random.nextInt(-40,40) to ApkInventory.Resource(strings.random(random),"string",
+                List(random.nextInt(4)) { ApkInventory.Value(strings.random(random),"STRING",strings.random(random)) })
+        }.toMap()
+        repeat(200) {
+            val a = classes(); val b = classes()
+            assertEquals(ApkInventory.classes(a,b,false),ApkInventory.classes(a,b,true))
+            val l = resources(); val r = resources()
+            assertEquals(ApkInventory.resources(l,r,false),ApkInventory.resources(l,r,true))
+        }
+        val x = ApkInventory.Resource("label","string",listOf(ApkInventory.Value("","STRING","a|-fa=STRING:b")))
+        val y = x.copy(values=listOf(ApkInventory.Value("","STRING","a"),ApkInventory.Value("-fa","STRING","b")))
+        assertEquals(listOf(1),ApkInventory.resources(mapOf(1 to x),mapOf(1 to y),true))
+        assertEquals(emptyList<Int>(),ApkInventory.resources(mapOf(1 to y),mapOf(1 to y.copy(values=y.values.reversed())),true))
+    }
 }

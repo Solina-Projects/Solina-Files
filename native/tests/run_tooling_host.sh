@@ -24,7 +24,7 @@ sources=(
     "$core"/pdf/view/{PdfBidiOrder,PdfSearch,PdfTextLayout,PdfDocument,Pdfium}.kt
     "$core"/docs/{OfficePreview,SvgPathCodec,JsonTool,JsonNative}.kt
     "$core"/fs/{FileAccess,StagedWrite,TransferQueue,QueueCodec,DropRules,TransferControl,VerifiedCopy,MoveInventory}.kt
-    "$core"/compare/{TextDiffEngine,ArchiveDiffEngine,PanelComparison}.kt
+    "$core"/compare/{TextDiffEngine,ArchiveDiffEngine,PanelComparison,ApkInventory}.kt
     "$core"/dex/{SmaliFlow,SmaliFlowNative,NativeSmaliMembers,SmaliOutline,SmaliRefs,SmaliText,DexTree,NativeDexIndex}.kt
     "$core"/res/{AxmlDecoder,AxmlLiteralText,NativeArscIndex,NativeTranslationPlan}.kt
     "$core"/sys/BootImage.kt

@@ -21,6 +21,7 @@ mod zip_edit;
 mod dex_index;
 mod dex_tree;
 mod panel_rows;
+mod apk_diff;
 mod apk_bundle;
 mod jks_records;
 mod arsc_index;

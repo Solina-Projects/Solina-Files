@@ -108,6 +108,7 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         59 => crate::arsc_translation::plan(data),
         60 => crate::dex_tree::plan(data),
         61 => crate::panel_rows::plan(data),
+        62 => crate::apk_diff::diff(data,a),
         _ => None,
     }
 }

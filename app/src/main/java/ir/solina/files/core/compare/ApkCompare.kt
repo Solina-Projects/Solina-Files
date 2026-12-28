@@ -96,7 +96,7 @@ object ApkCompare {
     fun dexDiff(left: File, right: File): DexDiff {
         val a = fingerprints(DexIndex.load(left))
         val b = fingerprints(DexIndex.load(right))
-        val names = (a.keys + b.keys).toSortedSet()
+        val names = ApkInventory.classes(a,b) ?: requireNotNull(ApkInventory.classes(a,b,false))
         val diffs = names.mapNotNull { fqcn ->
             val l = a[fqcn]
             val r = b[fqcn]
@@ -140,15 +140,16 @@ object ApkCompare {
     fun arscDiff(left: File, right: File): ArscDiff {
         val a = arscMap(left)
         val b = arscMap(right)
-        val ids = (a.keys + b.keys).toSortedSet()
+        val first = a.mapValues { it.value.signature }
+        val second = b.mapValues { it.value.signature }
+        val ids = ApkInventory.resources(first,second) ?: requireNotNull(ApkInventory.resources(first,second,false))
         val diffs = ids.mapNotNull { id ->
             val l = a[id]
             val r = b[id]
             when {
                 l == null -> ArscResDiff(r!!.hexId, r.type, r.name, ApkEntryDiff.ADDED, null, r.preview)
                 r == null -> ArscResDiff(l!!.hexId, l.type, l.name, ApkEntryDiff.REMOVED, l.preview, null)
-                l.signature != r.signature -> ArscResDiff(l.hexId, l.type, l.name, ApkEntryDiff.CHANGED, l.preview, r.preview)
-                else -> null
+                else -> ArscResDiff(l.hexId, l.type, l.name, ApkEntryDiff.CHANGED, l.preview, r.preview)
             }
         }
         return ArscDiff(
@@ -163,7 +164,7 @@ object ApkCompare {
         val hexId: String,
         val type: String,
         val name: String,
-        val signature: String,
+        val signature: ApkInventory.Resource,
         val preview: String?,
     )
 
@@ -172,7 +173,9 @@ object ApkCompare {
         val out = LinkedHashMap<Int, ArscEntry>()
         for (type in doc.types()) {
             for (res in doc.resources(type.type)) {
-                val signature = res.values.joinToString("|") { "${it.qualifiers}=${it.valueType}:${it.text}" }
+                val signature = ApkInventory.Resource(res.name,res.type,res.values.map {
+                    ApkInventory.Value(it.qualifiers,it.valueType,it.text)
+                })
                 out[res.id] = ArscEntry(res.hexId, res.type, res.name, signature, res.preview?.text)
             }
         }
