@@ -278,6 +278,66 @@ fn binary_snapshot(
     Ok(packet)
 }
 
+const TEXT_LIMIT: usize = 4 * 1024 * 1024;
+const HEAD: usize = 8192;
+
+fn binary_head(data: &[u8]) -> bool {
+    !data.starts_with(&[0xff, 0xfe]) && !data.starts_with(&[0xfe, 0xff]) && data.contains(&0)
+}
+
+fn read_until(file: &mut File, data: &mut Vec<u8>, end: usize, token: i64) -> io::Result<()> {
+    while data.len() < end {
+        check(token)?;
+        let start = data.len();
+        data.resize(end.min(start + 65536), 0);
+        file.read_exact(&mut data[start..])?;
+    }
+    Ok(())
+}
+
+// 0 selects binary comparison. 1 carries two length-delimited byte strings.
+// A read failure is reported separately so a stale pair cannot be retried.
+pub fn text_pair(left: &Path, right: &Path, token: i64) -> io::Result<Vec<u8>> {
+    check(token)?;
+    let (a, b) = (kind(left), kind(right));
+    let (Regular(x), Regular(y)) = (a, b) else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    };
+    if x.2 > TEXT_LIMIT as u64 || y.2 > TEXT_LIMIT as u64 {
+        return Ok(vec![0]);
+    }
+    let mut first = Observed::new(left, a)?;
+    let mut second = Observed::new(right, b)?;
+    let mut parts = [Vec::new(), Vec::new()];
+    let lengths = [x.2 as usize, y.2 as usize];
+    let (Some(f), Some(g)) = (&mut first.file, &mut second.file) else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    };
+    let files = [f, g];
+    for i in 0..2 {
+        read_until(files[i], &mut parts[i], lengths[i].min(HEAD), token)?;
+        if binary_head(&parts[i]) {
+            return Ok(vec![0]);
+        }
+    }
+    for i in 0..2 {
+        read_until(files[i], &mut parts[i], lengths[i], token)?;
+        if files[i].read(&mut [0u8; 1])? != 0 {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+    }
+    check(token)?;
+    first.verify()?;
+    second.verify()?;
+    let mut packet = Vec::with_capacity(9 + lengths[0] + lengths[1]);
+    packet.push(1);
+    for part in parts {
+        packet.extend_from_slice(&(part.len() as u32).to_be_bytes());
+        packet.extend_from_slice(&part);
+    }
+    Ok(packet)
+}
+
 pub fn run(left: &Path, right: &Path, folders: bool, token: i64) -> io::Result<Vec<u8>> {
     let mut buffers = [vec![0; 65536], vec![0; 65536]];
     if !folders {
@@ -426,6 +486,30 @@ mod tests {
             io::ErrorKind::Interrupted
         );
         crate::cancellation::finish(token);
+    }
+    #[test]
+    fn text_pair_limits_and_binary_detection() {
+        let dir = std::env::temp_dir().join(format!("solina-text-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let a = dir.join("a");
+        let b = dir.join("b");
+        fs::write(&a, []).unwrap();
+        fs::write(&b, [0xff, 0xfe, 0, 1]).unwrap();
+        assert_eq!(
+            text_pair(&a, &b, 0).unwrap(),
+            [1, 0, 0, 0, 0, 0, 0, 0, 4, 255, 254, 0, 1]
+        );
+        let mut data = vec![42; TEXT_LIMIT];
+        data[HEAD] = 0;
+        fs::write(&a, &data).unwrap();
+        assert_eq!(text_pair(&a, &b, 0).unwrap().len(), TEXT_LIMIT + 13);
+        data[HEAD - 1] = 0;
+        fs::write(&a, &data).unwrap();
+        assert_eq!(text_pair(&a, &b, 0).unwrap(), [0]);
+        fs::write(&a, vec![42; TEXT_LIMIT + 1]).unwrap();
+        assert_eq!(text_pair(&a, &b, 0).unwrap(), [0]);
+        fs::remove_dir_all(dir).unwrap();
+        assert!(text_pair(&a, &b, 0).is_err());
     }
     #[test]
     fn cancelled_before_traversal() {

@@ -6,9 +6,60 @@ import ir.solina.files.core.nativebridge.NativeBridge
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
+import java.io.IOException
+import ir.solina.files.core.text.TextEncoding
 import java.security.MessageDigest
 
 object FileCompare {
+    const val TEXT_LIMIT = 4L * 1024 * 1024
+
+    internal suspend fun textPair(a: File, b: File, native: Boolean = BuildConfig.NATIVE_COMPARE): Pair<String, String>? {
+        val raw = if (native) NativeBridge.tryTextPair(a.absolutePath, b.absolutePath) else null
+        val (left, right) = if (raw != null) {
+            if (raw.size == 1 && raw[0].toInt() == 0) return null
+            if (raw.size < 9 || raw[0].toInt() != 1) throw IOException()
+            val packet = java.nio.ByteBuffer.wrap(raw)
+            packet.get()
+            fun part(): ByteArray {
+                if (packet.remaining() < 4) throw IOException()
+                val size = packet.int
+                if (size < 0 || size > TEXT_LIMIT || size > packet.remaining()) throw IOException()
+                return ByteArray(size).also(packet::get)
+            }
+            val pair = part() to part()
+            if (packet.hasRemaining()) throw IOException()
+            pair
+        } else {
+            val sizes = longArrayOf(a.length(), b.length())
+            if (sizes.any { it !in 0L..TEXT_LIMIT }) return null
+            val times = longArrayOf(a.lastModified(), b.lastModified())
+            suspend fun read(file: File, index: Int): ByteArray {
+                val data = ByteArray(sizes[index].toInt())
+                java.io.DataInputStream(file.inputStream()).use { input ->
+                    var offset = 0
+                    while (offset < data.size) {
+                        currentCoroutineContext().ensureActive()
+                        val size = minOf(65536, data.size - offset)
+                        input.readFully(data, offset, size)
+                        offset += size
+                    }
+                    if (input.read() != -1) throw IOException()
+                }
+                return data
+            }
+            val first = read(a, 0)
+            if (TextEncoding.looksBinary(first)) return null
+            val second = read(b, 1)
+            if (TextEncoding.looksBinary(second)) return null
+            listOf(a, b).forEachIndexed { i, file ->
+                if (!file.isFile || file.length() != sizes[i] || file.lastModified() != times[i]) throw IOException()
+            }
+            first to second
+        }
+        currentCoroutineContext().ensureActive()
+        return TextEncoding.decode(left).text to TextEncoding.decode(right).text
+    }
+
     fun sameSize(a: File, b: File): Boolean = a.length() == b.length()
 
     fun sha256(file: File): String {

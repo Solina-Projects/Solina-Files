@@ -16,7 +16,6 @@ import ir.solina.files.core.compare.FolderCompare
 import ir.solina.files.core.fs.LocalFileAccess
 import ir.solina.files.core.i18n.tr
 import ir.solina.files.core.root.RootManager
-import ir.solina.files.core.text.TextEncoding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -93,13 +92,11 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
                     val entries = FileCompare.archiveDiff(left, right)
                     CompareResult.Archive(entries, entries.all { it.diff == EntryDiff.SAME })
                 }
-                isTextCandidate(left) && isTextCandidate(right) -> {
-                    val lt = TextEncoding.decode(left.readBytes()).text
-                    val rt = TextEncoding.decode(right.readBytes()).text
-                    val diff = FileCompare.textDiff(lt, rt)
-                    CompareResult.Text(diff, FileCompare.stats(diff), exact = lt == rt)
-                }
                 else -> {
+                    FileCompare.textPair(left, right)?.let { (lt, rt) ->
+                        val diff = FileCompare.textDiff(lt, rt)
+                        return CompareResult.Text(diff, FileCompare.stats(diff), exact = lt == rt)
+                    }
                     val (binary, leftSize, rightSize) = FileCompare.snapshot(left, right)
                     CompareResult.Binary(
                         identical = binary.identical,
@@ -126,24 +123,10 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
         return tmp
     }
 
-    private fun isTextCandidate(file: File): Boolean {
-        if (file.length() > TEXT_LIMIT) return false
-        val head = ByteArray(minOf(file.length().toInt(), 8192))
-        file.inputStream().use { input ->
-            var off = 0
-            while (off < head.size) {
-                val n = input.read(head, off, head.size - off)
-                if (n < 0) break
-                off += n
-            }
-        }
-        return !TextEncoding.looksBinary(head)
-    }
-
     private fun digest(s: String): String =
         MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 
     companion object {
-        const val TEXT_LIMIT = 4L * 1024 * 1024
+        const val TEXT_LIMIT = FileCompare.TEXT_LIMIT
     }
 }

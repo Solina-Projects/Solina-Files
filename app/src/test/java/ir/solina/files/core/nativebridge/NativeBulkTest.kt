@@ -28,6 +28,30 @@ import org.junit.Before
 import org.junit.Test
 
 class NativeBulkTest {
+    @Test fun textPairParityAcrossEncodingsAndLimits() = kotlinx.coroutines.runBlocking {
+        val root = Files.createTempDirectory("solina-pair").toFile()
+        try {
+            val a = root.resolve("اول")
+            val b = root.resolve("دوم")
+            val engine = ir.solina.files.core.compare.FileCompare
+            a.writeText("سلام😀")
+            for (data in listOf(byteArrayOf(), "سلام😀".toByteArray(), "متن".toByteArray(Charsets.UTF_16),
+                ByteArray(8193) { if (it == 8192) 0 else 65 }, byteArrayOf(65,0,66))) {
+                b.writeBytes(data)
+                val packet = requireNotNull(NativeBridge.tryTextPair(a.path,b.path))
+                assertEquals(if (ir.solina.files.core.text.TextEncoding.looksBinary(data)) 0 else 1, packet[0].toInt())
+                assertEquals(engine.textPair(a,b,false), engine.textPair(a,b,true))
+            }
+            java.io.RandomAccessFile(b,"rw").use { it.setLength(engine.TEXT_LIMIT + 1) }
+            assertNull(engine.textPair(a,b,true))
+            assertNull(engine.textPair(a,b,false))
+            b.delete()
+            assertTrue(runCatching { engine.textPair(a,b,true) }.exceptionOrNull() is java.io.IOException)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun binarySnapshotsKeepSizesAndRejectInvalidInput() = kotlinx.coroutines.runBlocking {
         val root = Files.createTempDirectory("solina-binary").toFile()
         try {

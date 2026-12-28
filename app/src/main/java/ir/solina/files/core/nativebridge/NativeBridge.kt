@@ -340,6 +340,19 @@ object NativeBridge {
         if (!ensureLoaded()) null else try { planSync(facts, direction, mirror) }
         catch (_: UnsatisfiedLinkError) { null }
 
+    private external fun compareTextPair(left: String, right: String, token: Long): ByteArray?
+
+    internal suspend fun tryTextPair(left: String, right: String): ByteArray? {
+        if (!ensureLoaded()) return null
+        var result: ByteArray? = null
+        val ok = scans.run { token ->
+            result = try { compareTextPair(left, right, token) } catch (_: UnsatisfiedLinkError) { null }
+            if (result != null) 1 else 0
+        }
+        currentCoroutineContext().ensureActive()
+        return if (ok) result else null
+    }
+
     private external fun comparePaths(left: String, right: String, folders: Boolean, token: Long): ByteArray?
 
     internal suspend fun tryCompare(left: String, right: String, folders: Boolean): ByteArray? {

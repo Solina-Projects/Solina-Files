@@ -1063,6 +1063,18 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_syncS
 }
 
 #[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_compareTextPair(
+    mut env: JNIEnv, _this: JObject, left: JString, right: JString, token: jlong,
+) -> jbyteArray {
+    let Some(left) = java_string(&mut env, &left) else { return null_bytes() };
+    let Some(right) = java_string(&mut env, &right) else { return null_bytes() };
+    match compare::text_pair(left.as_ref(), right.as_ref(), token) {
+        Ok(bytes) => to_java(&mut env, &bytes),
+        Err(_) => to_java(&mut env, &[2]),
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_comparePaths(
     mut env: JNIEnv, _this: JObject, left: JString, right: JString, folders: jboolean, token: jlong,
 ) -> jbyteArray {
