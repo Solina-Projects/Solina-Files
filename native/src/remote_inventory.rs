@@ -130,13 +130,19 @@ fn listing(base: &[u16], rows: &[Row]) -> bool {
 // A tree must include the root at index zero; parents precede children.
 // The returned postorder uses only indices into the caller's original objects.
 fn plan(base: &[u16], rows: &[Row]) -> Option<Vec<u8>> {
+    indexed_plan(base, rows, false)
+}
+
+// Mode 2 appends the parent of each non-root row in input order.
+// Retain mode 1 for callers expecting only the reverse removal order.
+fn indexed_plan(base: &[u16], rows: &[Row], include_parents: bool) -> Option<Vec<u8>> {
     if !checked_path(base) || base == [SLASH] || rows.first()?.path != base {
         return None;
     }
-    let mut nodes = HashMap::<&[u16], (usize, bool)>::new();
+    let mut nodes = HashMap::<&[u16], (usize, usize)>::new();
     let mut bytes = 0i64;
     let mut files = 0u32;
-    let mut depths = Vec::with_capacity(rows.len());
+    let mut parents = Vec::new();
     for (i, r) in rows.iter().enumerate() {
         if r.flags & 6 != 0
             || !component(&r.name)
@@ -150,20 +156,23 @@ fn plan(base: &[u16], rows: &[Row]) -> Option<Vec<u8>> {
             0
         } else {
             let p = parent(&r.path)?;
-            let &(depth, dir) = nodes.get(p)?;
-            if !dir {
+            let &(depth, index) = nodes.get(p)?;
+            if rows[index].flags & 1 == 0 {
                 return None;
+            }
+            if include_parents {
+                parents.push(index as u32);
             }
             depth + 1
         };
-        if depth > MAX_DEPTH || nodes.insert(&r.path, (depth, directory)).is_some() {
+        if depth > MAX_DEPTH || nodes.insert(&r.path, (depth, i)).is_some() {
             return None;
         }
         if !directory {
             bytes = bytes.checked_add(r.size)?;
             files = files.checked_add(1)?;
         }
-        depths.push(depth);
+
         // modified timestamps are signed; unknown/zero remains valid metadata.
         let _ = r.modified;
     }
@@ -174,6 +183,9 @@ fn plan(base: &[u16], rows: &[Row]) -> Option<Vec<u8>> {
     for i in (0..rows.len()).rev() {
         out.extend_from_slice(&(i as u32).to_be_bytes());
     }
+    for id in parents {
+        out.extend_from_slice(&id.to_be_bytes());
+    }
     Some(out)
 }
 pub(crate) fn process(data: &[u8], mode: i32) -> Vec<u8> {
@@ -183,6 +195,7 @@ pub(crate) fn process(data: &[u8], mode: i32) -> Vec<u8> {
     match mode {
         0 => vec![listing(&base, &rows) as u8],
         1 => plan(&base, &rows).unwrap_or_else(|| vec![0]),
+        2 => indexed_plan(&base, &rows, true).unwrap_or_else(|| vec![0]),
         _ => vec![0],
     }
 }
@@ -211,6 +224,67 @@ mod tests {
         ));
         assert!(component(&[0xd800]));
     }
+    #[test]
+    fn indexed_plan_supports_interleaved_siblings() {
+        let base: Vec<u16> = "/r".encode_utf16().collect();
+        let rows = [
+            row("/r", "r", 1, 0),
+            row("/r/a", "a", 1, 0),
+            row("/r/b", "b", 1, 0),
+            row("/r/b/x", "x", 0, 4),
+            row("/r/a/x", "x", 0, 3),
+            row("/r/z", "z", 0, 5),
+        ];
+        let old = plan(&base, &rows).unwrap();
+        let result = indexed_plan(&base, &rows, true).unwrap();
+        assert_eq!(&result[..old.len()], old);
+        assert_eq!(
+            &result[old.len()..],
+            [0u32, 0, 2, 1, 0].map(u32::to_be_bytes).concat()
+        );
+        assert_eq!(
+            indexed_plan(&base, &rows[..1], true),
+            plan(&base, &rows[..1])
+        );
+    }
+    #[test]
+    fn indexed_plan_rejects_file_parent_and_duplicate() {
+        let base: Vec<u16> = "/r".encode_utf16().collect();
+        for child in [row("/r/f/g", "g", 0, 1), row("/r/f", "f", 1, 0)] {
+            let rows = [row("/r", "r", 1, 0), row("/r/f", "f", 0, 1), child];
+            assert!(indexed_plan(&base, &rows, true).is_none());
+        }
+    }
+    #[test]
+    fn indexed_depth_boundary_keeps_each_immediate_parent() {
+        let base: Vec<u16> = "/r".encode_utf16().collect();
+        let mut path = String::from("/r");
+        let mut rows = vec![row(&path, "r", 1, 0)];
+        for _ in 0..MAX_DEPTH {
+            path.push_str("/d");
+            rows.push(row(&path, "d", 1, 0));
+        }
+        let packet = indexed_plan(&base, &rows, true).unwrap();
+        let parents = &packet[17 + 4 * rows.len()..];
+        assert_eq!(parents.len(), MAX_DEPTH * 4);
+        for (i, id) in parents.chunks_exact(4).enumerate() {
+            assert_eq!(id, (i as u32).to_be_bytes());
+        }
+        path.push_str("/x");
+        rows.push(row(&path, "x", 0, 1));
+        assert!(indexed_plan(&base, &rows, true).is_none());
+    }
+
+    #[test]
+    fn indexed_totals_never_wrap() {
+        let base: Vec<u16> = "/r".encode_utf16().collect();
+        let mut rows = vec![row("/r", "r", 1, 0), row("/r/a", "a", 0, i64::MAX)];
+        let packet = indexed_plan(&base, &rows, true).unwrap();
+        assert_eq!(&packet[1..9], &i64::MAX.to_be_bytes());
+        rows.push(row("/r/b", "b", 0, 1));
+        assert!(indexed_plan(&base, &rows, true).is_none());
+    }
+
     #[test]
     fn tree_postorder_and_reject_bad_parents() {
         let base = "/root".encode_utf16().collect::<Vec<_>>();

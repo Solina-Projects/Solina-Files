@@ -81,13 +81,13 @@ internal class RemoteMoveInventory private constructor(
 
     fun remove(fs: RemoteFileSystem, root: File, active: () -> Unit) {
         // Check the whole original tree and every copied byte before removal.
-        val expectedChildren = rows.drop(1).groupBy { RemotePaths.parent(it.path) }
-        for (row in rows) {
+        val expectedChildren = plan.children(rows)
+        for ((index, row) in rows.withIndex()) {
             active()
             if (fs.stat(row.path) != row || !matchesLocal(fs, local(root, row), row.path, active)) failure()
             if (row.isDirectory) {
                 val current = RemotePaths.checkedListing(row.path, fs.listForSync(row.path)).associateBy { it.path }
-                val expected = expectedChildren[row.path].orEmpty().associateBy { it.path }
+                val expected = expectedChildren[index].orEmpty()
                 if (current != expected) failure()
             }
         }

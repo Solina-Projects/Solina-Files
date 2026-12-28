@@ -103,6 +103,24 @@ class NativeInventoryVolumeTest {
         assertEquals(listOf(surrogate),RemotePaths.checkedListing("/root",listOf(surrogate)))
     }
 
+    @Test fun indexedRemoteChildrenMatchJvmAndRejectWrongParents() {
+        val rows = mutableListOf(e("/root", true), e("/root/a", true), e("/root/ab", true))
+        repeat(4096) { i ->
+            val dir = if (i % 2 == 0) "a" else "ab"
+            rows.add(e("/root/$dir/سند$i", false, i.toLong()))
+        }
+        val plan = NativeRemoteInventory.plan("/root", rows, true)
+        assertEquals(NativeRemoteInventory.plan("/root", rows, false), plan)
+        val children = plan.children(rows)
+        val expected = rows.drop(1).groupBy { RemotePaths.parent(it.path) }
+        for (i in 0..2) assertEquals(expected.getValue(rows[i].path).associateBy { it.path }, children[i])
+        val wrong = plan.parents.toMutableList()
+        wrong[2] = 2
+        assertThrows(IOException::class.java) { plan.copy(parents = wrong).children(rows) }
+        assertThrows(IOException::class.java) { plan.children(rows.dropLast(1)) }
+        assertTrue(NativeRemoteInventory.plan("/root", rows.take(1), true).children(rows.take(1)).isEmpty())
+    }
+
     private class FakeRemote(override val nonRecursiveDirectoryDelete: Boolean = true): RemoteFileSystem {
         val rows = linkedMapOf("/root" to RemoteEntry("root","/root",true,0,1),
             "/root/a" to RemoteEntry("a","/root/a",false,3,1))

@@ -15,7 +15,23 @@ import java.io.IOException
 internal object NativeRemoteInventory {
     const val MAX_ROWS = 50_000
     const val MAX_UNITS = 4_000_000
-    data class Plan(val bytes: Long, val files: Int, val removalOrder: List<Int>)
+    data class Plan(val bytes: Long, val files: Int, val removalOrder: List<Int>, val parents: List<Int>) {
+        fun children(rows: List<RemoteEntry>): Map<Int, Map<String, RemoteEntry>> {
+            if (rows.size != parents.size + 1) invalid()
+            val groups = HashMap<Int, MutableMap<String, RemoteEntry>>()
+            for ((offset, parent) in parents.withIndex()) {
+                val row = rows[offset + 1]
+                if (parent !in 0..offset || !rows[parent].isDirectory) invalid()
+                val base = rows[parent].path
+                // Verify the exact component boundary independently before source cleanup.
+                if (row.path.length != base.length + 1 + row.name.length ||
+                    !row.path.startsWith(base) || row.path[base.length] != '/' ||
+                    !row.path.endsWith(row.name)) invalid()
+                if (groups.getOrPut(parent) { HashMap() }.put(row.path, row) != null) invalid()
+            }
+            return groups
+        }
+    }
     fun invalid(): Nothing = throw IOException(tr(R.string.remote_unsafe_listing))
     private fun packet(base: String, rows: List<RemoteEntry>): ByteArray {
         var units = base.length.toLong()
@@ -89,21 +105,25 @@ internal object NativeRemoteInventory {
         return true
     }
     fun plan(base: String, rows: List<RemoteEntry>, enabled: Boolean = BuildConfig.NATIVE_REMOTE): Plan {
-        if (enabled) NativeBridge.tryToolBytes(52, packet(base, rows), 1)?.let { result ->
+        if (enabled) NativeBridge.tryToolBytes(52, packet(base, rows), 2)?.let { result ->
             if (result.firstOrNull() != 1.toByte()) invalid()
             return DataInputStream(ByteArrayInputStream(result)).use { input ->
                 input.readByte()
                 val bytes = input.readLong(); val files = input.readInt(); val count = input.readInt()
-                if (bytes < 0 || files !in 0..rows.size || count != rows.size) invalid()
+                if (count < 1 || result.size != 17 + 4 * (2 * rows.size - 1) || bytes < 0 || files !in 0..rows.size || count != rows.size) invalid()
                 val order = List(count) { input.readInt() }
-                if (order != rows.indices.reversed().toList() || input.read() != -1) invalid()
-                Plan(bytes, files, order)
+                if (order.indices.any { order[it] != count - 1 - it }) invalid()
+                val parents = List(count - 1) { offset ->
+                    input.readInt().also { if (it !in 0..offset || !rows[it].isDirectory) invalid() }
+                }
+                Plan(bytes, files, order, parents)
             }
         }
         // Compatibility: validate the same component/parent contract.
         if (base == "/" || RemotePaths.normalize(base) != base || rows.firstOrNull()?.path != base ||
             rows.size > MAX_ROWS) invalid()
-        val known = HashMap<String, Pair<Boolean, Int>>()
+        val known = HashMap<String, Pair<Int, Int>>()
+        val parents = ArrayList<Int>()
         var bytes = 0L; var files = 0; var units = base.length.toLong()
         for ((i, row) in rows.withIndex()) {
             units += row.path.length.toLong() + row.name.length
@@ -112,15 +132,16 @@ internal object NativeRemoteInventory {
                 row.path != RemotePaths.normalize(row.path) || row.path.removePrefix("/").split('/').any { !RemotePaths.validChild(it) }) invalid()
             val depth = if (i == 0) 0 else {
                 val parent = known[RemotePaths.parent(row.path)] ?: invalid()
-                if (!parent.first) invalid()
+                if (!rows[parent.first].isDirectory) invalid()
+                parents.add(parent.first)
                 parent.second + 1
             }
-            if (depth > 64 || known.put(row.path, row.isDirectory to depth) != null) invalid()
+            if (depth > 64 || known.put(row.path, i to depth) != null) invalid()
             if (!row.isDirectory) {
                 if (row.size > Long.MAX_VALUE - bytes) invalid()
                 bytes += row.size; files++
             }
         }
-        return Plan(bytes, files, rows.indices.reversed().toList())
+        return Plan(bytes, files, rows.indices.reversed().toList(), parents)
     }
 }
