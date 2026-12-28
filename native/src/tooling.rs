@@ -137,6 +137,7 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         88 => crate::dex_order::order(data),
         89 => crate::rename_plan::analyze(data),
         90 => crate::group_index::groups(data),
+        91 => crate::archive_tree::network_order(data, a),
         _ => None,
     }
 }

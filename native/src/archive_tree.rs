@@ -65,6 +65,43 @@ fn parent(p: &[u16]) -> &[u16] {
 // Keys are lowercased once by the JVM using its Unicode tables. Comparing
 // big-endian byte slices gives Java UTF-16 order without allocating strings.
 pub fn order(data: &[u8]) -> Option<Vec<u8>> {
+    order_keys(data)
+}
+
+// ASCII network listings use Java's case-insensitive ordering. Fold in
+// place in a private packet so no per-name String allocation is needed.
+pub fn network_order(data: &[u8], mode: i32) -> Option<Vec<u8>> {
+    if data.len() > 32 * 1024 * 1024 {
+        return None;
+    }
+    match mode {
+        0 => order_keys(data),
+        1 => {
+            let mut packet = data.to_vec();
+            let mut reader = Reader { data, at: 0 };
+            let count = reader.count(MAX_ITEMS)?;
+            for _ in 0..count {
+                let units = reader.count(65535)?;
+                let start = reader.at;
+                reader.take(units * 2)?;
+                for unit in packet[start..reader.at].chunks_exact_mut(2) {
+                    if unit[0] != 0 || !unit[1].is_ascii() {
+                        return None;
+                    }
+                    unit[1].make_ascii_lowercase();
+                }
+                reader.boolean()?;
+            }
+            if !reader.end() {
+                return None;
+            }
+            order_keys(&packet)
+        }
+        _ => None,
+    }
+}
+
+fn order_keys(data: &[u8]) -> Option<Vec<u8>> {
     let mut r = Reader { data, at: 0 };
     let n = r.count(MAX_ITEMS)?;
     if n > data.len() / 5 {
@@ -234,6 +271,36 @@ mod tests {
                 },
             ]
         );
+    }
+    #[test]
+    fn network_folder_priority_case_and_raw_upload_order() {
+        let mut d = 5u32.to_be_bytes().to_vec();
+        for (name, dir) in [("b", 0), ("A", 0), ("a", 0), ("z", 1), ("B", 0)] {
+            write_path(&mut d, &u(name));
+            d.push(dir);
+        }
+        assert_eq!(
+            network_order(&d, 1).unwrap(),
+            [3u32, 1, 2, 0, 4].map(u32::to_be_bytes).concat()
+        );
+        assert_eq!(
+            network_order(&d, 0).unwrap(),
+            [3u32, 1, 4, 2, 0].map(u32::to_be_bytes).concat()
+        );
+        assert!(network_order(&d, 2).is_none());
+        for i in 0..d.len() {
+            assert!(network_order(&d[..i], 1).is_none())
+        }
+        d.push(0);
+        assert!(network_order(&d, 1).is_none());
+    }
+    #[test]
+    fn network_ascii_mode_rejects_non_ascii_keys() {
+        let mut d = 1u32.to_be_bytes().to_vec();
+        write_path(&mut d, &u("سلام"));
+        d.push(0);
+        assert!(network_order(&d, 1).is_none());
+        assert_eq!(network_order(&d, 0).unwrap(), [0; 4]);
     }
     #[test]
     fn ordering_validates_and_preserves_ties() {

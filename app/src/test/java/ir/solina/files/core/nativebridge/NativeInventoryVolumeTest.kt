@@ -121,6 +121,25 @@ class NativeInventoryVolumeTest {
         assertTrue(NativeRemoteInventory.plan("/root", rows.take(1), true).children(rows.take(1)).isEmpty())
     }
 
+    @Test fun remoteOrderingRespectsDisplayAndUploadContracts() {
+        for (labels in listOf(listOf("b", "A", "B", "a", "10", "2"),
+            listOf("سلام", "سند", "I", "ı", "İ", "Σ", "ς", "σ", "é", "É", "ß"))) {
+            val rows = List(4096) { i ->
+                val label = labels[i % labels.size]
+                RemoteEntry(label, "/$label", i % 3 == 0, i.toLong(), 0)
+            }
+            val expected = rows.sortedWith(compareByDescending<RemoteEntry> { it.isDirectory }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+            assertEquals(expected, NativeRemoteInventory.ordered(rows, true, { it.name }, { it.isDirectory }))
+            assertEquals(expected, NativeRemoteInventory.display(rows))
+            val files = rows.mapIndexed { i, row -> java.io.File("/$i/" + row.name) }.toTypedArray()
+            assertEquals(files.sortedBy { it.name }, NativeRemoteInventory.uploads(files))
+        }
+        val emoji = List(300) { e("/😀$it", false) }
+        assertNull(NativeRemoteInventory.ordered(emoji, true, { it.name }, { it.isDirectory }))
+        assertEquals(emoji.sortedBy { it.name }, NativeRemoteInventory.display(emoji))
+    }
+
     private class FakeRemote(override val nonRecursiveDirectoryDelete: Boolean = true): RemoteFileSystem {
         val rows = linkedMapOf("/root" to RemoteEntry("root","/root",true,0,1),
             "/root/a" to RemoteEntry("a","/root/a",false,3,1))

@@ -54,6 +54,63 @@ internal object NativeRemoteInventory {
             }
         }.toByteArray()
     }
+    fun display(rows: List<RemoteEntry>): List<RemoteEntry> {
+        if (BuildConfig.NATIVE_REMOTE && rows.size >= 256) {
+            ordered(rows, true, { it.name }, { it.isDirectory })?.let { return it }
+        }
+        return rows.sortedWith(compareByDescending<RemoteEntry> { it.isDirectory }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+    }
+
+    fun uploads(files: Array<java.io.File>): List<java.io.File> {
+        if (BuildConfig.NATIVE_REMOTE && files.size >= 256) {
+            ordered(files.asList(), false, { it.name }, { false })?.let { return it }
+        }
+        return files.sortedBy { it.name }
+    }
+
+    internal fun <T> ordered(rows: List<T>, display: Boolean, name: (T) -> String, folder: (T) -> Boolean): List<T>? {
+        if (rows.size > MAX_ROWS) return null
+        var units = 0
+        var ascii = true
+        val keys = ArrayList<String>(rows.size)
+        for (row in rows) {
+            val label = name(row)
+            if (label.length > 65535) return null
+            units += label.length
+            if (units > MAX_UNITS) return null
+            if (display) for (c in label) {
+                // Supplementary case mappings vary by runtime. Use its comparator directly.
+                if (c.isSurrogate()) return null
+                if (c.code > 127) ascii = false
+            }
+            keys.add(label)
+        }
+        val mode = if (display && ascii) 1 else 0
+        val data = java.nio.ByteBuffer.allocate(4 + 5 * rows.size + 2 * units)
+        data.putInt(rows.size)
+        rows.forEachIndexed { index, row ->
+            val key = keys[index]
+            data.putInt(key.length)
+            for (c in key) {
+                // Match compareToIgnoreCase's per-character mapping, including dotted I.
+                data.putChar(if (display && !ascii) c.uppercaseChar().lowercaseChar() else c)
+            }
+            data.put(if (folder(row)) 1.toByte() else 0.toByte())
+        }
+        val raw = NativeBridge.tryToolBytes(91, data.array(), mode) ?: return null
+        if (raw.size != 4 * rows.size) return null
+        val result = java.nio.ByteBuffer.wrap(raw)
+        val seen = BooleanArray(rows.size)
+        val stable = if (rows is RandomAccess) rows else rows.toList()
+        return List(rows.size) {
+            val id = result.int
+            if (id !in rows.indices || seen[id]) return null
+            seen[id] = true
+            stable[id]
+        }
+    }
+
     fun destination(
         dir: String, rows: List<RemoteEntry>, name: String, directory: Boolean, policy: Conflict,
         native: Boolean = BuildConfig.NATIVE_REMOTE,

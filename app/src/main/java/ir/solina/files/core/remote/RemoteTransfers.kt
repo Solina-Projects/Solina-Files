@@ -28,7 +28,7 @@ sealed interface Place {
 }
 
 internal fun requireUploadListing(children: Array<File>?, failure: () -> String): List<File> =
-    children?.sortedBy { it.name } ?: throw IOException(failure())
+    children?.let { NativeRemoteInventory.uploads(it) } ?: throw IOException(failure())
 
 object RemoteTransfers {
 

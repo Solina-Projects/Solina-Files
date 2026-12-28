@@ -11,6 +11,7 @@ import ir.solina.files.core.i18n.trPlural
 import ir.solina.files.core.remote.RemoteConnection
 import ir.solina.files.core.remote.RemoteConnectionRepository
 import ir.solina.files.core.remote.RemoteEntry
+import ir.solina.files.core.remote.NativeRemoteInventory
 import ir.solina.files.core.remote.RemoteFileSystem
 import ir.solina.files.core.remote.RemoteFileSystems
 import ir.solina.files.core.remote.RemoteHostKeyChangedException
@@ -87,7 +88,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                     newFs.connect()
                     fs = newFs
                     val start = effective.initialPath
-                    start to newFs.list(start)
+                    start to NativeRemoteInventory.display(newFs.list(start))
                 }
             }
             result.onSuccess { (path, entries) ->
@@ -97,7 +98,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                     repo.save(pinned)
                 }
                 _state.update {
-                    it.copy(busy = null, session = RemoteSession(pinned, path, entries.sorted()))
+                    it.copy(busy = null, session = RemoteSession(pinned, path, entries))
                 }
             }.onFailure { e ->
                 Log.w(TAG, "connect ${effective.displayAddress} failed", e)
@@ -138,9 +139,9 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.busy != null) return
         _state.update { it.copy(session = session.copy(loading = true)) }
         viewModelScope.launch {
-            val result = runCatching { withContext(io) { requireFs().list(path) } }
+            val result = runCatching { withContext(io) { NativeRemoteInventory.display(requireFs().list(path)) } }
             result.onSuccess { entries ->
-                _state.update { it.copy(session = session.copy(path = RemotePaths.normalize(path), entries = entries.sorted(), loading = false)) }
+                _state.update { it.copy(session = session.copy(path = RemotePaths.normalize(path), entries = entries, loading = false)) }
             }.onFailure { e ->
                 _state.update { it.copy(session = session.copy(loading = false), message = e.message ?: tr(R.string.remote_open_folder_failed)) }
             }
@@ -231,13 +232,13 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             val result = runCatching {
                 withContext(io) {
                     pending.forEach { o -> o.local.inputStream().use { input -> requireFs().upload(input, o.remotePath) } }
-                    requireFs().list(session.path)
+                    NativeRemoteInventory.display(requireFs().list(session.path))
                 }
             }
             result.onSuccess { entries ->
                 pending.forEach { o -> opened[o.remotePath] = o.copy(stamp = o.local.lastModified(), length = o.local.length()) }
                 _state.update { s ->
-                    s.copy(busy = null, session = s.session?.copy(entries = entries.sorted()), message = trPlural(R.plurals.remote_uploaded, pending.size, pending.size))
+                    s.copy(busy = null, session = s.session?.copy(entries = entries), message = trPlural(R.plurals.remote_uploaded, pending.size, pending.size))
                 }
             }.onFailure { e ->
                 Log.w(TAG, "upload failed", e)
@@ -275,9 +276,9 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.busy != null) return
         _state.update { it.copy(busy = label) }
         viewModelScope.launch {
-            val result = runCatching { withContext(io) { op(requireFs(), session); requireFs().list(session.path) } }
+            val result = runCatching { withContext(io) { op(requireFs(), session); NativeRemoteInventory.display(requireFs().list(session.path)) } }
             result.onSuccess { entries ->
-                _state.update { it.copy(busy = null, session = session.copy(entries = entries.sorted())) }
+                _state.update { it.copy(busy = null, session = session.copy(entries = entries)) }
             }.onFailure { e ->
                 Log.w(TAG, "$label failed", e)
                 _state.update { it.copy(busy = null, message = e.message ?: tr(R.string.remote_operation_failed)) }
@@ -304,6 +305,4 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         const val TAG = "Solina/Remote"
     }
 
-    private fun List<RemoteEntry>.sorted(): List<RemoteEntry> =
-        sortedWith(compareByDescending<RemoteEntry> { it.isDirectory }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
 }
