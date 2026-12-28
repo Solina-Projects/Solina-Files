@@ -28,6 +28,33 @@ import org.junit.Before
 import org.junit.Test
 
 class NativeBulkTest {
+    private enum class Kind { IMAGE, TEXT, OTHER }
+
+    @Test fun storageReportMatchesStableJvmAnalysis() {
+        val rng = Random(92)
+        val kinds = Kind.values()
+        fun kind(item: FileItem) = kinds[item.name.length % kinds.size]
+        fun partial(item: FileItem) = item.path.endsWith("3")
+        val files = List(8192) { i ->
+            FileItem("سند$i", "/$i", false, rng.nextLong(-1, 150) * 1024 * 1024,
+                rng.nextLong(-1, 12), false, true)
+        }
+        val dirs = files.take(300).map { it.copy(isDirectory = true) }
+        val actual = requireNotNull(StorageReport.analyze(files, dirs, 10, ::kind, ::partial))
+        val sorted = files.sortedByDescending { it.size }
+        assertEquals(sorted, actual.files)
+        assertEquals(dirs.sortedByDescending { it.size }, actual.folders)
+        assertEquals(sorted.filter { it.lastModified in 1L..10L }.sortedBy { it.lastModified }, actual.old)
+        assertEquals(sorted.filter(::partial), actual.partial)
+        assertEquals(sorted.count { it.size >= 100L * 1024 * 1024 }, actual.largeCount)
+        assertEquals(sorted.sumOf { it.size.coerceAtLeast(0L) }, actual.total)
+        assertEquals(sorted.groupBy(::kind).map { (k, rows) ->
+            Triple(k, rows, rows.sumOf { it.size.coerceAtLeast(0L) })
+        }.sortedByDescending { it.third }, actual.categories)
+        assertNull(StorageReport.analyze(List(2) { files.first().copy(size = Long.MAX_VALUE) },
+            emptyList(), 10, ::kind, ::partial))
+    }
+
     @Test fun groupedRowsPreserveKeysOrderAndCurrentValues() {
         val labels = listOf("سلام", "", "a", "A", "😀", "a/b", "İ", "i", "آ", "é", "é")
         val rows = List(8192) { ArscResource(it, labels[it % labels.size], "name$it", emptyList()) }

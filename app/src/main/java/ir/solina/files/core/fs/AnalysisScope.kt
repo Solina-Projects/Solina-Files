@@ -3,6 +3,8 @@ package ir.solina.files.core.fs
 import ir.solina.files.BuildConfig
 import ir.solina.files.core.model.FileItem
 import ir.solina.files.core.nativebridge.NativeBridge
+import ir.solina.files.core.nativebridge.StorageReport
+import ir.solina.files.core.util.FileKind
 import ir.solina.files.core.util.FileKinds
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -16,11 +18,12 @@ internal class AnalysisScope(
     val empty: List<FileItem>,
     val old: List<FileItem>,
     val partial: List<FileItem>,
+    report: StorageReport<FileKind>? = null,
 ) {
-    val total = files.sumOf { it.size.coerceAtLeast(0L) }
+    val total = report?.total ?: files.sumOf { it.size.coerceAtLeast(0L) }
     val sizes = files.associate { it.path to it.size }
-    val large = files.takeWhile { it.size >= 100L * 1024 * 1024 }
-    val categories = files.groupBy(FileKinds::of).map { (kind, items) ->
+    val large = report?.let { files.take(it.largeCount) } ?: files.takeWhile { it.size >= 100L * 1024 * 1024 }
+    val categories = report?.categories ?: files.groupBy(FileKinds::of).map { (kind, items) ->
         Triple(kind, items, items.sumOf { it.size.coerceAtLeast(0L) })
     }.sortedByDescending { it.third }
 }
@@ -85,12 +88,20 @@ internal suspend fun analysisScope(
         folder.parentPath?.let { bytes[it] = (bytes[it] ?: 0L) + size }
         if (size > 0) folders.add(folder.copy(size = size))
     }
+    val cutoff = now - 365L * 86_400_000L
+    fun interrupted(item: FileItem) = downloads[item.path]
+        ?: (!item.name.startsWith('.') && item.extension in partialExtensions)
+    if (BuildConfig.NATIVE_TOOLING && files.size.toLong() + folders.size >= 512) {
+        ensureActive()
+        val report = StorageReport.analyze(files, folders, cutoff, FileKinds::of, ::interrupted)
+        ensureActive()
+        if (report != null) return@withContext AnalysisScope(
+            report.files, skipped, report.folders, empty, report.old, report.partial, report
+        )
+    }
     files.sortByDescending { it.size }
     folders.sortByDescending { it.size }
-    val cutoff = now - 365L * 86_400_000L
     val old = files.filter { it.lastModified in 1L..cutoff }.sortedBy { it.lastModified }
-    val partial = files.filter {
-        downloads[it.path] ?: (!it.name.startsWith('.') && it.extension in partialExtensions)
-    }
+    val partial = files.filter(::interrupted)
     AnalysisScope(files, skipped, folders, empty, old, partial)
 }
