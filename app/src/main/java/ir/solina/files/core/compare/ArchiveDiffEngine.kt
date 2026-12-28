@@ -16,12 +16,13 @@ internal object ArchiveDiffEngine {
                 val p=NativeTooling.packet(raw)
                 val count=p.int
                 require(count in 0..100_000)
-                val names=HashSet<String>()
+                var previous: String? = null
                 val result=List(count) {
                     val len=p.int
                     require(len>0 && len<=p.remaining()-17)
                     val name=ByteArray(len).also(p::get).toString(Charsets.UTF_8)
-                    require(names.add(name))
+                    require(previous?.let { it < name } ?: true)
+                    previous = name
                     val diff=EntryDiff.entries[p.get().toInt()]
                     val l=p.long;val r=p.long
                     require(when(diff) {
@@ -34,7 +35,7 @@ internal object ArchiveDiffEngine {
                     ArchiveEntryDiff(name,diff,l,r)
                 }
                 require(!p.hasRemaining())
-                result.sortedBy {it.path} // Preserve Java UTF-16 ordering.
+                result
             }.getOrNull()?.let {return it}
         }
         val a=entryMap(left);val b=entryMap(right)

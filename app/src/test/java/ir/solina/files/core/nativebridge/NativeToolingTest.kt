@@ -336,7 +336,26 @@ class NativeToolingTest {
         }
         val a=zip("dir/" to "", "dir/فارسی.txt" to "same", "😀" to "old", "gone" to "x", "same-size" to "aaa", "\uE000" to "x")
         val b=zip("dir/فارسی.txt" to "same", "😀" to "new", "added" to "x", "same-size" to "bbb", "\uE000" to "x")
-        assertNotNull(NativeBridge.tryToolArchiveDiff(a.path,b.path))
+        fun verifyOrder(left: java.io.File, right: java.io.File) {
+            val packet = NativeTooling.packet(requireNotNull(NativeBridge.tryToolArchiveDiff(left.path, right.path)))
+            val names = List(packet.int) {
+                val name = ByteArray(packet.int).also(packet::get).toString(Charsets.UTF_8)
+                packet.position(packet.position() + 17)
+                name
+            }
+            assertFalse(packet.hasRemaining())
+            val jvm = ir.solina.files.core.compare.ArchiveDiffEngine.compare(left, right, false)
+            assertEquals(jvm.map { it.path }, names)
+            assertEquals(jvm, ir.solina.files.core.compare.ArchiveDiffEngine.compare(left, right))
+        }
+        verifyOrder(a, b)
+        verifyOrder(b, a)
+        val labels = listOf("سلام", "😀", "\uE000", "A", "a", "پوشه/سند", "📁/فایل")
+        val many = Array(1024) { i -> labels[i % labels.size] + i to i.toString() }
+        val mixed = zip(*many.reversedArray())
+        val subset = zip(*many.filterIndexed { i, _ -> i % 3 == 0 }.toTypedArray())
+        verifyOrder(mixed, subset)
+        verifyOrder(subset, mixed)
         val expected=ir.solina.files.core.compare.ArchiveDiffEngine.compare(a,b,false)
         assertEquals(expected,ir.solina.files.core.compare.ArchiveDiffEngine.compare(a,b))
         assertEquals(4,expected.count {it.diff!=ir.solina.files.core.compare.EntryDiff.SAME})
