@@ -98,7 +98,7 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         49 => crate::archive_tree::tree(data),
         50 => crate::archive_tree::selection(data),
         51 => crate::arsc_index::inventory(data),
-        52 => Some(crate::remote_inventory::process(data,a)),
+        52 => Some(crate::remote_inventory::process(data, a)),
         53 => crate::archive_volumes::plan(data),
         54 => crate::apk_bundle::select(data),
         55 => crate::smali_members::reference_packet(data),
@@ -108,13 +108,23 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         59 => crate::arsc_translation::plan(data),
         60 => crate::dex_tree::plan(data),
         61 => crate::panel_rows::plan(data),
-        62 => crate::apk_diff::diff(data,a),
+        62 => crate::apk_diff::diff(data, a),
         63 => crate::drop_target::pick(data),
         64 => crate::drop_target::verdict(data),
         65 => crate::docx::write(data),
         66 => crate::pdf_fold::fold(data, a, b),
         67 => crate::pdf_fold::search(data, a, b),
         68 => crate::pdf_highlight::rectangles(data, a, b),
+        69 => crate::pdf_compression::run_length(data),
+        70 => crate::pdf_compression::lzw(data, a),
+        71 => crate::pdf_compression::tiff(data, a, b),
+        72 => crate::pdf_xref::table_rows(data, a),
+        73 => crate::pdf_xref::object_pairs(data, a, b),
+        74 => crate::pdf_xref::start_offset(data),
+        75 => crate::pdf_compression::pipeline(data, a),
+        76 => crate::source_text::readable_spans(data),
+        77 => crate::pdf_reader::document(data),
+        78 => crate::pdf_reader::prepare(data, a, b),
         _ => None,
     }
 }
@@ -122,6 +132,12 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
 pub fn text(op: i32, data: &[u16], ending: i32) -> Option<Vec<u16>> {
     if data.len() > 8_000_000 {
         return None;
+    }
+    match op {
+        3 => return crate::source_text::escape_attribute(data, ending == 39),
+        4 => return crate::source_text::decode_attribute(data),
+        5 => return crate::source_text::unescape_smali(data),
+        _ => {}
     }
     let mut counts = [0usize; 3]; // LF, CRLF, CR
     let mut out = Vec::new();
@@ -486,7 +502,7 @@ fn png_metadata(data: &[u8]) -> Option<Vec<u8>> {
     None
 }
 
-fn pdf_hex(data: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn pdf_hex(data: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(data.len() / 2);
     let mut high = None;
     for &c in data {
@@ -507,7 +523,7 @@ fn pdf_hex(data: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-fn pdf_ascii85(data: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn pdf_ascii85(data: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(data.len());
     let data = data.strip_prefix(b"<~").unwrap_or(data);
     let mut group = [0u64; 5];
@@ -533,6 +549,9 @@ fn pdf_ascii85(data: &[u8]) -> Option<Vec<u8>> {
     }
     if n > 1 {
         group[n..].fill(84);
+        if n - 1 > MAX_OUTPUT - out.len() {
+            return None;
+        }
         let v = group.iter().fold(0u64, |acc, &d| acc * 85 + d) as u32;
         out.extend_from_slice(&v.to_be_bytes()[..n - 1]);
     }
@@ -541,7 +560,7 @@ fn pdf_ascii85(data: &[u8]) -> Option<Vec<u8>> {
 
 // A complete stream only. Partial/malformed streams keep the previous JVM
 // recovery policy. Both engines have the same maximum decoded byte budget.
-fn pdf_inflate(data: &[u8], zlib: bool) -> Option<Vec<u8>> {
+pub(crate) fn pdf_inflate(data: &[u8], zlib: bool) -> Option<Vec<u8>> {
     use flate2::{Decompress, FlushDecompress, Status};
     let mut dec = Decompress::new(zlib);
     let mut out = Vec::new();
@@ -581,42 +600,67 @@ fn paeth(a: u8, b: u8, c: u8) -> u8 {
         c
     }
 }
-fn predictor(data: &[u8], row: usize, bpp: usize, png: bool) -> Option<Vec<u8>> {
+pub(crate) fn predictor(data: &[u8], row: usize, bpp: usize, png: bool) -> Option<Vec<u8>> {
     if row == 0 || row > MAX_INPUT || bpp == 0 || bpp > row {
         return None;
     }
+    predict_owned(data.to_vec(), row, bpp, png)
+}
+
+/// Compact PNG rows into the decoded buffer. The write cursor never passes
+/// the unread input, and previous rows already contain reconstructed bytes.
+/// This avoids allocating both a row-sized buffer and one Vec per scanline.
+pub(crate) fn predict_owned(
+    mut data: Vec<u8>,
+    row: usize,
+    bpp: usize,
+    png: bool,
+) -> Option<Vec<u8>> {
+    if row == 0 || row > MAX_INPUT || bpp == 0 || bpp > row || data.len() > MAX_OUTPUT {
+        return None;
+    }
     if !png {
-        let mut out = data.to_vec();
-        for r in out.chunks_mut(row) {
+        for r in data.chunks_mut(row) {
             for i in bpp..r.len() {
                 r[i] = r[i].wrapping_add(r[i - bpp]);
             }
         }
-        return Some(out);
+        return Some(data);
     }
-    let mut out = Vec::with_capacity(data.len());
-    let mut prev = vec![0u8; row];
-    for r in data.chunks(row + 1) {
-        let kind = r[0];
-        let mut cur = r[1..].to_vec();
-        for i in 0..cur.len() {
-            let left = if i >= bpp { cur[i - bpp] } else { 0 };
-            let up = prev[i];
-            let ul = if i >= bpp { prev[i - bpp] } else { 0 };
-            let add = match kind {
-                1 => left,
-                2 => up,
-                3 => ((u16::from(left) + u16::from(up)) / 2) as u8,
-                4 => paeth(left, up, ul),
-                _ => 0,
-            };
-            cur[i] = cur[i].wrapping_add(add);
+    let mut read = 0;
+    let mut write = 0;
+    while read < data.len() {
+        let kind = data[read];
+        read += 1;
+        let n = row.min(data.len() - read);
+        if kind == 0 || kind > 4 {
+            data.copy_within(read..read + n, write);
+        } else {
+            for i in 0..n {
+                let at = write + i;
+                let left = if i >= bpp { data[at - bpp] } else { 0 };
+                let up = if write >= row { data[at - row] } else { 0 };
+                let add = match kind {
+                    1 => left,
+                    2 => up,
+                    3 => ((u16::from(left) + u16::from(up)) / 2) as u8,
+                    _ => {
+                        let ul = if write >= row && i >= bpp {
+                            data[at - row - bpp]
+                        } else {
+                            0
+                        };
+                        paeth(left, up, ul)
+                    }
+                };
+                data[at] = data[read + i].wrapping_add(add);
+            }
         }
-        prev[..cur.len()].copy_from_slice(&cur);
-        prev[cur.len()..].fill(0);
-        out.extend_from_slice(&cur);
+        read += n;
+        write += n;
     }
-    Some(out)
+    data.truncate(write);
+    Some(data)
 }
 
 // Font directory and name-record ranking. Decode source ranges in JVM so the
@@ -809,7 +853,9 @@ pub(crate) fn axml_pool(data: &[u8], start: usize, size: usize) -> Option<Vec<u8
         return None;
     }
     let style_count = q.u32(12)? as usize;
-    if style_count > 200_000 { return None; }
+    if style_count > 200_000 {
+        return None;
+    }
     let utf8 = q.u32(16)? & 0x100 != 0;
     let base = q.u32(20)? as usize;
     let styles = q.u32(24)? as usize;
@@ -830,7 +876,9 @@ pub(crate) fn axml_pool(data: &[u8], start: usize, size: usize) -> Option<Vec<u8
     let mut total = 0usize;
     for i in 0..n {
         let pos = base.checked_add(q.u32(28 + i * 4)? as usize)?;
-        if pos >= limit { return None; }
+        if pos >= limit {
+            return None;
+        }
         let (len, at) = if utf8 {
             let (_, p) = len8(pos)?;
             len8(p)?
@@ -846,7 +894,9 @@ pub(crate) fn axml_pool(data: &[u8], start: usize, size: usize) -> Option<Vec<u8
             }
         };
         total = total.checked_add(len)?;
-        if total > 32 * 1024 * 1024 { return None; }
+        if total > 32 * 1024 * 1024 {
+            return None;
+        }
         let end = at.checked_add(len)?;
         let terminator = if utf8 { 1 } else { 2 };
         if end.checked_add(terminator)? > limit || !q.at(end, terminator)?.iter().all(|&b| b == 0) {

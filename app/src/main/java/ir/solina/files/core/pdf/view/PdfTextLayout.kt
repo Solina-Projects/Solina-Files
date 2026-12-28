@@ -16,6 +16,7 @@ class PageText(
     val lineStarts: IntArray,
     val lineRtl: BooleanArray,
     val softHyphens: IntArray,
+    private val lineBounds: FloatArray? = null,
 ) {
     val length: Int get() = text.length
 
@@ -96,7 +97,10 @@ class PageText(
         for (line in lineStarts.indices) {
             var top = Float.MAX_VALUE
             var bottom = -Float.MAX_VALUE
-            for (k in lineStarts[line] until lineEnd(line)) {
+            if (lineBounds != null) {
+                top = lineBounds[2 * line]
+                bottom = lineBounds[2 * line + 1]
+            } else for (k in lineStarts[line] until lineEnd(line)) {
                 if (!hasBox(k)) continue
                 top = min(top, boxes[k * 4 + 1])
                 bottom = max(bottom, boxes[k * 4 + 3])
@@ -416,7 +420,6 @@ object PdfTextLayout {
             val units = line.units
             rtl += lineRtl
             val ordered = reorder(units, lineRtl, native)
-            val lineStart = text.length
             for (u in ordered) {
                 if (u.hyphen) hyphens += text.length
                 for (ch in u.text) {
@@ -424,10 +427,39 @@ object PdfTextLayout {
                     boxes.add(u.l, u.t, u.r, u.b)
                 }
             }
-            if (lineRtl) mirrorBrackets(text, lineStart)
-            pairTwins(text, lineStart)
         }
-        return PageText(text.toString(), boxes.toArray(), starts.toIntArray(), rtl.toBooleanArray(), hyphens.toIntArray())
+        val coords = boxes.toArray()
+        val offsets = starts.toIntArray()
+        val directions = rtl.toBooleanArray()
+        val breaks = hyphens.toIntArray()
+        if (native && text.length >= 512) prepareNative(text, coords, offsets, directions, breaks)?.let { return it }
+        // Keep the original per-line recovery algorithm for unsupported pages.
+        for (i in offsets.indices) {
+            val start = offsets[i]
+            val end = if (i == offsets.lastIndex) text.length else offsets[i + 1] - 1
+            if (directions[i]) mirrorBrackets(text, start, end)
+            pairTwins(text, start, end)
+        }
+        return PageText(text.toString(), coords, offsets, directions, breaks)
+    }
+
+    internal fun prepareNative(text: CharSequence, boxes: FloatArray, starts: IntArray, rtl: BooleanArray, breaks: IntArray): PageText? {
+        if (!NativeTooling.enabled || text.length > 250_000 || boxes.size != text.length * 4 ||
+            starts.size !in 1..text.length + 1 || starts.size != rtl.size) return null
+        val header = starts.size * 8
+        val data = ByteArray(header + text.length * 18)
+        val buffer = NativeTooling.packet(data)
+        for (i in starts.indices) buffer.putInt(starts[i]).putInt(if (rtl[i]) 1 else 0)
+        buffer.asFloatBuffer().put(boxes)
+        buffer.position(header + 4 * boxes.size)
+        buffer.asCharBuffer().append(text)
+        val raw = NativeTooling.bytes(NativeTooling.PDF_PREPARE_TEXT, data, text.length, starts.size) ?: return null
+        if (raw.size != header + 2 * text.length) return null
+        val result = NativeTooling.packet(raw)
+        val bounds = FloatArray(starts.size * 2)
+        result.asFloatBuffer().get(bounds)
+        result.position(header)
+        return PageText(result.asCharBuffer().toString(), boxes, starts, rtl, breaks, bounds)
     }
 
     private val ligatures: Set<String> by lazy {
@@ -560,12 +592,12 @@ object PdfTextLayout {
         return order.map { units[it] }
     }
 
-    private fun mirrorBrackets(text: StringBuilder, from: Int) {
+    private fun mirrorBrackets(text: StringBuilder, from: Int, end: Int) {
         for ((open, close) in BRACKETS) {
             var opens = 0
             var closes = 0
             var first: Char? = null
-            for (k in from until text.length) {
+            for (k in from until end) {
                 val c = text[k]
                 if (c == open || c == close) {
                     if (first == null) first = c
@@ -573,7 +605,7 @@ object PdfTextLayout {
                 }
             }
             if (first == close && opens == closes && opens > 0) {
-                for (k in from until text.length) {
+                for (k in from until end) {
                     when (text[k]) {
                         open -> text.setCharAt(k, close)
                         close -> text.setCharAt(k, open)
@@ -583,11 +615,11 @@ object PdfTextLayout {
         }
     }
 
-    private fun pairTwins(text: StringBuilder, from: Int) {
+    private fun pairTwins(text: StringBuilder, from: Int, end: Int) {
         for ((open, close) in BRACKETS) {
             val opens = ArrayList<Int>()
             val closes = ArrayList<Int>()
-            for (k in from until text.length) {
+            for (k in from until end) {
                 when (text[k]) {
                     open -> opens += k
                     close -> closes += k

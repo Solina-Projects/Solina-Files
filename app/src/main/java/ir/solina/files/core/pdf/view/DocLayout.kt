@@ -1,5 +1,6 @@
 package ir.solina.files.core.pdf.view
 
+import ir.solina.files.core.nativebridge.NativeTooling
 import kotlin.math.max
 import kotlin.math.min
 
@@ -14,25 +15,50 @@ class DocLayout(
     val margin: Float,
     val topInset: Float = 0f,
     val bottomInset: Float = 0f,
+    native: Boolean = true,
 ) {
 
     val pageCount: Int = sizes.size / 2
-    private val maxWidth: Float = (0 until pageCount).maxOfOrNull { sizes[it * 2] }?.coerceAtLeast(1f) ?: 1f
-    val scale: Float = ((viewportWidth - 2 * margin) / maxWidth).coerceAtLeast(0.01f)
+    val scale: Float
     private val tops = FloatArray(pageCount)
     private val widths = FloatArray(pageCount)
     private val heights = FloatArray(pageCount)
     val contentHeight: Float
 
     init {
-        var y = margin + topInset
-        for (i in 0 until pageCount) {
-            widths[i] = sizes[i * 2] * scale
-            heights[i] = sizes[i * 2 + 1] * scale
-            tops[i] = y
-            y += heights[i] + gap
+        val layout = if (native && pageCount >= 128) nativeLayout() else null
+        if (layout != null) {
+            scale = layout[0]
+            for (i in 0 until pageCount) {
+                tops[i] = layout[1 + 3*i]
+                widths[i] = layout[2 + 3*i]
+                heights[i] = layout[3 + 3*i]
+            }
+            contentHeight = layout.last()
+        } else {
+            val maxWidth = (0 until pageCount).maxOfOrNull { sizes[it * 2] }?.coerceAtLeast(1f) ?: 1f
+            scale = ((viewportWidth - 2 * margin) / maxWidth).coerceAtLeast(0.01f)
+            var y = margin + topInset
+            for (i in 0 until pageCount) {
+                widths[i] = sizes[i * 2] * scale
+                heights[i] = sizes[i * 2 + 1] * scale
+                tops[i] = y
+                y += heights[i] + gap
+            }
+            contentHeight = if (pageCount == 0) 0f else y - gap + margin + bottomInset
         }
-        contentHeight = if (pageCount == 0) 0f else y - gap + margin + bottomInset
+    }
+
+    internal fun nativeLayout(): FloatArray? {
+        if (!NativeTooling.enabled || pageCount > 250_000 || sizes.size % 2 != 0) return null
+        val data = ByteArray(20 + 4 * sizes.size)
+        NativeTooling.packet(data).asFloatBuffer().put(viewportWidth).put(gap).put(margin)
+            .put(topInset).put(bottomInset).put(sizes)
+        val raw = NativeTooling.bytes(NativeTooling.PDF_DOCUMENT_LAYOUT, data) ?: return null
+        if (raw.size != 8 + pageCount * 12) return null
+        val values = FloatArray(raw.size / 4)
+        NativeTooling.packet(raw).asFloatBuffer().get(values)
+        return values.takeIf { it.all(Float::isFinite) }
     }
 
     fun top(page: Int): Float = tops[page]
@@ -90,6 +116,7 @@ class DocLayout(
     fun currentPage(v: Viewport, height: Float): Int = pageAt((v.y + topInset + (height - topInset - bottomInset) / 3f) / v.zoom)
 
     fun position(v: Viewport): Triple<Int, Float, Float> {
+        if (pageCount == 0) return Triple(0, 0f, v.zoom)
         val top = max(0f, (v.y + topInset) / v.zoom)
         var page = pageAt(top)
         if (top > bottom(page) && page + 1 < pageCount) page++

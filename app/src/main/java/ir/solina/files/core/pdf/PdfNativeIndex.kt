@@ -10,6 +10,38 @@ internal object PdfNativeIndex {
     data class RepairRow(val offset: Int, val number: Int, val generation: Int)
     data class Repair(val rows: List<RepairRow>, val trailers: List<Int>)
 
+    fun startOffset(tail: ByteArray): Long? =
+        NativeTooling.bytes(NativeTooling.PDF_START_OFFSET, tail)?.takeIf { it.size == 8 }
+            ?.let { NativeTooling.packet(it).long.takeIf { value -> value >= 0 } }
+
+    fun objectPairs(data: ByteArray, first: Int, count: Int): Pair<IntArray, IntArray>? {
+        if (!NativeTooling.enabled || first !in 0 until data.size || first > 8 * 1024 * 1024 ||
+            count !in 1..MAX_ROWS || count > first / 3) return null
+        val raw = NativeTooling.bytes(NativeTooling.PDF_OBJECT_PAIRS, data.copyOf(first), count, data.size - first) ?: return null
+        if (raw.size != count * 8) return null
+        val packet = NativeTooling.packet(raw)
+        val numbers = IntArray(count)
+        val offsets = IntArray(count)
+        for (i in numbers.indices) {
+            numbers[i] = packet.int
+            offsets[i] = packet.int
+            if (numbers[i] < 0 || offsets[i] !in 0 until data.size - first) return null
+        }
+        return numbers to offsets
+    }
+
+    class TableBatch(val consumed: Int, val rows: ByteBuffer)
+
+    fun table(data: ByteArray, count: Int): TableBatch? {
+        if (count !in 1..8192) return null
+        val raw = NativeTooling.bytes(NativeTooling.PDF_TABLE_ROWS, data, count) ?: return null
+        if (raw.size != 4 + count * 12) return null
+        val packet = NativeTooling.packet(raw)
+        val consumed = packet.int
+        if (consumed !in 1..data.size) return null
+        return TableBatch(consumed, packet)
+    }
+
     fun stream(widths: List<Int>, index: List<Int>, data: ByteArray): List<Row>? {
         if (!NativeTooling.enabled || widths.size != 3 || index.size % 2 != 0 ||
             index.size > MAX_ROWS * 2 || data.size.toLong() + 16 + index.size.toLong() * 4 > 32L * 1024 * 1024) return null

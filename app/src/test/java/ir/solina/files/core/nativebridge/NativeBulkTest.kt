@@ -1,0 +1,165 @@
+package ir.solina.files.core.nativebridge
+
+import ir.solina.files.core.pdf.*
+import ir.solina.files.core.pdf.view.*
+import ir.solina.files.core.dex.SmaliText
+import ir.solina.files.core.res.AxmlLiteralText
+import java.io.ByteArrayOutputStream
+import java.util.zip.DeflaterOutputStream
+import kotlin.random.Random
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+
+class NativeBulkTest {
+    @Before fun requireNative() {
+        if (System.getProperty("solina.requireNative") == "true") assertTrue(NativeBridge.available)
+        assumeTrue(NativeTooling.enabled)
+    }
+
+    @Test fun packedSamples() {
+        val random = Random(71)
+        for (bits in listOf(1, 2, 4, 16)) for (colors in 1..8) for (columns in 1..40) {
+            val row = (columns * colors * bits + 7) / 8
+            val data = random.nextBytes(row * 3)
+            assertArrayEquals(PdfCompression.samples(data, columns, colors, bits, false),
+                NativeTooling.bytes(NativeTooling.PDF_PACKED_TIFF, data, columns, colors * 256 + bits))
+        }
+    }
+
+    @Test fun lzwWidths() {
+        for (early in 0..1) {
+            val stream = StringBuilder()
+            fun code(n: Int, width: Int) { stream.append(n.toString(2).padStart(width, '0')) }
+            code(256, 9)
+            repeat(4100) { i ->
+                code(i % 256, when {
+                    i < 255 - early -> 9
+                    i < 767 - early -> 10
+                    i < 1791 - early -> 11
+                    else -> 12
+                })
+            }
+            code(256, 12)
+            listOf(65, 66, 258, 260, 257).forEach { code(it, 9) }
+            val packed = stream.chunked(8).map { it.padEnd(8, '0').toInt(2).toByte() }.toByteArray()
+            val expected = ByteArray(4100) { it.toByte() } + "ABABABA".toByteArray()
+            assertArrayEquals(expected, PdfCompression.lzw(packed, early, false))
+            assertArrayEquals(expected, NativeTooling.bytes(NativeTooling.PDF_LZW, packed, early))
+            val dict = PdfDictionary().apply {
+                this["Filter"] = PdfName("LZWDecode")
+                this["DecodeParms"] = PdfDictionary().apply { this["EarlyChange"] = PdfNumber(early.toLong()) }
+            }
+            assertArrayEquals(expected, PdfFilters.decode(packed, dict) { it })
+        }
+    }
+
+    @Test fun chainedFiltersAndRecovery() {
+        val data = "FE 41 80>".toByteArray()
+        val names = listOf("ASCIIHexDecode", "RL")
+        val expected = "AAA".toByteArray()
+        assertArrayEquals(expected, PdfCompression.pipeline(data, names, emptyList()) { it })
+        val dict = PdfDictionary().apply { this["Filter"] = PdfArray(names.mapTo(ArrayList()) { PdfName(it) }) }
+        assertArrayEquals(expected, PdfFilters.decode(data, dict) { it })
+        assertArrayEquals(expected, PdfCompression.runs(byteArrayOf(-2, 65, -128), false))
+        assertTrue(runCatching { PdfCompression.runs(byteArrayOf(123)) }.exceptionOrNull() is PdfException)
+        assertTrue(runCatching { PdfCompression.lzw(byteArrayOf(0), 0) }.exceptionOrNull() is PdfException)
+        val compressed = ByteArrayOutputStream().also { out ->
+            DeflaterOutputStream(out).use { it.write(byteArrayOf(0x12, 0x34, 0x56)) }
+        }.toByteArray()
+        val params = PdfDictionary().apply {
+            this["Predictor"] = PdfNumber(2L)
+            this["BitsPerComponent"] = PdfNumber(4L)
+            this["Columns"] = PdfNumber(3L)
+            this["Colors"] = PdfNumber(2L)
+        }
+        assertArrayEquals(byteArrayOf(0x12, 0x46, 0x9c.toByte()), PdfCompression.pipeline(compressed, listOf("Fl"), listOf(params)) { it })
+    }
+
+    @Test fun classicAndCompressedObjectIndices() {
+        val rows = " 0000000000 65535 f\r\n9000000000 00001 n\r\ntrailer".toByteArray()
+        val batch = requireNotNull(PdfNativeIndex.table(rows, 2))
+        assertEquals(0L, batch.rows.long)
+        assertEquals(65535, batch.rows.int)
+        assertEquals(9000000000L, batch.rows.long)
+        assertEquals(1, batch.rows.int)
+        assertEquals("\r\ntrailer", String(rows, batch.consumed, rows.size - batch.consumed))
+        val data = "1 0 2 3 abc123".toByteArray()
+        val (numbers, offsets) = requireNotNull(PdfNativeIndex.objectPairs(data, 8, 2))
+        assertArrayEquals(intArrayOf(1, 2), numbers)
+        assertArrayEquals(intArrayOf(0, 3), offsets)
+        assertNull(PdfNativeIndex.objectPairs(data, 8, 3))
+        assertEquals(99L, PdfNativeIndex.startOffset("startxref\n10\n%%EOF\nstartxref\n99\n%%EOF".toByteArray()))
+    }
+
+    @Test fun crossReferenceAcrossBatchBoundary() {
+        val output = ByteArrayOutputStream()
+        val writer = PdfWriter(output)
+        writer.header("1.7")
+        fun write(n: Int, text: String) = writer.write(n, PdfLexer(BytesSource(text.toByteArray())).readObject())
+        write(1, "<< /Type /Catalog /Pages 8192 0 R >>")
+        write(8192, "<< /Type /Pages /Kids [8193 0 R] /Count 1 >>")
+        write(8193, "<< /Type /Page /Parent 8192 0 R /MediaBox [0 0 300 500] >>")
+        writer.finish(1, 8194, byteArrayOf(1, 2))
+        for (native in listOf(true, false)) PdfFile.open(BytesSource(output.toByteArray()), native = native).use {
+            assertEquals(8193, it.pages().single().ref.number)
+        }
+    }
+
+    @Test fun readerLayout() {
+        val random = Random(77)
+        repeat(100) {
+            val sizes = FloatArray(512) { random.nextFloat() * 900 + 10 }
+            val ref = DocLayout(sizes, 1234f, 4.5f, 12f, 35f, 7f, false)
+            val actual = DocLayout(sizes, 1234f, 4.5f, 12f, 35f, 7f)
+            assertNotNull(actual.nativeLayout())
+            assertEquals(ref.contentHeight, actual.contentHeight, 0f)
+            assertEquals(ref.scale, actual.scale, 0f)
+            for (p in 0 until actual.pageCount) {
+                assertEquals(ref.top(p), actual.top(p), 0f)
+                assertEquals(ref.bottom(p), actual.bottom(p), 0f)
+                assertEquals(ref.width(p), actual.width(p), 0f)
+                val top = ref.top(p) - 5f
+                assertEquals(ref.visible(top, top + 900f), actual.visible(top, top + 900f))
+            }
+        }
+        assertEquals(0, DocLayout(floatArrayOf(), 1f, 0f, 0f).position(Viewport(1f,0f,0f)).first)
+    }
+
+    @Test fun cachedLineSelectionAndBrackets() {
+        val source = ")سلام(\n\n[abc[\n»متن«"
+        val starts = intArrayOf(0, 7, 8, 14)
+        val directions = booleanArrayOf(true, false, false, true)
+        val boxes = FloatArray(source.length * 4)
+        for (i in source.indices) {
+            if (source[i] == '\n') continue
+            val y = 16f * starts.indexOfLast { it <= i }
+            val x = i * 4f
+            floatArrayOf(x, y, x + 3f, y + 10f).copyInto(boxes, i * 4)
+        }
+        val ref = PageText(source, boxes, starts, directions, intArrayOf())
+        val actual = requireNotNull(PdfTextLayout.prepareNative(source, boxes, starts, directions, intArrayOf()))
+        assertEquals("(سلام)\n\n[abc]\n«متن»", actual.text)
+        for (x in -3..90) for (y in -3..70) {
+            assertEquals(ref.indexAt(x.toFloat(), y.toFloat(), 3f), actual.indexAt(x.toFloat(), y.toFloat(), 3f))
+        }
+    }
+
+    @Test fun resourceAndSmaliEscapes() {
+        val random = Random(76)
+        val entries = listOf("سلام", "😀", "&#x1F600;", "&amp;lt;", "&#999999999;", "&apos;", "<>", "\n", "\t", "'")
+        repeat(100) {
+            val text = List(400) { entries.random(random) }.joinToString(" ")
+            for (quote in listOf('"', '\'')) {
+                val encoded = NativeTooling.text(NativeTooling.XML_ESCAPE, text, quote.code)!!.concatToString()
+                assertEquals(AxmlLiteralText.escapeJvm(text, quote), encoded)
+                assertEquals(text, AxmlLiteralText.unescape(encoded))
+            }
+            assertEquals(AxmlLiteralText.unescapeJvm(text), NativeTooling.text(NativeTooling.XML_UNESCAPE, text)!!.concatToString())
+        }
+        val smali = "const-string v0, \"\\u06CC \\uD83D\\uDE00 \\u200F \\u0000 \\uD800\" # \\u06CC\n".repeat(90)
+        assertEquals(SmaliText.readableJvm(smali), SmaliText.readableNative(smali))
+        assertEquals(SmaliText.unescapeJvm(smali), NativeTooling.text(NativeTooling.SMALI_UNESCAPE, smali)!!.concatToString())
+    }
+}

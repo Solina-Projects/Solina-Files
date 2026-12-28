@@ -1,9 +1,40 @@
 package ir.solina.files.core.dex
 
+import ir.solina.files.core.nativebridge.NativeTooling
+
 object SmaliText {
 
     fun readable(smali: String): String {
         if (!smali.contains("\\u")) return smali
+        if (smali.length >= 1024) readableNative(smali)?.let { return it }
+        return readableJvm(smali)
+    }
+
+    internal fun readableNative(smali: String): String? {
+        if (!NativeTooling.enabled || smali.length > 8_000_000) return null
+        val data = ByteArray(smali.length * 2)
+        NativeTooling.packet(data).asCharBuffer().put(smali)
+        val raw = NativeTooling.bytes(NativeTooling.SMALI_READABLE, data) ?: return null
+        if (raw.size % 8 != 0 || raw.size / 8 > smali.length / 6) return null
+        if (raw.isEmpty()) return smali
+        val packet = NativeTooling.packet(raw)
+        val out = StringBuilder(smali.length)
+        var copied = 0
+        while (packet.hasRemaining()) {
+            val at = packet.int
+            val cp = packet.int
+            val end = at + 6 * Character.charCount(cp)
+            if (at < copied || at > smali.length || end > smali.length || !Character.isValidCodePoint(cp)) return null
+            if (visible(cp)) {
+                out.append(smali, copied, at)
+                out.appendCodePoint(cp)
+                copied = end
+            }
+        }
+        return out.append(smali, copied, smali.length).toString()
+    }
+
+    internal fun readableJvm(smali: String): String {
         val out = StringBuilder(smali.length)
         var i = 0
         var inString = false
@@ -134,6 +165,10 @@ object SmaliText {
 
     fun unescape(content: String): String {
         if (!content.contains('\\')) return content
+        return NativeTooling.text(NativeTooling.SMALI_UNESCAPE, content)?.concatToString() ?: unescapeJvm(content)
+    }
+
+    internal fun unescapeJvm(content: String): String {
         val out = StringBuilder(content.length)
         var i = 0
         while (i < content.length) {

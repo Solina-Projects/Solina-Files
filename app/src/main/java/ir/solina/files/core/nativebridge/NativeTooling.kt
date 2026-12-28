@@ -53,7 +53,20 @@ internal object NativeTooling {
     const val HEX_RUNS = 42
     const val HEX_DELTA = 43
     const val MARKDOWN_LINK = 44
+    const val PDF_RUN_LENGTH = 69
+    const val PDF_LZW = 70
+    const val PDF_PACKED_TIFF = 71
+    const val PDF_TABLE_ROWS = 72
+    const val PDF_OBJECT_PAIRS = 73
+    const val PDF_START_OFFSET = 74
+    const val PDF_PIPELINE = 75
     val enabled: Boolean get() = BuildConfig.NATIVE_TOOLING && NativeBridge.available
+    const val SMALI_READABLE = 76
+    const val PDF_DOCUMENT_LAYOUT = 77
+    const val PDF_PREPARE_TEXT = 78
+    const val XML_ESCAPE = 3
+    const val XML_UNESCAPE = 4
+    const val SMALI_UNESCAPE = 5
     const val LINE_ENDING = 1
     const val CONVERT_ENDINGS = 2
 

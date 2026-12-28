@@ -223,3 +223,155 @@ mod tests {
         assert_eq!(p[8], 1);
     }
 }
+
+/// Parse only complete, unambiguous ASCII fields. Missing terminators at a
+/// window boundary force the caller to resume with the seekable lexer.
+struct Fields<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl Fields<'_> {
+    fn skip(&mut self) {
+        loop {
+            spaces(self.bytes, &mut self.at);
+            if self.bytes.get(self.at) != Some(&b'%') {
+                break;
+            }
+            while self
+                .bytes
+                .get(self.at)
+                .is_some_and(|b| !matches!(b, b'\r' | b'\n'))
+            {
+                self.at += 1;
+            }
+        }
+    }
+
+    fn number(&mut self, limit: u64) -> Option<u64> {
+        self.skip();
+        let value = digits(self.bytes, &mut self.at, 20)?;
+        let next = *self.bytes.get(self.at)?;
+        (value <= limit && (white(next) || next == b'%')).then_some(value)
+    }
+
+    fn int(&mut self) -> Option<u32> {
+        self.number(i32::MAX as u64).map(|v| v as u32)
+    }
+
+    fn kind(&mut self) -> Option<u8> {
+        self.skip();
+        let kind = *self.bytes.get(self.at)?;
+        self.at += 1;
+        let next = *self.bytes.get(self.at)?;
+        (matches!(kind, b'n' | b'f') && (white(next) || next == b'%')).then_some(kind)
+    }
+}
+
+/// Read a bounded subsection, returning consumed bytes and (offset,generation)
+/// tuples. A zero offset encodes a free entry, including object zero.
+pub fn table_rows(data: &[u8], count: i32) -> Option<Vec<u8>> {
+    let count = usize::try_from(count).ok()?;
+    if !(1..=8192).contains(&count) || data.len() < 6 * count {
+        return None;
+    }
+    let mut fields = Fields { bytes: data, at: 0 };
+    let mut out = Vec::with_capacity(4 + 12 * count);
+    emit(&mut out, 0);
+    for _ in 0..count {
+        let address = fields.number(i64::MAX as u64)?;
+        let generation = fields.int()?;
+        let offset = if fields.kind()? == b'n' { address } else { 0 };
+        out.extend_from_slice(&offset.to_le_bytes());
+        emit(&mut out, generation);
+    }
+    out[..4].copy_from_slice(&(fields.at as u32).to_le_bytes());
+    Some(out)
+}
+
+/// Only the header of an object stream crosses JNI. Body offsets are
+/// relative to /First and must identify bytes in the decoded body.
+pub fn object_pairs(header: &[u8], count: i32, body_size: i32) -> Option<Vec<u8>> {
+    let count = usize::try_from(count).ok()?;
+    if count > MAX_ROWS || count > header.len() / 3 || body_size <= 0 {
+        return None;
+    }
+    let mut fields = Fields {
+        bytes: header,
+        at: 0,
+    };
+    let mut out = Vec::with_capacity(8 * count);
+    for _ in 0..count {
+        let number = fields.int()?;
+        let offset = fields.number((body_size - 1) as u64)?;
+        emit(&mut out, number);
+        emit(&mut out, offset as u32);
+    }
+    fields.skip();
+    (fields.at == header.len()).then_some(out)
+}
+
+pub fn start_offset(data: &[u8]) -> Option<Vec<u8>> {
+    let key = b"startxref";
+    let at = memchr::memmem::rfind(data, key)? + key.len();
+    let mut fields = Fields { bytes: data, at };
+    Some(fields.number(i64::MAX as u64)?.to_le_bytes().to_vec())
+}
+
+#[cfg(test)]
+mod table_tests {
+    use super::*;
+    #[test]
+    fn cursor_stops_before_trailer() {
+        let text = b"\r\n0000000000 65535 f\r\n%a\n9000000000 12 n \ntrailer";
+        let result = table_rows(text, 2).unwrap();
+        let mut i = 0;
+        let end = word(&result, &mut i).unwrap() as usize;
+        assert_eq!(&text[end..], b" \ntrailer");
+        assert_eq!(&result[4..12], &0u64.to_le_bytes());
+        assert_eq!(&result[16..24], &9000000000u64.to_le_bytes());
+        assert_eq!(&result[24..], &12u32.to_le_bytes());
+        for len in 0..=end {
+            assert!(table_rows(&text[..len], 2).is_none())
+        }
+    }
+    #[test]
+    fn reject_ambiguous_or_excessive_rows() {
+        for text in [
+            "1 0 not",
+            "1 0 nn ",
+            "+1 0 n ",
+            "1.5 0 n ",
+            "1 0 x ",
+            "9223372036854775808 0 n ",
+            "1 2147483648 n ",
+        ] {
+            assert!(table_rows(text.as_bytes(), 1).is_none());
+        }
+        assert!(table_rows(b"", 8193).is_none());
+        assert!(table_rows(b"1 0 n ", -1).is_none());
+    }
+    #[test]
+    fn header_offsets_ignore_comments() {
+        let header = b"4 0 % inline\r\n 9 23 ";
+        let pairs = object_pairs(header, 2, 24).unwrap();
+        assert_eq!(
+            pairs,
+            [4u32, 0, 9, 23]
+                .into_iter()
+                .flat_map(u32::to_le_bytes)
+                .collect::<Vec<_>>()
+        );
+        assert!(object_pairs(header, 2, 23).is_none());
+        assert!(object_pairs(header, 3, 24).is_none());
+        assert!(object_pairs(b"1 23", 1, 100).is_none());
+    }
+    #[test]
+    fn last_incremental_update_wins() {
+        assert_eq!(
+            start_offset(b"startxref\n100\n%%EOF\nstartxref\r\n%new\n9000000000\n%%EOF").unwrap(),
+            9000000000u64.to_le_bytes()
+        );
+        assert!(start_offset(b"startxref\n100\nstartxref\n-1\n").is_none());
+    }
+}

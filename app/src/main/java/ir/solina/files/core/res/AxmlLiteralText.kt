@@ -1,6 +1,7 @@
 package ir.solina.files.core.res
 
 import ir.solina.files.BuildConfig
+import ir.solina.files.core.nativebridge.NativeTooling
 import ir.solina.files.core.nativebridge.NativeBridge
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
@@ -139,7 +140,10 @@ internal object AxmlLiteralText {
         return text.replaceRange(r.valueStart,r.valueEnd,escaped)
     }
 
-    fun escape(s: String,quote: Char = '"'): String = buildString(s.length) {
+    fun escape(s: String,quote: Char = '"'): String =
+        NativeTooling.text(NativeTooling.XML_ESCAPE, s, quote.code)?.concatToString() ?: escapeJvm(s, quote)
+
+    internal fun escapeJvm(s: String, quote: Char): String = buildString(s.length) {
         for (c in s) when (c) {
             '&' -> append("&amp;")
             '<' -> append("&lt;")
@@ -154,7 +158,10 @@ internal object AxmlLiteralText {
     }
 
     /** Decode one level; a literal '&amp;lt;' must remain '&lt;'. */
-    fun unescape(s: String): String = buildString(s.length) {
+    fun unescape(s: String): String =
+        NativeTooling.text(NativeTooling.XML_UNESCAPE, s)?.concatToString() ?: unescapeJvm(s)
+
+    internal fun unescapeJvm(s: String): String = buildString(s.length) {
         var i=0
         while (i<s.length) {
             if (s[i]!='&') { append(s[i++]);continue }

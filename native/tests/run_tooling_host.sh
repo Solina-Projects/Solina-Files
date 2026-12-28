@@ -20,8 +20,8 @@ sources=(
     "$core"/image/{PngChunks,ImageLimits,ImageGeometry}.kt
     "$core"/media/FontInfo.kt
     "$core"/native/{ElfFile,Arm64Disassembler}.kt
-    "$core"/pdf/{PdfFilters,PdfLexer,PdfObjects,PdfNativeObjects,PdfNativeIndex,PdfFile,PdfWriter,PdfSecurity,PdfPageTree,PdfMerger}.kt
-    "$core"/pdf/view/{PdfBidiOrder,PdfSearch,PdfTextLayout,PdfDocument,Pdfium}.kt
+    "$core"/pdf/{PdfCompression,PdfFilters,PdfLexer,PdfObjects,PdfNativeObjects,PdfNativeIndex,PdfFile,PdfWriter,PdfSecurity,PdfPageTree,PdfMerger}.kt
+    "$core"/pdf/view/{DocLayout,PdfBidiOrder,PdfSearch,PdfTextLayout,PdfDocument,Pdfium}.kt
     "$core"/docs/{OfficePreview,DocxWriter,SvgPathCodec,JsonTool,JsonNative}.kt
     "$core"/fs/{FileAccess,StagedWrite,TransferQueue,QueueCodec,DropRules,TransferControl,VerifiedCopy,MoveInventory}.kt
     "$core"/compare/{TextDiffEngine,ArchiveDiffEngine,PanelComparison,ApkInventory}.kt
@@ -157,6 +157,7 @@ java -cp "$KOTLIN_CLASSPATH" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeInventoryVolumeTest.kt" \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeVaultBundleTest.kt" \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeSpecialistTest.kt" \
+  "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeBulkTest.kt" \
   "$root/app/src/androidTest/java/ir/solina/files/core/sync/FolderSyncTest.kt"
 java -Xmx512m -Dsolina.requireNative=true -Djava.library.path="$(dirname "$lib")" \
   -cp "$work/tooling.jar:$KOTLIN_CLASSPATH" org.junit.runner.JUnitCore \
@@ -166,4 +167,5 @@ java -Xmx512m -Dsolina.requireNative=true -Djava.library.path="$(dirname "$lib")
   ir.solina.files.core.nativebridge.NativeInventoryVolumeTest \
   ir.solina.files.core.nativebridge.NativeVaultBundleTest \
   ir.solina.files.core.nativebridge.NativeSpecialistTest \
+  ir.solina.files.core.nativebridge.NativeBulkTest \
   ir.solina.files.core.sync.FolderSyncTest

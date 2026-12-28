@@ -282,6 +282,9 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
         val first = (resolve(stream.dictionary["First"]) as? PdfNumber)?.int ?: return null
         val data = decoded(stream)
         if (first !in 0..data.size || count !in 0..PdfNativeIndex.MAX_ROWS || count > first / 3) return null
+        if (native) PdfNativeIndex.objectPairs(data, first, count)?.let { (numbers, offsets) ->
+            return ObjectStream(numbers, offsets, data, first).also { objectStreams[number] = it }
+        }
         val lexer = PdfLexer(BytesSource(data), native = native)
         val numbers = IntArray(count)
         val offsets = IntArray(count)
@@ -316,6 +319,7 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
     private fun findStartXref(): Long? {
         val tail = minOf(source.size, 4096L)
         val data = source.readFully(source.size - tail, tail.toInt())
+        if (native) PdfNativeIndex.startOffset(data)?.let { return it }
         val text = String(data, Charsets.ISO_8859_1)
         val i = text.lastIndexOf("startxref")
         if (i < 0) return null
@@ -340,7 +344,27 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
             val count = (lexer.nextToken() as? Token.Num)?.text?.toIntOrNull() ?: throw PdfException("Broken cross-reference table")
             if (start < 0 || count !in 0..PdfNativeIndex.MAX_ROWS || count > Int.MAX_VALUE - start ||
                 entries.size.toLong() + count > PdfNativeIndex.MAX_ROWS) throw PdfException("Cross-reference table too large")
-            for (i in 0 until count) {
+            var completed = 0
+            if (native && NativeTooling.enabled) {
+                while (completed < count) {
+                    val batch = minOf(count - completed, 8192)
+                    val available = source.size - lexer.position
+                    if (available <= 0) break
+                    val length = minOf(available, batch * 22L + 256).toInt()
+                    val data = source.readFully(lexer.position, length)
+                    // Commit a complete batch only. The lexer resumes at the
+                    // first unread entry if a window ends in a partial row.
+                    val parsed = PdfNativeIndex.table(data, batch) ?: break
+                    repeat(batch) {
+                        val number = start + completed++
+                        val off = parsed.rows.long
+                        val gen = parsed.rows.int
+                        if (number != 0) entries.putIfAbsent(number, if (off > 0) Entry.InFile(off, gen) else Entry.Free)
+                    }
+                    lexer.position += parsed.consumed
+                }
+            }
+            for (i in completed until count) {
                 val off = (lexer.nextToken() as? Token.Num)?.text?.toLongOrNull() ?: throw PdfException("Broken cross-reference table")
                 val gen = (lexer.nextToken() as? Token.Num)?.text?.toIntOrNull() ?: throw PdfException("Broken cross-reference table")
                 val kind = (lexer.nextToken() as? Token.Word)?.text ?: throw PdfException("Broken cross-reference table")

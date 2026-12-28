@@ -23,12 +23,20 @@ object PdfFilters {
 
     fun decode(data: ByteArray, dict: PdfDictionary, resolve: (PdfObject?) -> PdfObject?): ByteArray {
         val params = parameters(dict, resolve)
+        val filters = names(dict, resolve)
+        PdfCompression.pipeline(data, filters, params, resolve)?.let { return it }
         var out = data
-        names(dict, resolve).forEachIndexed { i, name ->
+        filters.forEachIndexed { i, name ->
             out = when (name) {
                 "FlateDecode", "Fl" -> predict(inflate(out), params.getOrNull(i), resolve)
                 "ASCIIHexDecode", "AHx" -> asciiHex(out)
                 "ASCII85Decode", "A85" -> ascii85(out)
+                "RunLengthDecode", "RL" -> PdfCompression.runs(out)
+                "LZWDecode", "LZW" -> {
+                    val param = params.getOrNull(i)
+                    val early = (resolve(param?.get("EarlyChange")) as? PdfNumber)?.int ?: 1
+                    predict(PdfCompression.lzw(out, early), param, resolve)
+                }
                 "Crypt" -> out
                 else -> throw PdfException("Can't read a $name stream")
             }
@@ -79,13 +87,14 @@ object PdfFilters {
         val colors = int("Colors", 1).coerceIn(1, 32)
         val bits = int("BitsPerComponent", 8).coerceIn(1, 16)
         val columns = int("Columns", 1).coerceAtLeast(1)
-        val bpp = maxOf(1, colors * bits / 8)
+        val bpp = (colors * bits + 7) / 8
         // The dictionary is untrusted: reject overflow and unbounded row allocations.
         val rowBytes = (colors.toLong() * bits * columns + 7) / 8
         if (rowBytes !in 1..(32L * 1024 * 1024)) throw PdfException("PDF predictor row too large")
         val rowLength = rowBytes.toInt()
         if (predictor == 2) {
             if (bits == 8) NativeTooling.bytes(NativeTooling.PDF_TIFF, data, rowLength, bpp)?.let { return it }
+            if (bits == 1 || bits == 2 || bits == 4 || bits == 16) return PdfCompression.samples(data, columns, colors, bits)
             if (bits != 8) return data
             val out = data.copyOf()
             var row = 0
