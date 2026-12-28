@@ -31,6 +31,34 @@ internal object NativeArchiveTree {
     private fun packet(write: DataOutputStream.() -> Unit): ByteArray =
         ByteArrayOutputStream().also { DataOutputStream(it).use(write) }.toByteArray()
 
+    fun sorted(entries: List<ArchiveEntry>): List<ArchiveEntry> =
+        (if (entries.size >= 128 && BuildConfig.NATIVE_TOOLING) ordered(entries) else null)
+            ?: entries.sortedWith(compareBy<ArchiveEntry>({ !it.isDirectory }, { it.name.lowercase() }))
+
+    internal fun ordered(entries: List<ArchiveEntry>): List<ArchiveEntry>? {
+        if (!bounded(entries.asSequence().map { it.name }.asIterable())) return null
+        val keys = entries.map { it.name.lowercase() }
+        if (!bounded(keys)) return null
+        val data = packet {
+            writeInt(entries.size)
+            entries.forEachIndexed { index, entry ->
+                path(keys[index])
+                writeBoolean(entry.isDirectory)
+            }
+        }
+        val raw = NativeBridge.tryToolBytes(87, data) ?: return null
+        if (raw.size != entries.size * 4) return null
+        val seen = BooleanArray(entries.size)
+        return DataInputStream(ByteArrayInputStream(raw)).use { input ->
+            List(entries.size) {
+                val index = input.readInt()
+                if (index !in entries.indices || seen[index]) return null
+                seen[index] = true
+                entries[index]
+            }
+        }
+    }
+
     fun build(entries: List<ArchiveEntry>, enabled: Boolean = BuildConfig.NATIVE_TOOLING): LinkedHashMap<String, ArchiveEntry>? {
         if (!enabled || !bounded(entries.asSequence().map { it.path }.asIterable())) return null
         val data = packet {

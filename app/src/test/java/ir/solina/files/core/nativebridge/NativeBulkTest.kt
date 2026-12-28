@@ -1,5 +1,7 @@
 package ir.solina.files.core.nativebridge
 
+import ir.solina.files.core.archive.ArchiveEntry
+import ir.solina.files.core.archive.NativeArchiveTree
 import ir.solina.files.core.pdf.*
 import ir.solina.files.core.fs.*
 import ir.solina.files.core.model.FileItem
@@ -21,6 +23,18 @@ import org.junit.Before
 import org.junit.Test
 
 class NativeBulkTest {
+    @Test fun archiveOrderingAndOverlappingSelections() {
+        val names = listOf("سلام", "A", "a", "İ", "😀", "ΣΟΣ", "ز", "آ", "é", "Ｅ")
+        val entries = List(4096) { ArchiveEntry("root/" + names[it % names.size], it % 3 == 0, it.toLong()) }
+        val expected = entries.sortedWith(compareBy<ArchiveEntry>({ !it.isDirectory }, { it.name.lowercase() }))
+        assertEquals(expected, NativeArchiveTree.ordered(entries))
+        assertEquals(expected, NativeArchiveTree.sorted(entries))
+        assertNull(NativeArchiveTree.ordered(listOf(ArchiveEntry("a".repeat(65536), false, 1))))
+        val paths = List(4096) { "root/$it/file" }
+        val selected = (0..4095 step 3).map { "root/$it" } + "root/0/file"
+        assertEquals(paths.filterIndexed { i, _ -> i % 3 == 0 }, NativeArchiveTree.matching(paths, selected, true))
+    }
+
     @Before fun requireNative() {
         if (System.getProperty("solina.requireNative") == "true") assertTrue(NativeBridge.available)
         assumeTrue(NativeTooling.enabled)

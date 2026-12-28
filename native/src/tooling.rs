@@ -133,6 +133,7 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         84 => crate::path_sets::select(data,a),
         85 => crate::path_sets::locate(data),
         86 => Some(crate::remote_inventory::destination(data,a,b)),
+        87 => crate::archive_tree::order(data),
         _ => None,
     }
 }

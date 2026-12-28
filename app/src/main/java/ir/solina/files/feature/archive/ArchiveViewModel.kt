@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ir.solina.files.R
 import ir.solina.files.core.archive.ArchiveEntry
+import ir.solina.files.core.archive.NativeArchiveTree
+import ir.solina.files.core.nativebridge.ExplorerSets
 import ir.solina.files.core.archive.ArchiveManager
 import ir.solina.files.core.archive.ArchiveReader
 import ir.solina.files.core.archive.ArchiveSelection
@@ -164,7 +166,7 @@ class ArchiveViewModel(app: Application) : AndroidViewModel(app) {
         it.copy(selected = if (path in it.selected) it.selected - path else it.selected + path)
     }
 
-    fun selectAll() = _state.update { s -> s.copy(selected = s.entries.mapTo(HashSet()) { it.path }) }
+    fun selectAll() = _state.update { s -> s.copy(selected = ExplorerSets.selectAll(s.entries.map { it.path })) }
     fun clearSelection() = _state.update { it.copy(selected = emptySet()) }
 
     suspend fun materialize(entry: ArchiveEntry): File {
@@ -419,7 +421,7 @@ class ArchiveViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         fun sorted(list: List<ArchiveEntry>): List<ArchiveEntry> =
-            list.sortedWith(compareBy<ArchiveEntry>({ !it.isDirectory }, { it.name.lowercase() }))
+            NativeArchiveTree.sorted(list)
 
         fun digest(text: String): String =
             MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)

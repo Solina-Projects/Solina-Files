@@ -1,6 +1,6 @@
 //! Archive-browser tree and selections. Preserve Java UTF-16 code units and
 //! first-insertion order. This models paths for display, not extraction safety.
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 const MAX_ITEMS: usize = 250_000;
 const MAX_ROWS: usize = 500_000;
 const MAX_UNITS: usize = 12 * 1024 * 1024;
@@ -62,15 +62,30 @@ fn normalize(input: &[u16]) -> Vec<u16> {
 fn parent(p: &[u16]) -> &[u16] {
     p.iter().rposition(|&v| v == 47).map_or(&[], |i| &p[..i])
 }
-fn matches(p: &[u16], wanted: &HashSet<Vec<u16>>) -> bool {
-    let mut p = p;
-    while !p.is_empty() {
-        if wanted.contains(p) {
-            return true;
-        }
-        p = parent(p);
+// Keys are lowercased once by the JVM using its Unicode tables. Comparing
+// big-endian byte slices gives Java UTF-16 order without allocating strings.
+pub fn order(data: &[u8]) -> Option<Vec<u8>> {
+    let mut r = Reader { data, at: 0 };
+    let n = r.count(MAX_ITEMS)?;
+    if n > data.len() / 5 {
+        return None;
     }
-    false
+    let mut keys = Vec::with_capacity(n);
+    for i in 0..n {
+        let units = r.count(65535)?;
+        let name = r.take(units * 2)?;
+        keys.push((!r.boolean()?, name, i as u32));
+    }
+    if !r.end() {
+        return None;
+    }
+    // The original position breaks ties, preserving archive order.
+    keys.sort_unstable();
+    let mut out = Vec::with_capacity(n * 4);
+    for (_, _, i) in keys {
+        out.extend_from_slice(&i.to_be_bytes());
+    }
+    Some(out)
 }
 #[derive(Debug, PartialEq, Eq)]
 struct Row {
@@ -154,18 +169,25 @@ pub fn tree(data: &[u8]) -> Option<Vec<u8>> {
 pub fn selection(data: &[u8]) -> Option<Vec<u8>> {
     let mut r = Reader { data, at: 0 };
     let n = r.count(MAX_ITEMS)?;
-    let mut selected = HashSet::with_capacity(n);
+    let mut selected = Vec::with_capacity(n);
     for _ in 0..n {
-        let path = normalize(&r.path()?);
+        let mut path = normalize(&r.path()?);
         if !path.is_empty() {
-            selected.insert(path);
+            path.push(47);
+            selected.push(path);
         }
     }
+    // A trailing slash makes exact and descendant queries equivalent.
+    // Collapse nested prefixes so only the nearest predecessor can match.
+    selected.sort_unstable();
+    selected.dedup_by(|next, prev| next.starts_with(prev));
     let count = r.count(MAX_ITEMS)?;
     let mut hits = Vec::new();
     for i in 0..count {
-        let p = normalize(&r.path()?);
-        if matches(&p, &selected) {
+        let mut p = normalize(&r.path()?);
+        p.push(47);
+        let end = selected.partition_point(|key| key <= &p);
+        if end > 0 && p.starts_with(&selected[end - 1]) {
             hits.push(i);
         }
     }
@@ -211,6 +233,38 @@ mod tests {
                     dir: true
                 },
             ]
+        );
+    }
+    #[test]
+    fn ordering_validates_and_preserves_ties() {
+        let mut d = 4u32.to_be_bytes().to_vec();
+        for (name, dir) in [("b", 0), ("a", 0), ("a", 0), ("z", 1)] {
+            write_path(&mut d, &u(name));
+            d.push(dir);
+        }
+        assert_eq!(
+            order(&d).unwrap(),
+            [3u32, 1, 2, 0].map(u32::to_be_bytes).concat()
+        );
+        for i in 0..d.len() {
+            assert!(order(&d[..i]).is_none());
+        }
+        d.push(0);
+        assert!(order(&d).is_none());
+    }
+    #[test]
+    fn overlapping_selection() {
+        let mut d = 4u32.to_be_bytes().to_vec();
+        for s in ["a/b", "a", "a", "ab/c"] {
+            write_path(&mut d, &u(s));
+        }
+        d.extend_from_slice(&5u32.to_be_bytes());
+        for s in ["a/c", "a/b/d", "ab", "ab/c", "ab/cd"] {
+            write_path(&mut d, &u(s));
+        }
+        assert_eq!(
+            selection(&d).unwrap(),
+            [3u32, 0, 1, 3].map(u32::to_be_bytes).concat()
         );
     }
     #[test]
