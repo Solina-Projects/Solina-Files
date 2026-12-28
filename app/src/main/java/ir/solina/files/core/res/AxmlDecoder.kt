@@ -139,6 +139,7 @@ object AxmlDecoder {
 
     fun decode(bytes: ByteArray, native: Boolean = true): String {
         require(bytes.size <= MAX_TEXT)
+        if (native) NativeTooling.bytes(80, bytes)?.let { return it.toString(Charsets.UTF_8) }
         val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         val scan = (if (native) nativeScan(bytes) else null) ?: scanJvm(b)
         val strings = strings(bytes, b, scan, native)

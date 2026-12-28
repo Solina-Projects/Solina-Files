@@ -1,6 +1,9 @@
 package ir.solina.files.core.nativebridge
 
 import ir.solina.files.core.pdf.*
+import ir.solina.files.core.fs.*
+import ir.solina.files.core.model.FileItem
+import java.nio.file.Files
 import ir.solina.files.core.pdf.view.*
 import ir.solina.files.core.dex.SmaliText
 import ir.solina.files.core.res.AxmlLiteralText
@@ -161,5 +164,38 @@ class NativeBulkTest {
         val smali = "const-string v0, \"\\u06CC \\uD83D\\uDE00 \\u200F \\u0000 \\uD800\" # \\u06CC\n".repeat(90)
         assertEquals(SmaliText.readableJvm(smali), SmaliText.readableNative(smali))
         assertEquals(SmaliText.unescapeJvm(smali), NativeTooling.text(NativeTooling.SMALI_UNESCAPE, smali)!!.concatToString())
+    }
+
+    @Test fun queueReplacementAndRepeatedRestart() {
+        val root = Files.createTempDirectory("queue-identity").toFile()
+        try {
+            val src = root.resolve("src").apply { mkdir() }
+            val dst = root.resolve("dst").apply { mkdir() }
+            val items = (0..5).map { FileItem.of(src.resolve("سند$it").apply { writeText("original") }) }
+            val job = TransferRequest(items, src.path, dst.path, true, Conflict.OVERWRITE, true)
+            val store = QueueJournal(root.resolve("journal"), true)
+            store.save(job)
+            store.checkpoint(job.id, 1)
+            val original = src.resolve("سند2")
+            val time = original.lastModified()
+            assertTrue(original.renameTo(root.resolve("old")))
+            original.writeText("modified")
+            assertTrue(original.setLastModified(time))
+            dst.resolve("سند4").writeText("already copied")
+            val request = store.load { fail() }.single()
+            assertNotNull(request.stamps)
+            val kept = request.recoverable()
+            assertEquals(listOf(items[1], items[3], items[5]), kept)
+            val next = QueueCodec.resumed(request, kept)
+            assertArrayEquals(intArrayOf(1,3,5), next.originalIndices)
+            assertEquals(kept, next.recoverable())
+            store.checkpoint(job.id, next.originalIndices!![1])
+            val again = store.load { fail() }.single()
+            assertEquals(listOf(items[3], items[5]), again.recoverable())
+            assertTrue(dst.renameTo(root.resolve("old-target")))
+            assertTrue(dst.mkdir())
+            assertTrue(again.recoverable().isEmpty())
+            assertTrue(next.recoverable().isEmpty())
+        } finally { root.deleteRecursively() }
     }
 }

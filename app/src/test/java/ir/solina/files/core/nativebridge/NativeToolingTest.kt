@@ -468,6 +468,7 @@ class NativeToolingTest {
         val data = b.array().copyOf(b.position())
         assertNotNull(NativeBridge.tryToolBytes(NativeTooling.AXML_EVENTS,data))
         val xml = AxmlDecoder.decode(data)
+        assertEquals(xml, NativeBridge.tryToolBytes(80, data)!!.toString(Charsets.UTF_8))
         assertEquals(AxmlDecoder.decode(data,false),xml)
         assertTrue(xml.contains("<p:root xmlns:p=\"urn:outer\""))
         assertTrue(xml.contains("<p:child xmlns:p=\"urn:inner\" p:a=\"12dip\">فارسی &amp;</p:child>"))

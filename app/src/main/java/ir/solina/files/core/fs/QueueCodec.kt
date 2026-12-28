@@ -112,6 +112,79 @@ internal object QueueCodec {
     fun decode(data: ByteArray, id: String, start: Int, native: Boolean): TransferRequest =
         (if (native) nativeDecode(data, id, start) else null) ?: decode(unseal(data), false, id, start)
 
+    // The disk v1 blob remains independently readable. The v2 envelope
+    // commits the job and file identities in one rename, with no sidecar race.
+    private const val VERSION = 2
+    private const val STAMP = 32
+    private const val IDENTITY_OP = 79
+
+    private fun snapshot(job: ByteArray, count: Int): ByteArray? =
+        NativeBridge.tryToolBytes(IDENTITY_OP, job)?.takeIf { it.size == count * STAMP }
+
+    fun journal(r: TransferRequest, native: Boolean): ByteArray {
+        val job = encode(r, native)
+        if (!native || r.fromRoot || r.toRoot) return job
+        val length = 8L + job.size + STAMP.toLong() * r.items.size
+        if (length > MAX_BYTES - 8) return job
+        val tokens = snapshot(job, r.items.size) ?: return job
+        val payload = java.nio.ByteBuffer.allocate(length.toInt())
+            .putInt(VERSION).putInt(job.size).put(job).put(tokens)
+        return seal(payload.array())
+    }
+
+    fun restore(data: ByteArray, id: String, start: Int, native: Boolean): TransferRequest {
+        if (java.nio.ByteBuffer.wrap(data).int != VERSION) {
+            return decode(data, id, start, native).also { it.originalStart = start }
+        }
+        return unseal(data).use { input ->
+            require(input.readInt() == VERSION)
+            val size = input.readInt()
+            require(size in 9..input.available())
+            val job = ByteArray(size).also(input::readFully)
+            val request = decode(job, id, start, native)
+            require(input.available() == (start + request.items.size) * STAMP)
+            require(input.skipBytes(start * STAMP) == start * STAMP)
+            request.originalStart = start
+            request.stamps = ByteArray(input.available()).also(input::readFully)
+            request
+        }
+    }
+
+    fun verified(r: TransferRequest, candidates: List<FileItem>): List<FileItem> {
+        val expected = r.stamps ?: return candidates
+        if (candidates.isEmpty()) return candidates
+        val current = snapshot(encode(r, true), r.items.size) ?: return emptyList()
+        if (expected.size != current.size) return emptyList()
+        val keep = ArrayList<FileItem>()
+        var candidate = 0
+        for ((i, item) in r.items.withIndex()) {
+            if (candidate == candidates.size) break
+            if (item !== candidates[candidate]) continue
+            candidate++
+            val range = i * STAMP until (i + 1) * STAMP
+            if (range.any { expected[it] != 0.toByte() } && range.all { expected[it] == current[it] }) keep.add(item)
+        }
+        return keep
+    }
+
+    fun resumed(r: TransferRequest, items: List<FileItem>): TransferRequest {
+        val next = r.copy(items = items, conflict = Conflict.SKIP, recovered = true)
+        val indices = IntArray(items.size)
+        val subset = r.stamps?.let { ByteArray(items.size * STAMP) }
+        var j = 0
+        for ((i, item) in r.items.withIndex()) {
+            if (j == items.size) break
+            if (item !== items[j]) continue
+            indices[j] = r.originalStart + i
+            if (subset != null) requireNotNull(r.stamps).copyInto(subset, j * STAMP, i * STAMP, (i + 1) * STAMP)
+            j++
+        }
+        require(j == items.size)
+        next.stamps = subset
+        next.originalIndices = indices
+        return next
+    }
+
     fun cursor(index: Int, native: Boolean): ByteArray {
         require(index >= 0)
         val payload = java.nio.ByteBuffer.allocate(4).putInt(index).array()

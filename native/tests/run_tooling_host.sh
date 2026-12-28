@@ -88,6 +88,8 @@ python3 - "$work" "$core" <<'PYHOST'
 from pathlib import Path
 import sys
 out, core = map(Path, sys.argv[1:])
+arsc=(core/"res/ArscDocument.kt").read_text()
+(out/"ArscResource.kt").write_text("package ir.solina.files.core.res\nimport java.util.Locale\n"+arsc[arsc.index("data class ArscValue"):arsc.index("class ArscDocument")])
 dex=(core/"dex/DexTools.kt").read_text()
 (out/"DexClass.kt").write_text("package ir.solina.files.core.dex\n"+dex[dex.index("data class DexClass"):dex.index("object DexTools")])
 import re

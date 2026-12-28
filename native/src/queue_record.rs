@@ -453,3 +453,222 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 }
+
+/// Capture one stable token per original queue position. Paths are scoped
+/// to the two directories that were visible when the request was accepted.
+/// Parent mtimes change as siblings finish, so bind parents by device/inode
+/// only. Child metadata additionally includes nanosecond mtime and ctime.
+mod identity {
+    use super::*;
+    use sha2::{Digest, Sha256};
+    use std::fs::Metadata;
+    use std::path::PathBuf;
+
+    struct Directory {
+        path: PathBuf,
+        device: u64,
+        inode: u64,
+    }
+
+    impl Directory {
+        fn open(units: &[u16]) -> Option<Self> {
+            let path = PathBuf::from(clean_absolute(units)?).canonicalize().ok()?;
+            let metadata = fs::symlink_metadata(&path).ok()?;
+            if !metadata.is_dir() || metadata.ino() == 0 {
+                return None;
+            }
+            Some(Self {
+                path,
+                device: metadata.dev(),
+                inode: metadata.ino(),
+            })
+        }
+        fn bind(&self, hash: &mut Sha256) {
+            hash.update(self.device.to_be_bytes());
+            hash.update(self.inode.to_be_bytes());
+            let bytes = self.path.as_os_str().as_bytes();
+            hash.update((bytes.len() as u64).to_be_bytes());
+            hash.update(bytes);
+        }
+        fn still_current(&self) -> bool {
+            fs::symlink_metadata(&self.path)
+                .is_ok_and(|m| m.is_dir() && m.dev() == self.device && m.ino() == self.inode)
+        }
+    }
+
+    fn eligible(m: &Metadata, item: &Item) -> bool {
+        if m.ino() == 0 || m.is_dir() != item.directory || (!m.is_dir() && !m.is_file()) {
+            return false;
+        }
+        let modified = m
+            .mtime()
+            .checked_mul(1000)
+            .and_then(|v| v.checked_add(m.mtime_nsec() / 1_000_000));
+        modified == Some(item.modified) && (item.directory || m.len() == item.size as u64)
+    }
+
+    fn token(
+        source: &Directory,
+        destination: &Directory,
+        item: &Item,
+        moving: bool,
+    ) -> Option<[u8; 32]> {
+        let text = clean_absolute(&item.path)?;
+        let path = Path::new(&text);
+        if path.parent()?.canonicalize().ok()? != source.path {
+            return None;
+        }
+        let name = path.file_name()?;
+        let child = source.path.join(name);
+        let m = fs::symlink_metadata(&child).ok()?;
+        if !eligible(&m, item) || destination.path.starts_with(&child) {
+            return None;
+        }
+        let mut hash = Sha256::new();
+        hash.update(b"Solina/queue/source/v2");
+        source.bind(&mut hash);
+        destination.bind(&mut hash);
+        hash.update([u8::from(moving), u8::from(item.directory)]);
+        hash.update(name.as_bytes());
+        let (device, inode, len, ms, mns, cs, cns) = crate::copy::stamp(&m);
+        for id in [device, inode, len] {
+            hash.update(id.to_be_bytes())
+        }
+        for time in [ms, mns, cs, cns] {
+            hash.update(time.to_be_bytes())
+        }
+        Some(hash.finalize().into())
+    }
+
+    pub(super) fn snapshot(job: &Job) -> Vec<u8> {
+        let mut result = vec![0; job.items.len() * 32];
+        let (Some(source), Some(destination)) = (
+            Directory::open(&job.source),
+            Directory::open(&job.destination),
+        ) else {
+            return result;
+        };
+        if (source.device, source.inode) == (destination.device, destination.inode) {
+            return result;
+        }
+        for (item, slot) in job.items.iter().zip(result.chunks_exact_mut(32)) {
+            if let Some(value) = token(&source, &destination, item, job.move_files) {
+                slot.copy_from_slice(&value);
+            }
+        }
+        if !source.still_current() || !destination.still_current() {
+            result.fill(0)
+        }
+        result
+    }
+}
+
+pub fn identities(record: &[u8]) -> Option<Vec<u8>> {
+    let job = read_job(unseal(record)?, Format::Disk)?;
+    Some(identity::snapshot(&job))
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+    use std::path::PathBuf;
+    struct Fixture(PathBuf);
+    impl Fixture {
+        fn new(tag: &str) -> Self {
+            let path = std::env::temp_dir()
+                .join(format!("solina-queue-bind-{}-{tag}", std::process::id()));
+            fs::create_dir(&path).unwrap();
+            fs::create_dir(path.join("src")).unwrap();
+            fs::create_dir(path.join("dst")).unwrap();
+            Self(path)
+        }
+        fn request(&self) -> Job {
+            let src = self.0.join("src");
+            let destination = self.0.join("dst");
+            let items = ["alpha", "سند😀"]
+                .iter()
+                .map(|name| {
+                    let p = src.join(name);
+                    fs::write(&p, b"origin").unwrap();
+                    let m = p.metadata().unwrap();
+                    Item {
+                        path: p.to_str().unwrap().encode_utf16().collect(),
+                        directory: false,
+                        size: 6,
+                        modified: m.mtime() * 1000 + m.mtime_nsec() / 1_000_000,
+                    }
+                })
+                .collect();
+            Job {
+                source: src.to_str().unwrap().encode_utf16().collect(),
+                destination: destination.to_str().unwrap().encode_utf16().collect(),
+                keep_time: true,
+                move_files: true,
+                conflict: "SKIP".encode_utf16().collect(),
+                items,
+            }
+        }
+    }
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    fn capture(job: &Job) -> Vec<u8> {
+        let bytes = seal(write_job(job, Format::Disk).unwrap()).unwrap();
+        identities(&bytes).unwrap()
+    }
+    #[test]
+    fn changed_source_with_restored_timestamp() {
+        let dir = Fixture::new("source");
+        let job = dir.request();
+        let old = capture(&job);
+        assert_ne!(&old[..32], &[0; 32]);
+        let path = dir.0.join("src/alpha");
+        let modified = path.metadata().unwrap().modified().unwrap();
+        fs::rename(&path, dir.0.join("original")).unwrap();
+        fs::write(&path, b"change").unwrap();
+        fs::File::open(&path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        let new = capture(&job);
+        assert_ne!(&old[..32], &new[..32]);
+        assert_eq!(&old[32..], &new[32..]);
+        assert_ne!(&new[..32], &[0; 32]);
+    }
+    #[test]
+    fn siblings_are_independent_but_destination_is_bound() {
+        let dir = Fixture::new("destination");
+        let job = dir.request();
+        let old = capture(&job);
+        let dst = dir.0.join("dst");
+        fs::write(dst.join("sibling"), b"finished").unwrap();
+        assert_eq!(old, capture(&job));
+        fs::rename(&dst, dir.0.join("old-dst")).unwrap();
+        fs::create_dir(&dst).unwrap();
+        let changed = capture(&job);
+        assert_ne!(&old[..32], &changed[..32]);
+        assert_ne!(&old[32..], &changed[32..]);
+    }
+    #[test]
+    fn never_bind_links_or_outside_children() {
+        let dir = Fixture::new("links");
+        let mut job = dir.request();
+        let path = dir.0.join("src/alpha");
+        fs::remove_file(&path).unwrap();
+        symlink("سند😀", &path).unwrap();
+        job.items[1].path = dir
+            .0
+            .join("src/../src/سند😀")
+            .to_str()
+            .unwrap()
+            .encode_utf16()
+            .collect();
+        assert_eq!(capture(&job), vec![0; 64]);
+        let mut bytes = seal(write_job(&job, Format::Disk).unwrap()).unwrap();
+        bytes[4] ^= 1;
+        assert!(identities(&bytes).is_none());
+    }
+}

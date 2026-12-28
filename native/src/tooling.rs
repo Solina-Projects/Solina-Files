@@ -125,6 +125,11 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         76 => crate::source_text::readable_spans(data),
         77 => crate::pdf_reader::document(data),
         78 => crate::pdf_reader::prepare(data, a, b),
+        79 => crate::queue_record::identities(data),
+        80 => crate::android_xml::render(data),
+        81 => crate::source_search::smali(data,a,b),
+        82 => crate::source_search::classes(data,a,b),
+        83 => crate::source_search::resources(data,a!=0),
         _ => None,
     }
 }

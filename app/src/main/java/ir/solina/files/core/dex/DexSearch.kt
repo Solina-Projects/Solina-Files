@@ -12,6 +12,7 @@ import com.android.tools.smali.dexlib2.iface.value.ArrayEncodedValue
 import com.android.tools.smali.dexlib2.iface.value.EncodedValue
 import com.android.tools.smali.dexlib2.iface.value.StringEncodedValue
 import ir.solina.files.R
+import ir.solina.files.core.nativebridge.NativeSourceSearch
 import ir.solina.files.core.i18n.tr
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -40,7 +41,7 @@ data class DexHit(val type: String, val line: Int, val text: String, val start: 
 
 data class DexSearchResult(val hits: List<DexHit>, val truncated: Boolean, val searched: Int, val total: Int)
 
-class TextMatcher(private val query: DexSearchQuery) {
+class TextMatcher(internal val query: DexSearchQuery) {
 
     private val pattern: Regex? = if (query.regex) {
         Regex(query.text, if (query.matchCase) emptySet() else setOf(RegexOption.IGNORE_CASE))
@@ -106,7 +107,10 @@ object DexSearch {
         val matcher = TextMatcher(query)
         val scope = index.classes.filter { inScope(it, query.inPackage) }
         if (query.mode == DexSearchMode.CLASSES) {
-            val hits = scope.mapNotNull { c -> matcher.find(c.fqcn)?.let { DexHit(c.type, 1, c.fqcn, it.first, it.last + 1) } }
+            val native = if (query.regex || scope.size < 256) null else
+                NativeSourceSearch.classes(scope, query.text, query.matchCase, query.wholeWord, MAX_HITS)
+            val hits = native?.map { DexHit(scope[it.index].type, 1, it.name, it.start, it.end) }
+                ?: scope.mapNotNull { c -> matcher.find(c.fqcn)?.let { DexHit(c.type, 1, c.fqcn, it.first, it.last + 1) } }
             val kept = hits.take(MAX_HITS)
             onHits(kept)
             onProgress(scope.size, scope.size)
@@ -118,7 +122,7 @@ object DexSearch {
             return DexSearchResult(emptyList(), false, scope.size, scope.size)
         }
         // A read-only native prefilter walks class_data, not the global ID
-        // table. Exact matching and final hit offsets remain in the JVM.
+        // table. The viewer then matches each source line in the candidate classes.
         val memberMode = when (query.mode) {
             DexSearchMode.METHODS -> 2
             DexSearchMode.FIELDS -> 3
@@ -183,6 +187,19 @@ object DexSearch {
 
     fun classHits(index: DexIndex, type: String, mode: DexSearchMode, matcher: TextMatcher): List<DexHit> {
         val smali = index.smali(type)
+        val query = matcher.query
+        if (!query.regex && smali.length >= 512) {
+            val kind = when (mode) {
+                DexSearchMode.STRINGS -> 0
+                DexSearchMode.METHODS -> 2
+                DexSearchMode.FIELDS -> 3
+                DexSearchMode.CODE -> 4
+                DexSearchMode.CLASSES -> return emptyList()
+            }
+            NativeSourceSearch.lines(smali, query.text, kind, query.matchCase, query.wholeWord)?.let { matches ->
+                return matches.map { hit(type, it.line, smali.substring(it.from, it.until), it.start, it.end) }
+            }
+        }
         val out = ArrayList<DexHit>()
         val members = if (mode == DexSearchMode.METHODS || mode == DexSearchMode.FIELDS)
             SmaliOutline.parse(smali).associateBy { it.line } else emptyMap()

@@ -8,6 +8,7 @@ import com.reandroid.arsc.value.Entry
 import com.reandroid.arsc.value.ResConfig
 import com.reandroid.arsc.value.ValueType
 import ir.solina.files.R
+import ir.solina.files.core.nativebridge.NativeSourceSearch
 import ir.solina.files.core.archive.ZipEditor
 import ir.solina.files.core.build.BuildListener
 import ir.solina.files.core.build.BuildRun
@@ -44,11 +45,18 @@ class ArscDocument private constructor(private val table: TableBlock) {
     fun types(): List<ArscTypeCount> =
         index().values.groupingBy { it.type }.eachCount().map { (t, n) -> ArscTypeCount(t, n) }
 
-    fun resources(type: String, query: String = ""): List<ArscResource> =
-        index().values.filter { it.type == type && matches(it, query) }
+    fun resources(type: String, query: String = ""): List<ArscResource> = filtered(type, query)
 
     fun search(query: String): List<ArscResource> =
-        if (query.isBlank()) emptyList() else index().values.filter { matches(it, query) }
+        if (query.isBlank()) emptyList() else filtered(null, query)
+
+    private fun filtered(type: String?, query: String): List<ArscResource> {
+        val rows = index().values
+        if (rows.size >= 256 && query.isNotBlank()) {
+            NativeSourceSearch.resources(rows.toList(), type, query)?.let { return it }
+        }
+        return rows.filter { (type == null || it.type == type) && matches(it, query) }
+    }
 
     fun resource(id: Int): ArscResource? = index()[id]
 

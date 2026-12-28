@@ -17,10 +17,19 @@ internal data class TransferRequest(
     val fromRoot: Boolean = false, val toRoot: Boolean = false, val recovered: Boolean = false,
     val id: String = "${System.currentTimeMillis()}-${UUID.randomUUID()}",
 ) {
+    // Transient recovery metadata, never inherited by unrelated copies.
+    internal var stamps: ByteArray? = null
+    internal var originalStart = 0
+    internal var originalIndices: IntArray? = null
+
     // Recovery must never replay an overwrite, duplicate a completed copy, or
     // silently upgrade a regular operation to privileged access.
     fun recoverable(native: Boolean = BuildConfig.NATIVE_QUEUE): List<FileItem> {
         if (fromRoot || toRoot) return emptyList()
+        return QueueCodec.verified(this, candidates(native))
+    }
+
+    private fun candidates(native: Boolean): List<FileItem> {
         if (native) {
             val indices = QueueCodec.nativePacket(this)?.let { NativeBridge.tryQueueRecovery(it) }
             if (indices != null) {
@@ -84,7 +93,7 @@ internal class QueueJournal(private val dir: File, private val native: Boolean =
     }
 
     fun save(r: TransferRequest) =
-        write(File(dir, checkedId(r.id) + ".job"), QueueCodec.encode(r, native))
+        write(File(dir, checkedId(r.id) + ".job"), QueueCodec.journal(r, native))
 
     fun checkpoint(id: String, index: Int) =
         write(File(dir, "${checkedId(id)}.cursor"), QueueCodec.cursor(index, native))
@@ -102,7 +111,7 @@ internal class QueueJournal(private val dir: File, private val native: Boolean =
                 val cursor = File(dir, "$id.cursor")
                 require(!FsUtil.isSymlink(file) && !FsUtil.isSymlink(cursor))
                 val start = if (cursor.exists()) QueueCodec.cursor(QueueCodec.read(cursor), native) else 0
-                QueueCodec.decode(QueueCodec.read(file), id, start, native)
+                QueueCodec.restore(QueueCodec.read(file), id, start, native)
             } catch (_: Exception) { onError(); null }
         }
 
@@ -169,12 +178,9 @@ internal class TransferQueue(
                         null
                     } else {
                         val items = r.recoverable()
-                        if (items.isEmpty()) null else {
-                            val next = r.copy(items = items, conflict = Conflict.SKIP, recovered = true)
-                            journal.checkpoint(r.id, 0)
-                            journal.save(next)
-                            next
-                        }
+                        // Never rewind a live cursor before replacing its job.
+                        // Keep the original journal and project progress onto it.
+                        if (items.isEmpty()) null else QueueCodec.resumed(r, items)
                     }
                 }
                 if (resume && safe == null) {
@@ -190,12 +196,12 @@ internal class TransferQueue(
         }
     }
 
-    fun cursor(id: String): (Int) -> Unit {
+    fun cursor(id: String, originalIndices: IntArray? = null): (Int) -> Unit {
         var last: Long? = null
         return { index ->
             val now = System.nanoTime()
             if (index > 0 && (last == null || now - last!! >= 1_000_000_000L)) {
-                journal.checkpoint(id, index)
+                journal.checkpoint(id, originalIndices?.get(index) ?: index)
                 last = now
             }
         }

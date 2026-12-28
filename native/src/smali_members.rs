@@ -415,3 +415,10 @@ mod tests {
         );
     }
 }
+
+pub(crate) fn declaration(line: &[u16]) -> Option<Option<(bool, usize, usize)>> {
+    Some(member(line)?.map(|m| (m.kind == 0, m.name.0, m.name.1)))
+}
+pub(crate) fn source_lines(text: &[u16]) -> Option<Vec<(usize, usize)>> {
+    lines(text)
+}

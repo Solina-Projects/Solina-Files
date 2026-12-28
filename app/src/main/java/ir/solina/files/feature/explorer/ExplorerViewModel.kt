@@ -1472,7 +1472,7 @@ class ExplorerViewModel(
         }
         transferControl.paused.value = false
         val localTransfer = request != null
-        transferControl.beforeItem = request?.let { queue.cursor(it.id) }
+        transferControl.beforeItem = request?.let { queue.cursor(it.id, it.originalIndices) }
         meter.reset()
         userCancelled = false
         val job = viewModelScope.launch(transferControl, start = kotlinx.coroutines.CoroutineStart.LAZY) {
