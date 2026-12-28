@@ -28,6 +28,20 @@ import org.junit.Before
 import org.junit.Test
 
 class NativeBulkTest {
+    @Test fun groupedRowsPreserveKeysOrderAndCurrentValues() {
+        val labels = listOf("سلام", "", "a", "A", "😀", "a/b", "İ", "i", "آ", "é", "é")
+        val rows = List(8192) { ArscResource(it, labels[it % labels.size], "name$it", emptyList()) }
+        val groups = requireNotNull(NativeGroups.native(rows, { it.type }, { it.id }))
+        assertEquals(labels, groups.keys.toList())
+        assertEquals(rows.groupBy({ it.type }, { it.id }), groups)
+        val current = rows.associateBy { it.id }.toMutableMap()
+        current[0] = rows[0].copy(name = "edited")
+        assertEquals("edited", current.getValue(groups.getValue("سلام").first()).name)
+        val entries = rows.map { ArchiveEntry(it.type + "/" + it.name, false, 1) }
+        assertEquals(entries.groupBy { it.parent }, NativeGroups.group(entries, { it.parent }, { it }))
+        assertNull(NativeGroups.native(listOf("x".repeat(65536)), { it }, { it }))
+    }
+
     @Test fun renamePreviewMatchesJvmForCyclesConflictsAndUnchangedNames() {
         val random = Random(89)
         fun row(i: Int, target: String, status: RenameStatus = RenameStatus.OK): RenamePreview {

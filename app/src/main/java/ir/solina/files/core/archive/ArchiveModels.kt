@@ -1,6 +1,7 @@
 package ir.solina.files.core.archive
 
 import ir.solina.files.R
+import ir.solina.files.core.nativebridge.NativeGroups
 import ir.solina.files.core.i18n.tr
 import java.io.IOException
 
@@ -25,7 +26,7 @@ class ArchiveTree(entries: List<ArchiveEntry>) {
     init {
         val all = NativeArchiveTree.build(entries) ?: buildJvm(entries)
         byPath = all
-        children = all.values.groupBy { it.parent }
+        children = NativeGroups.group(all.values, { it.parent }, { it })
     }
 
     val size: Int get() = byPath.size

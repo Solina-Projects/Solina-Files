@@ -5,6 +5,7 @@ mod seven;
 mod trash;
 mod rename;
 mod rename_plan;
+mod group_index;
 mod moving;
 mod move_inventory;
 mod copy;

@@ -8,6 +8,7 @@ import com.reandroid.arsc.value.Entry
 import com.reandroid.arsc.value.ResConfig
 import com.reandroid.arsc.value.ValueType
 import ir.solina.files.R
+import ir.solina.files.core.nativebridge.NativeGroups
 import ir.solina.files.core.nativebridge.NativeSourceSearch
 import ir.solina.files.core.archive.ZipEditor
 import ir.solina.files.core.build.BuildListener
@@ -42,8 +43,18 @@ class ArscDocument private constructor(private val table: TableBlock) {
 
     val packageNames: List<String> get() = table.listPackages().map { it.name }
 
+    // Value edits replace the resource object while retaining its ID and type.
+    private val idsByType by lazy {
+        NativeGroups.group(index().values, { it.type }, { it.id })
+    }
+
+    private fun typed(type: String): List<ArscResource> {
+        val current = index()
+        return idsByType[type].orEmpty().map { current.getValue(it) }
+    }
+
     fun types(): List<ArscTypeCount> =
-        index().values.groupingBy { it.type }.eachCount().map { (t, n) -> ArscTypeCount(t, n) }
+        idsByType.map { (type, ids) -> ArscTypeCount(type, ids.size) }
 
     fun resources(type: String, query: String = ""): List<ArscResource> = filtered(type, query)
 
@@ -51,11 +62,12 @@ class ArscDocument private constructor(private val table: TableBlock) {
         if (query.isBlank()) emptyList() else filtered(null, query)
 
     private fun filtered(type: String?, query: String): List<ArscResource> {
-        val rows = index().values
-        if (rows.size >= 256 && query.isNotBlank()) {
-            NativeSourceSearch.resources(rows.toList(), type, query)?.let { return it }
+        val rows = if (type == null) index().values else typed(type)
+        if (query.isBlank()) return rows.toList()
+        if (rows.size >= 256) {
+            NativeSourceSearch.resources(rows, type, query)?.let { return it }
         }
-        return rows.filter { (type == null || it.type == type) && matches(it, query) }
+        return rows.filter { matches(it, query) }
     }
 
     fun resource(id: Int): ArscResource? = index()[id]
@@ -95,7 +107,7 @@ class ArscDocument private constructor(private val table: TableBlock) {
 
     /** Distinct locales of the "string" resources: "" is the default config. */
     fun stringLocales(): List<String> =
-        index().values.filter { it.type == "string" }
+        typed("string")
             .flatMap { r -> r.values.map { localeOfQualifiers(it.qualifiers) } }
             .distinct()
 
