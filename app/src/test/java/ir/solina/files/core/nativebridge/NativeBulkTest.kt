@@ -28,6 +28,32 @@ import org.junit.Before
 import org.junit.Test
 
 class NativeBulkTest {
+    @Test fun folderComparisonHandlesLinksAndDifferentLengths() = kotlinx.coroutines.runBlocking {
+        val root = Files.createTempDirectory("solina-entry").toFile()
+        try {
+            val left = root.resolve("left").apply { mkdir() }
+            val right = root.resolve("right").apply { mkdir() }
+            val original = left.resolve("equal").apply { writeBytes(ByteArray(65537) { 42 }) }
+            Files.createLink(right.resolve("equal").toPath(), original.toPath())
+            Files.createSymbolicLink(left.resolve("broken").toPath(), root.resolve("absent").toPath())
+            left.resolve("size").writeBytes(ByteArray(65536))
+            right.resolve("size").writeBytes(ByteArray(65537))
+            left.resolve("kind").mkdir()
+            right.resolve("kind").writeText("file")
+            val engine = ir.solina.files.core.compare.FolderCompare
+            for ((a,b) in listOf(left to right, right to left)) {
+                val rows = engine.decode(requireNotNull(NativeBridge.tryCompare(a.path, b.path, true)))
+                assertEquals(listOf("broken", "equal", "kind", "size"), rows.map { it.path })
+                assertEquals(listOf("UNREADABLE", "SAME", "CHANGED", "CHANGED"), rows.map { it.diff.name })
+                assertEquals(engine.compare(a, b, false), rows)
+                assertEquals(ir.solina.files.core.compare.FileCompare.binary(a.resolve("size"), b.resolve("size"), false),
+                    ir.solina.files.core.compare.FileCompare.binary(a.resolve("size"), b.resolve("size"), true))
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun folderDiffMatchesJvmAcrossNestedPaths() = kotlinx.coroutines.runBlocking {
         val root = Files.createTempDirectory("solina-folders").toFile()
         try {

@@ -1,4 +1,5 @@
 use crate::cancellation::is_cancelled;
+use crate::copy::{stamp, Stamp};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
@@ -38,8 +39,8 @@ pub(crate) fn block(file: &mut File, buf: &mut [u8]) -> io::Result<usize> {
 }
 
 fn stream(
-    mut a: File,
-    mut b: File,
+    a: &mut File,
+    b: &mut File,
     token: i64,
     hashes: bool,
     buffers: &mut [Vec<u8>; 2],
@@ -49,8 +50,8 @@ fn stream(
     let [x, y] = buffers;
     loop {
         check(token)?;
-        let n = block(&mut a, x)?;
-        let m = block(&mut b, y)?;
+        let n = block(a, x)?;
+        let m = block(b, y)?;
         if n == 0 && m == 0 {
             break;
         }
@@ -77,7 +78,7 @@ fn stream(
 enum Kind {
     Missing,
     Dir,
-    Regular(i64),
+    Regular(Stamp),
     Unknown,
 }
 use Kind::*;
@@ -85,9 +86,87 @@ use Kind::*;
 fn kind(path: &Path) -> Kind {
     match fs::symlink_metadata(path) {
         Ok(m) if m.is_dir() => Dir,
-        Ok(m) if m.is_file() => Regular(m.len() as i64),
+        Ok(m) if m.is_file() => Regular(stamp(&m)),
         _ => Unknown,
     }
+}
+
+// A folder result describes the entry observed during enumeration. A new
+// inode of the same size must not inherit that entry's comparison status.
+struct Observed<'a> {
+    path: &'a Path,
+    expected: Kind,
+    file: Option<File>,
+}
+
+impl<'a> Observed<'a> {
+    fn new(path: &'a Path, expected: Kind) -> io::Result<Self> {
+        let file = match expected {
+            Regular(id) => {
+                let f = open(path)?;
+                if stamp(&f.metadata()?) != id {
+                    return Err(io::Error::other("entry changed before comparison"));
+                }
+                Some(f)
+            }
+            _ => None,
+        };
+        Ok(Self {
+            path,
+            expected,
+            file,
+        })
+    }
+
+    fn verify(&self) -> io::Result<()> {
+        let stable = match (self.expected, &self.file) {
+            (Regular(id), Some(f)) => {
+                stamp(&f.metadata()?) == id && kind(self.path) == self.expected
+            }
+            (Missing, None) => {
+                matches!(fs::symlink_metadata(self.path), Err(e) if e.kind()==io::ErrorKind::NotFound)
+            }
+            (Dir, None) => kind(self.path) == Dir,
+            _ => false,
+        };
+        if stable {
+            Ok(())
+        } else {
+            Err(io::Error::other("entry changed during comparison"))
+        }
+    }
+}
+
+fn compare_entry(
+    left: &Path,
+    right: &Path,
+    l: Kind,
+    r: Kind,
+    token: i64,
+    buffers: &mut [Vec<u8>; 2],
+) -> io::Result<u8> {
+    check(token)?;
+    if l == Unknown || r == Unknown {
+        return Ok(4);
+    }
+    let mut x = Observed::new(left, l)?;
+    let mut y = Observed::new(right, r)?;
+    let status = match (l, r) {
+        (Dir, Dir) | (Dir, Missing) | (Missing, Dir) => 5,
+        (Missing, _) => 0,
+        (_, Missing) => 1,
+        (Regular(a), Regular(b)) if a.2 == b.2 => {
+            let (Some(first), Some(second)) = (&mut x.file, &mut y.file) else {
+                return Err(io::ErrorKind::InvalidData.into());
+            };
+            2 + stream(first, second, token, false, buffers)?[0]
+        }
+        _ => 2,
+    };
+    check(token)?;
+    x.verify()?;
+    y.verify()?;
+    Ok(status)
 }
 
 fn children(
@@ -110,7 +189,7 @@ fn children(
 
 fn size(k: Kind) -> i64 {
     if let Regular(n) = k {
-        n
+        n.2 as i64
     } else {
         -1
     }
@@ -172,7 +251,13 @@ fn row(out: &mut Vec<u8>, name: &str, status: u8, a: Kind, b: Kind) -> io::Resul
 pub fn run(left: &Path, right: &Path, folders: bool, token: i64) -> io::Result<Vec<u8>> {
     let mut buffers = [vec![0; 65536], vec![0; 65536]];
     if !folders {
-        return stream(open(left)?, open(right)?, token, true, &mut buffers);
+        return stream(
+            &mut open(left)?,
+            &mut open(right)?,
+            token,
+            true,
+            &mut buffers,
+        );
     }
     let mut out = FolderRows::default();
     let mut stack = vec![(String::new(), kind(left), kind(right))];
@@ -198,29 +283,14 @@ pub fn run(left: &Path, right: &Path, folders: bool, token: i64) -> io::Result<V
             } else {
                 format!("{rel}/{name}")
             };
-            let result = (|| -> io::Result<u8> {
-                let x = if matches!(l, Regular(_)) {
-                    Some(open(&left.join(&path))?)
-                } else {
-                    None
-                };
-                let y = if matches!(r, Regular(_)) {
-                    Some(open(&right.join(&path))?)
-                } else {
-                    None
-                };
-                Ok(match (l, r) {
-                    (Unknown, _) | (_, Unknown) => 4,
-                    (Dir, Dir) | (Dir, Missing) | (Missing, Dir) => 5,
-                    (Missing, _) => 0,
-                    (_, Missing) => 1,
-                    (Regular(n), Regular(m)) if n == m => {
-                        let equal = stream(x.unwrap(), y.unwrap(), token, false, &mut buffers)?[0];
-                        2 + equal
-                    }
-                    _ => 2,
-                })
-            })()
+            let result = compare_entry(
+                &left.join(&path),
+                &right.join(&path),
+                l,
+                r,
+                token,
+                &mut buffers,
+            )
             .unwrap_or(4);
             if result == 5 {
                 stack.push((path, l, r));
@@ -242,7 +312,8 @@ mod tests {
             .iter()
             .enumerate()
         {
-            rows.push(path, 2, Regular(i as i64), Missing).unwrap();
+            rows.push(path, 2, Regular((0, 0, i as u64, 0, 0, 0, 0)), Missing)
+                .unwrap();
         }
         let mut expected = Vec::new();
         for (i, path) in [
@@ -254,10 +325,46 @@ mod tests {
             (2, "😀"),
             (4, "\u{e000}"),
         ] {
-            row(&mut expected, path, 2, Regular(i), Missing).unwrap();
+            row(
+                &mut expected,
+                path,
+                2,
+                Regular((0, 0, i as u64, 0, 0, 0, 0)),
+                Missing,
+            )
+            .unwrap();
         }
         assert_eq!(rows.finish(0).unwrap(), expected);
         assert!(FolderRows::default().finish(0).unwrap().is_empty());
+    }
+    #[test]
+    fn rejects_same_size_replacement_and_changed_contents() {
+        let dir = std::env::temp_dir().join(format!("solina-observed-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("file");
+        let replacement = dir.join("replacement");
+        fs::write(&path, b"before").unwrap();
+        let expected = kind(&path);
+        let opened = Observed::new(&path, expected).unwrap();
+        fs::write(&replacement, b"after!").unwrap();
+        fs::rename(&replacement, &path).unwrap();
+        assert!(opened.verify().is_err());
+        assert!(Observed::new(&path, expected).is_err());
+        let next = Observed::new(&path, kind(&path)).unwrap();
+        fs::write(&path, b"short").unwrap();
+        assert!(next.verify().is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn missing_entry_must_still_be_absent() {
+        let dir = std::env::temp_dir().join(format!("solina-missing-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("new");
+        let absent = Observed::new(&path, Missing).unwrap();
+        absent.verify().unwrap();
+        std::os::unix::fs::symlink(dir.join("missing"), &path).unwrap();
+        assert!(absent.verify().is_err());
+        fs::remove_dir_all(dir).unwrap();
     }
     #[test]
     fn cancelled_before_traversal() {
