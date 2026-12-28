@@ -111,6 +111,21 @@ object PdfSearch {
         return FoldedText(out.toString(), outMap.toArray())
     }
 
+    // SearchState publishes hits sorted by page and start offset.
+    fun pageHits(hits: List<SearchHit>, page: Int): List<SearchHit> {
+        fun bound(after: Boolean): Int {
+            var low = 0
+            var high = hits.size
+            while (low < high) {
+                val mid = (low + high) ushr 1
+                val at = hits[mid].page
+                if (at < page || (after && at == page)) low = mid + 1 else high = mid
+            }
+            return low
+        }
+        return hits.subList(bound(false), bound(true))
+    }
+
     fun searchPage(page: Int, source: String, soft: IntArray, query: FoldedText, options: SearchOptions): List<SearchHit> {
         val needle = query.text.trim()
         if (needle.isEmpty()) return emptyList()

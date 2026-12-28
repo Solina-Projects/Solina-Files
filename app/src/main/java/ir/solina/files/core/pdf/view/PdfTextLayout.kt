@@ -35,6 +35,30 @@ class PageText(
 
     fun lineEnd(line: Int): Int = if (line + 1 < lineStarts.size) lineStarts[line + 1] - 1 else text.length
 
+    fun highlights(hits: List<SearchHit>): List<Box> {
+        if (hits.size >= 16) nativeHighlights(hits)?.let { return it }
+        return hits.flatMap { rects(it.start, it.end) }
+    }
+
+    internal fun nativeHighlights(hits: List<SearchHit>): List<Box>? {
+        if (!NativeTooling.enabled || length !in 1..250_000 || boxes.size != length * 4 ||
+            lineStarts.size !in 1..length + 1 || hits.size !in 1..250_000) return null
+        val data = ByteArray(lineStarts.size * 4 + hits.size * 8 + boxes.size * 4)
+        val buffer = NativeTooling.packet(data)
+        buffer.asIntBuffer().put(lineStarts)
+        buffer.position(lineStarts.size * 4)
+        for (hit in hits) buffer.putInt(hit.start).putInt(hit.end)
+        buffer.asFloatBuffer().put(boxes)
+        val raw = NativeTooling.bytes(68, data, lineStarts.size, hits.size) ?: return null
+        if (raw.size % 16 != 0 || raw.size > 8_000_000) return null
+        val floats = NativeTooling.packet(raw).asFloatBuffer()
+        return List(raw.size / 16) {
+            val box = Box(floats.get(), floats.get(), floats.get(), floats.get())
+            if (!(box.left < box.right && box.top < box.bottom)) return null
+            box
+        }
+    }
+
     fun rects(start: Int, end: Int): List<Box> {
         val out = ArrayList<Box>()
         if (start >= end) return out

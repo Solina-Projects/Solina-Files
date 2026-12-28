@@ -137,6 +137,7 @@ import ir.solina.files.ui.rememberTextClipboard
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -286,19 +287,23 @@ private fun ReaderContent(
     }
     LaunchedEffect(search.hits, state) {
         snapshotFlow { state.visiblePages() }.distinctUntilChanged().collect { range ->
-            for (p in range) if (texts[p] == null && (search.hits.any { it.page == p } || selection?.page == p)) texts[p] = vm.text(p)
+            for (p in range) if (texts[p] == null && (PdfSearch.pageHits(search.hits, p).isNotEmpty() || selection?.page == p)) texts[p] = vm.text(p)
         }
     }
-    val hitBoxes by remember(search.hits) {
-        derivedStateOf {
-            val out = HashMap<Int, List<PdfBox>>()
-            for (p in state.visiblePages()) {
-                val t = texts[p] ?: continue
-                val boxes = search.hits.filter { it.page == p }.flatMap { t.rects(it.start, it.end) }
-                if (boxes.isNotEmpty()) out[p] = boxes
+    var hitBoxes by remember(state, search.hits) { mutableStateOf<Map<Int, List<PdfBox>>>(emptyMap()) }
+    LaunchedEffect(state, search.hits) {
+        if (search.hits.isEmpty()) return@LaunchedEffect
+        snapshotFlow { state.visiblePages().mapNotNull { p -> texts[p]?.let { p to it } } }
+            .collectLatest { pages ->
+                hitBoxes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val out = HashMap<Int, List<PdfBox>>()
+                    for ((p, page) in pages) {
+                        val boxes = page.highlights(PdfSearch.pageHits(search.hits, p))
+                        if (boxes.isNotEmpty()) out[p] = boxes
+                    }
+                    out
+                }
             }
-            out
-        }
     }
     val currentHit = search.hits.getOrNull(search.current)
     LaunchedEffect(currentHit) {

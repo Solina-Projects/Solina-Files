@@ -1,6 +1,8 @@
 package ir.solina.files.core.nativebridge
 
 import ir.solina.files.core.apk.JksRecords
+import ir.solina.files.core.pdf.view.PageText
+import ir.solina.files.core.pdf.view.SearchHit
 import ir.solina.files.core.pdf.view.PdfSearch
 import ir.solina.files.core.pdf.view.SearchOptions
 import ir.solina.files.core.dex.DexTree
@@ -76,6 +78,36 @@ class NativeSpecialistTest {
         val opts = SearchOptions()
         assertNull(PdfSearch.searchNative(0, mixed, intArrayOf(), query.text, opts))
         assertEquals(100, PdfSearch.searchPage(0, mixed, intArrayOf(), query, opts).size)
+    }
+
+    @Test fun pdfHighlightGeometryMatchesJvm() {
+        native()
+        val random = Random(68)
+        repeat(250) {
+            val lines = List(12) { "س".repeat(random.nextInt(0, 40)) }
+            val text = lines.joinToString("\n")
+            val starts = mutableListOf(0)
+            val boxes = FloatArray(text.length * 4)
+            for ((i, c) in text.withIndex()) {
+                if (c == '\n') { starts.add(i + 1); continue }
+                if (random.nextInt(6) == 0) continue
+                val x = random.nextInt(200).toFloat()
+                val y = starts.size * 20f
+                boxes[4*i] = x
+                boxes[4*i+1] = y
+                boxes[4*i+2] = x + random.nextInt(1, 10)
+                boxes[4*i+3] = y + random.nextInt(1, 20)
+            }
+            val page = PageText(text, boxes, starts.toIntArray(), BooleanArray(lines.size) { true }, intArrayOf())
+            val hits = List(32) {
+                val start = random.nextInt(text.length)
+                SearchHit(2, start, random.nextInt(start + 1, text.length + 1))
+            }.sortedBy { it.start }
+            val all = listOf(SearchHit(0, 0, 1)) + hits + SearchHit(3, 0, 1)
+            assertEquals(hits, PdfSearch.pageHits(all, 2))
+            assertTrue(PdfSearch.pageHits(all, 1).isEmpty())
+            assertEquals(hits.flatMap { page.rects(it.start, it.end) }, page.nativeHighlights(hits))
+        }
     }
 
     private fun memberDex(): ByteArray {

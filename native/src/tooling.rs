@@ -114,6 +114,7 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         65 => crate::docx::write(data),
         66 => crate::pdf_fold::fold(data, a, b),
         67 => crate::pdf_fold::search(data, a, b),
+        68 => crate::pdf_highlight::rectangles(data, a, b),
         _ => None,
     }
 }
