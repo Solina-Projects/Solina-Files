@@ -100,13 +100,13 @@ class CompareViewModel(app: Application) : AndroidViewModel(app) {
                     CompareResult.Text(diff, FileCompare.stats(diff), exact = lt == rt)
                 }
                 else -> {
-                    val binary = FileCompare.binary(left, right)
+                    val (binary, leftSize, rightSize) = FileCompare.snapshot(left, right)
                     CompareResult.Binary(
                         identical = binary.identical,
                         leftSha = binary.leftSha,
                         rightSha = binary.rightSha,
-                        leftSize = left.length(),
-                        rightSize = right.length(),
+                        leftSize = leftSize,
+                        rightSize = rightSize,
                     )
                 }
             }

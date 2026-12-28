@@ -28,6 +28,32 @@ import org.junit.Before
 import org.junit.Test
 
 class NativeBulkTest {
+    @Test fun binarySnapshotsKeepSizesAndRejectInvalidInput() = kotlinx.coroutines.runBlocking {
+        val root = Files.createTempDirectory("solina-binary").toFile()
+        try {
+            val engine = ir.solina.files.core.compare.FileCompare
+            val left = root.resolve("اول")
+            val right = root.resolve("دوم")
+            val content = ByteArray(131073) { it.toByte() }
+            left.writeBytes(content)
+            for (length in listOf(0, 1, 65535, 65536, 65537, content.size)) {
+                right.writeBytes(content.copyOf(length))
+                val snapshot = engine.snapshot(left, right, true)
+                assertEquals(engine.snapshot(left, right, false), snapshot)
+                assertEquals(length == content.size, snapshot.result.identical)
+                assertEquals(content.size.toLong(), snapshot.leftSize)
+                assertEquals(length.toLong(), snapshot.rightSize)
+                right.writeBytes(byteArrayOf())
+                assertEquals(length.toLong(), snapshot.rightSize)
+            }
+            right.delete()
+            assertArrayEquals(byteArrayOf(2), NativeBridge.tryCompare(left.path, right.path, false))
+            assertTrue(runCatching { engine.binary(left, right, true) }.exceptionOrNull() is java.io.IOException)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun folderComparisonHandlesLinksAndDifferentLengths() = kotlinx.coroutines.runBlocking {
         val root = Files.createTempDirectory("solina-entry").toFile()
         try {

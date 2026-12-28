@@ -248,16 +248,44 @@ fn row(out: &mut Vec<u8>, name: &str, status: u8, a: Kind, b: Kind) -> io::Resul
     Ok(())
 }
 
+// A one-byte rejection is distinct from an unavailable native implementation.
+// Never retry a changed snapshot as if it were the original pair.
+const BINARY_REJECTED: u8 = 2;
+
+fn binary_snapshot(
+    left: &Path,
+    right: &Path,
+    token: i64,
+    buffers: &mut [Vec<u8>; 2],
+    after_read: impl FnOnce(),
+) -> io::Result<Vec<u8>> {
+    check(token)?;
+    let a = kind(left);
+    let b = kind(right);
+    if !matches!((a, b), (Regular(_), Regular(_))) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let mut x = Observed::new(left, a)?;
+    let mut y = Observed::new(right, b)?;
+    let (Some(first), Some(second)) = (&mut x.file, &mut y.file) else {
+        return Err(io::ErrorKind::InvalidData.into());
+    };
+    let packet = stream(first, second, token, true, buffers)?;
+    after_read();
+    check(token)?;
+    x.verify()?;
+    y.verify()?;
+    Ok(packet)
+}
+
 pub fn run(left: &Path, right: &Path, folders: bool, token: i64) -> io::Result<Vec<u8>> {
     let mut buffers = [vec![0; 65536], vec![0; 65536]];
     if !folders {
-        return stream(
-            &mut open(left)?,
-            &mut open(right)?,
-            token,
-            true,
-            &mut buffers,
-        );
+        return match binary_snapshot(left, right, token, &mut buffers, || {}) {
+            Ok(packet) => Ok(packet),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => Err(e),
+            Err(_) => Ok(vec![BINARY_REJECTED]),
+        };
     }
     let mut out = FolderRows::default();
     let mut stack = vec![(String::new(), kind(left), kind(right))];
@@ -365,6 +393,39 @@ mod tests {
         std::os::unix::fs::symlink(dir.join("missing"), &path).unwrap();
         assert!(absent.verify().is_err());
         fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn binary_snapshot_rejects_replacement_after_read() {
+        let d = std::env::temp_dir().join(format!("solina-binary-{}", std::process::id()));
+        fs::create_dir(&d).unwrap();
+        let a = d.join("a");
+        let b = d.join("b");
+        let replacement = d.join("other");
+        for path in [&a, &b, &replacement] {
+            fs::write(path, b"same").unwrap();
+        }
+        let mut buffers = [vec![0; 2], vec![0; 2]];
+        let result = binary_snapshot(&a, &b, 0, &mut buffers, || {
+            fs::rename(&replacement, &b).unwrap();
+        });
+        assert!(result.is_err());
+        assert_eq!(run(&a, &b, false, 0).unwrap().len(), 65);
+        assert!(binary_snapshot(&a, &b, 0, &mut buffers, || fs::remove_file(&a).unwrap()).is_err());
+        assert_eq!(run(&a, &b, false, 0).unwrap(), [BINARY_REJECTED]);
+        fs::remove_dir_all(d).unwrap();
+    }
+    #[test]
+    fn binary_snapshot_cancellation_does_not_return_rejection() {
+        let token = 15123;
+        assert!(crate::cancellation::begin(token));
+        crate::cancellation::cancel(token);
+        assert_eq!(
+            run(Path::new("."), Path::new("."), false, token)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::Interrupted
+        );
+        crate::cancellation::finish(token);
     }
     #[test]
     fn cancelled_before_traversal() {

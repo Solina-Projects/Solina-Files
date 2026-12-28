@@ -26,14 +26,28 @@ object FileCompare {
 
     data class Binary(val identical: Boolean, val leftSha: String, val rightSha: String)
 
-    suspend fun binary(a: File, b: File, native: Boolean = BuildConfig.NATIVE_COMPARE): Binary {
-        if (native) {
-            val bytes = NativeBridge.tryCompare(a.absolutePath, b.absolutePath, false)
-            if (bytes != null && bytes.size == 65) {
-                return Binary(bytes[0].toInt() == 1, hex(bytes.copyOfRange(1, 33)), hex(bytes.copyOfRange(33, 65)))
-            }
+    internal data class Snapshot(val result: Binary, val leftSize: Long, val rightSize: Long)
+
+    suspend fun binary(a: File, b: File, native: Boolean = BuildConfig.NATIVE_COMPARE): Binary =
+        snapshot(a, b, native).result
+
+    internal suspend fun snapshot(a: File, b: File, native: Boolean = BuildConfig.NATIVE_COMPARE): Snapshot {
+        val leftSize = a.length()
+        val rightSize = b.length()
+        val leftTime = a.lastModified()
+        val rightTime = b.lastModified()
+        val bytes = if (native) NativeBridge.tryCompare(a.absolutePath, b.absolutePath, false) else null
+        val result = if (bytes == null) {
+            stream(a, b, true)
+        } else {
+            // A rejected or malformed comparison must not trigger a second read.
+            if (bytes.size != 65 || bytes[0].toInt() !in 0..1) throw java.io.IOException()
+            Binary(bytes[0].toInt() == 1, hex(bytes.copyOfRange(1, 33)), hex(bytes.copyOfRange(33, 65)))
         }
-        return stream(a, b, true)
+        currentCoroutineContext().ensureActive()
+        if (!a.isFile || !b.isFile || leftSize != a.length() || rightSize != b.length() ||
+            leftTime != a.lastModified() || rightTime != b.lastModified()) throw java.io.IOException()
+        return Snapshot(result, leftSize, rightSize)
     }
 
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
