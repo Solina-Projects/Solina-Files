@@ -1,6 +1,8 @@
 package ir.solina.files.core.nativebridge
 
 import ir.solina.files.core.apk.JksRecords
+import ir.solina.files.core.pdf.view.PdfSearch
+import ir.solina.files.core.pdf.view.SearchOptions
 import ir.solina.files.core.dex.DexTree
 import ir.solina.files.core.dex.DexClass
 import ir.solina.files.core.dex.NativeDexIndex
@@ -30,6 +32,27 @@ class NativeSpecialistTest {
     private fun native() {
         if (System.getProperty("solina.requireNative")=="true") assertTrue(NativeBridge.available)
         assumeTrue(NativeBridge.available)
+    }
+
+    @Test fun pdfSearchOffsetsAndSpelling() {
+        native()
+        val random = Random(66)
+        val alphabet = (0..127).plus(0x600..0x6ff).filterNot { it in 0x675..0x678 }
+            .map { it.toChar() }.joinToString("") + "  ّ‌‍—“”«»"
+        repeat(100) {
+            val text = "Ab-\nكِ  ي۲ " + alphabet.toList().shuffled(random).joinToString(" ") + " -\nس"
+            val breaks = intArrayOf(2, text.lastIndexOf('-'))
+            for (flags in 0..3) {
+                val options = SearchOptions(matchCase = flags and 1 != 0, exactLetters = flags and 2 != 0)
+                val expected = PdfSearch.foldJvm(text, options, breaks)
+                val actual = requireNotNull(PdfSearch.foldNative(text, options, breaks))
+                assertEquals(expected.text, actual.text)
+                for (i in expected.text.indices) assertEquals(expected.original(i), actual.original(i))
+            }
+        }
+        val mixed = "فارسی 😀 café".repeat(60)
+        assertNull(PdfSearch.foldNative(mixed, SearchOptions(), intArrayOf()))
+        assertEquals(PdfSearch.foldJvm(mixed, SearchOptions(), intArrayOf()).text, PdfSearch.fold(mixed).text)
     }
 
     private fun memberDex(): ByteArray {

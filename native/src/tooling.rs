@@ -112,6 +112,7 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         63 => crate::drop_target::pick(data),
         64 => crate::drop_target::verdict(data),
         65 => crate::docx::write(data),
+        66 => crate::pdf_fold::fold(data, a, b),
         _ => None,
     }
 }

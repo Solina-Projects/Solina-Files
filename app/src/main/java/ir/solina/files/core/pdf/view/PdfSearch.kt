@@ -1,6 +1,7 @@
 package ir.solina.files.core.pdf.view
 
 import ir.solina.files.core.text.TextLiteral
+import ir.solina.files.core.nativebridge.NativeTooling
 import java.text.Normalizer
 import java.util.concurrent.ConcurrentHashMap
 
@@ -20,6 +21,33 @@ object PdfSearch {
     private val decomposed = ConcurrentHashMap<Int, String>()
 
     fun fold(source: String, options: SearchOptions = SearchOptions(), softHyphens: IntArray = IntArray(0)): FoldedText {
+        if (source.length >= 512) foldNative(source, options, softHyphens)?.let { return it }
+        return foldJvm(source, options, softHyphens)
+    }
+
+    internal fun foldNative(source: String, options: SearchOptions, softHyphens: IntArray): FoldedText? {
+        if (!NativeTooling.enabled || source.length > 1_000_000 || softHyphens.size > 65536 ||
+            softHyphens.any { it !in source.indices }) return null
+        val input = ByteArray(source.length * 2 + softHyphens.size * 4)
+        val buffer = NativeTooling.packet(input)
+        buffer.asIntBuffer().put(softHyphens)
+        buffer.position(softHyphens.size * 4)
+        buffer.asCharBuffer().put(source)
+        val flags = (if (options.matchCase) 1 else 0) or (if (options.exactLetters) 2 else 0)
+        val raw = NativeTooling.bytes(66, input, flags, softHyphens.size) ?: return null
+        if (raw.size % 6 != 0 || raw.size > source.length * 6) return null
+        val packet = NativeTooling.packet(raw)
+        val chars = CharArray(raw.size / 6)
+        val offsets = IntArray(chars.size)
+        for (i in chars.indices) {
+            chars[i] = packet.char
+            offsets[i] = packet.int
+            if (offsets[i] !in source.indices || (i > 0 && offsets[i] <= offsets[i - 1])) return null
+        }
+        return FoldedText(chars.concatToString(), offsets)
+    }
+
+    internal fun foldJvm(source: String, options: SearchOptions, softHyphens: IntArray): FoldedText {
         val out = StringBuilder(source.length)
         val map = IntArrayList(source.length)
         var lastSpace = true
