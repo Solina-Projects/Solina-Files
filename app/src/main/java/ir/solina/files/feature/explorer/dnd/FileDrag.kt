@@ -37,7 +37,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import ir.solina.files.core.fs.DropKind
-import ir.solina.files.core.fs.DropRules
+import ir.solina.files.core.fs.DragTargets
 import ir.solina.files.core.fs.DropSpot
 import ir.solina.files.core.model.FileItem
 import ir.solina.files.feature.explorer.Pane
@@ -48,7 +48,9 @@ class DragSession(
     val primary: FileItem,
     val pointerId: PointerId,
     val origin: Rect,
-)
+) {
+    internal val targets = DragTargets(items.map { it.path })
+}
 
 class Landing(val point: Offset, val into: Boolean, val seq: Int)
 
@@ -76,7 +78,7 @@ class FileDragState {
     var onDrop: (DragSession, DropSpot) -> Unit = { _, _ -> }
     var onSpring: (DropSpot) -> Unit = {}
 
-    val paths: Set<String> get() = session?.items?.mapTo(HashSet()) { it.path } ?: emptySet()
+    val paths: Set<String> get() = session?.targets?.paths ?: emptySet()
 
     fun begin(s: DragSession, at: Offset) {
         pointer = at
@@ -94,9 +96,10 @@ class FileDragState {
 
     fun retarget() {
         val s = session ?: return
-        val spot = DropRules.pick(spots.values, pointer.x, pointer.y, s.items.map { it.path })
-        if (spot?.key != hover?.key) {
-            hover = spot
+        val spot = s.targets.pick(spots.values, pointer.x, pointer.y)
+        val changed = spot?.key != hover?.key
+        hover = spot
+        if (changed) {
             if (spot != null) haptics?.performHapticFeedback(HapticFeedbackType.SegmentTick)
         }
     }
@@ -105,7 +108,9 @@ class FileDragState {
 
     fun end() {
         val s = session ?: return
-        val spot = hover
+        val spot = s.targets.pick(spots.values, pointer.x, pointer.y)?.takeIf {
+            it.key == hover?.key && it.dir == hover?.dir && it.pane == hover?.pane && it.kind == hover?.kind
+        }
         seq++
         if (spot != null) {
             val into = spot.kind != DropKind.PANE

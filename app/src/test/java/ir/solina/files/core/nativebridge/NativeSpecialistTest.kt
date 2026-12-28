@@ -12,6 +12,7 @@ import ir.solina.files.core.res.NativeTranslationPlan
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import ir.solina.files.core.fs.*
 import ir.solina.files.core.compare.*
 import ir.solina.files.core.model.FileItem
 import java.io.ByteArrayOutputStream
@@ -248,5 +249,34 @@ class NativeSpecialistTest {
         val y = x.copy(values=listOf(ApkInventory.Value("","STRING","a"),ApkInventory.Value("-fa","STRING","b")))
         assertEquals(listOf(1),ApkInventory.resources(mapOf(1 to x),mapOf(1 to y),true))
         assertEquals(emptyList<Int>(),ApkInventory.resources(mapOf(1 to y),mapOf(1 to y.copy(values=y.values.reversed())),true))
+    }
+
+    @Test fun dragTargetsMatchAcrossPaneDirections() {
+        native()
+        val random = Random(63)
+        repeat(1000) { iteration ->
+            val rtl = iteration % 2
+            val spots = mutableListOf(
+                DropSpot("left","/a",DropKind.PANE,rtl,0f,0f,50f,100f),
+                DropSpot("right","/b",DropKind.PANE,1-rtl,50f,0f,100f,100f))
+            repeat(40) { i ->
+                val x = random.nextInt(100).toFloat()
+                val y = random.nextInt(100).toFloat()
+                spots += DropSpot("$i","/سلام/$i",DropKind.FOLDER,i%2,x,y,x+20f,y+14f)
+            }
+            val x = random.nextInt(105).toFloat()
+            val y = random.nextInt(105).toFloat()
+            val expected = DropRules.jvmCandidate(spots,x,y)
+            assertEquals(expected,spots.getOrNull(DropRules.nativeIndex(spots,x,y)!!))
+            val paths = List(25) { "/سلام/$it/" }
+            val dest = listOf("/سلام","/سلام/1/a","/سلام/25","/b","/سلام/1").random(random)
+            assertEquals(DropRules.jvmVerdict(paths,dest),DropRules.nativeVerdict(paths,dest))
+        }
+        val drag = DragTargets(listOf("/a/item"))
+        val spot = DropSpot("same","/b",DropKind.PANE,0,0f,0f,20f,20f)
+        assertEquals(spot,drag.pick(listOf(spot),5f,5f))
+        assertNull(drag.pick(listOf(spot.copy(dir="/a")),5f,5f))
+        assertNull(drag.pick(emptyList(),5f,5f))
+        assertEquals(DropVerdict.INTO_ITSELF,DropRules.verdict(listOf("/"),"/a"))
     }
 }
