@@ -43,17 +43,67 @@ pub fn analysis_candidates(path: &str, token: i64, hidden: bool, query: &str) ->
     collect_entries(path, token, Some((hidden, query)))
 }
 
-// Only rule out matches when both strings are ASCII. Android performs the
-// final Unicode comparison and decides which directories may be descended.
-fn may_match(name: &str, query: &str) -> bool {
-    query.is_empty() || !query.is_ascii() || !name.is_ascii() ||
-        name.as_bytes().windows(query.len()).any(|part| part.eq_ignore_ascii_case(query.as_bytes()))
+// The Arabic blocks and join controls have no case mappings. Other
+// non-ASCII characters must be compared by Android: e.g. dotless i can
+// match ASCII I. A deferred candidate must never become a false negative.
+fn supported(c: char) -> bool {
+    c.is_ascii() || matches!(c as u32, 0x0600..=0x06ff | 0x0750..=0x077f |
+        0x08a0..=0x08ff | 0x200c | 0x200d)
+}
+
+struct NameFilter {
+    pattern: Vec<u8>,
+    prefix: Vec<usize>,
+}
+
+impl NameFilter {
+    // Precompute failure links once per directory. The byte search is
+    // equivalent to literal matching for these complete UTF-8 strings.
+    fn new(query: &str) -> Option<Self> {
+        if query.is_empty() || query.len() > 1024 || !query.chars().all(supported) {
+            return None;
+        }
+        let pattern = query.as_bytes().to_ascii_lowercase();
+        let mut prefix = vec![0; pattern.len()];
+        let mut matched = 0;
+        for i in 1..pattern.len() {
+            while matched > 0 && pattern[matched] != pattern[i] {
+                matched = prefix[matched - 1];
+            }
+            if pattern[matched] == pattern[i] {
+                matched += 1;
+            }
+            prefix[i] = matched;
+        }
+        Some(Self { pattern, prefix })
+    }
+
+    fn accepts(&self, name: &str) -> bool {
+        if !name.is_ascii() && !name.chars().all(supported) {
+            return true;
+        }
+        let mut matched = 0;
+        for byte in name.bytes() {
+            let folded = byte.to_ascii_lowercase();
+            while matched > 0 && self.pattern[matched] != folded {
+                matched = self.prefix[matched - 1];
+            }
+            if self.pattern[matched] == folded {
+                matched += 1;
+                if matched == self.pattern.len() {
+                    return true;
+                }
+            }
+        }
+        false
+    }
 }
 
 fn collect_entries(path: &str, token: i64, filter: Option<(bool, &str)>) -> io::Result<Vec<u8>> {
     let mut out: Vec<u8> = Vec::with_capacity(4096);
     out.extend_from_slice(&0u32.to_le_bytes());
     let mut count: u32 = 0;
+    let matcher = filter.and_then(|(_, query)| NameFilter::new(query));
     let mut empty = true;
     for (visited, entry) in fs::read_dir(path)?.enumerate() {
         empty = false;
@@ -81,9 +131,9 @@ fn collect_entries(path: &str, token: i64, filter: Option<(bool, &str)>) -> io::
             Err(_) => continue,
         };
         let is_symlink = link_meta.file_type().is_symlink();
-        if let Some((_, query)) = filter {
+        if filter.is_some() {
             // Skip symbolic links before following their targets for metadata.
-            if is_symlink || (!link_meta.is_dir() && !may_match(&name, query)) {
+            if is_symlink || (!link_meta.is_dir() && matcher.as_ref().is_some_and(|m| !m.accepts(&name))) {
                 continue;
             }
         }
@@ -411,12 +461,37 @@ mod tests {
 mod analysis_tests {
     use super::*;
     #[test]
-    fn unicode_is_deferred_to_android() {
-        assert!(may_match("ReadMe.TXT", "me.tx"));
-        assert!(!may_match("ReadMe.TXT", "readme.txtx"));
-        assert!(may_match("سلام", "i"));
-        assert!(may_match("I", "ı"));
-        assert!(may_match("", ""));
+    fn mixed_names_and_join_controls() {
+        let filter = NameFilter::new("گزارش‌سال۱۴۰۵.PdF").unwrap();
+        assert!(filter.accepts("پیوست-گزارش‌سال۱۴۰۵.pdf"));
+        assert!(!filter.accepts("گزارشسال۱۴۰۵.pdf"));
+        assert!(!filter.accepts("گزارش‌سال1405.pdf"));
+        assert!(!NameFilter::new("ی").unwrap().accepts("ي"));
+        assert!(!NameFilter::new("ک").unwrap().accepts("ك"));
+        assert!(NameFilter::new("كتاب").unwrap().accepts("الكتاب"));
+        assert!(!NameFilter::new("txt").unwrap().accepts("سلام"));
+    }
+
+    #[test]
+    fn unknown_case_rules_are_deferred() {
+        for query in ["", "ı", "Σ", "😀", "K"] {
+            assert!(NameFilter::new(query).is_none());
+        }
+        let filter = NameFilter::new("I").unwrap();
+        for name in ["ı", "İ", "😀", "é"] {
+            assert!(filter.accepts(name));
+        }
+        assert!(NameFilter::new(&"a".repeat(1025)).is_none());
+    }
+
+    #[test]
+    fn overlapping_prefixes_match_reference() {
+        for query in ["aabaa", "سسل", "سAسaب", "۱۲", "ABC", "آ"] {
+            let matcher = NameFilter::new(query).unwrap();
+            for name in ["", "aaaabaa", "سسسسل", "سaسAسا", "سAسaسAسaب", "۱۲۳", "aBc", "آب"] {
+                assert_eq!(matcher.accepts(name), name.to_ascii_lowercase().contains(&query.to_ascii_lowercase()));
+            }
+        }
     }
 
     #[test]

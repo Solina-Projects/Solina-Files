@@ -44,8 +44,16 @@ class NativeBulkTest {
             root.resolve("nested").mkdir()
             root.resolve("FILE.TXT").writeText("data")
             root.resolve("سند").writeText("data")
-            assertEquals(setOf("nested", "FILE.TXT", "سند"), scan("txt").rows.map { it.name }.toSet())
-            for (query in listOf("سند", "   ", "txt", "NO_MATCH")) {
+            assertEquals(setOf("nested", "FILE.TXT"), scan("txt").rows.map { it.name }.toSet())
+            root.resolve("گزارش‌سال۱۴۰۵.PDF").writeText("data")
+            root.resolve("الكتاب").writeText("data")
+            assertEquals(setOf("nested", "سند"), scan("سند").rows.map { it.name }.toSet())
+            assertEquals(setOf("nested", "گزارش‌سال۱۴۰۵.PDF"),
+                scan("سال۱۴۰۵.pdf").rows.map { it.name }.toSet())
+            assertEquals(setOf("nested", "الكتاب"), scan("كتاب").rows.map { it.name }.toSet())
+            root.resolve("ı.txt").writeText("data")
+            root.resolve("😀.jpg").writeText("data")
+            for (query in listOf("سند", "   ", "txt", "NO_MATCH", "I", "😀", "سال۱۴۰۵.pdf", "كتاب", "‌")) {
                 val expected = requireNotNull(NativeBridge.analysisDirectory(root.path))
                     .filter { !it.isHidden && !it.isSymlink }
                 val accepted: (NativeBridge.DirEntry) -> Boolean = {

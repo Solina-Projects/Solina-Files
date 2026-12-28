@@ -442,7 +442,7 @@ object NativeBridge {
     internal suspend fun analysisListing(path: String, hidden: Boolean, filter: String): AnalysisListing? {
         if (!ensureLoaded()) return null
         // Unicode matching remains with Kotlin, including case mappings across scripts.
-        val query = filter.takeIf { it.isNotBlank() && it.length <= 255 && it.all { c -> c.code < 128 } }.orEmpty()
+        val query = filter.takeIf { it.isNotBlank() && it.length <= 255 && it.none { c -> c.isSurrogate() } }.orEmpty()
         var bytes: ByteArray? = null
         val ok = scans.run { token ->
             bytes = try { analysisCandidates(path, token, hidden, query) } catch (_: UnsatisfiedLinkError) { null }
