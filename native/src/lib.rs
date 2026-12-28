@@ -16,6 +16,7 @@ mod sync_snapshot;
 mod download_record;
 mod webdav_listing;
 mod archive_tree;
+mod dex_order;
 mod archive_volumes;
 mod zip_edit;
 mod dex_index;

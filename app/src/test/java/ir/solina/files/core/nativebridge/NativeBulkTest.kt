@@ -11,6 +11,8 @@ import java.nio.file.Files
 import ir.solina.files.core.pdf.view.*
 import ir.solina.files.core.dex.SmaliText
 import ir.solina.files.core.dex.DexClass
+import ir.solina.files.core.dex.DexOrder
+import ir.solina.files.core.dex.DexTree
 import ir.solina.files.core.res.ArscResource
 import ir.solina.files.core.res.ArscValue
 import ir.solina.files.core.res.AxmlLiteralText
@@ -23,6 +25,22 @@ import org.junit.Before
 import org.junit.Test
 
 class NativeBulkTest {
+    @Test fun dexOrderingMatchesJvmAcrossPackagesAndClasses() {
+        val labels = listOf("سلام", "A", "a", "İ", "😀", "ΣΟΣ", "ز", "آ", "é", "Ｅ", "ABC", "abc")
+        val classes = List(4096) {
+            val pkg = if (it % 2 == 0) "common" else "p$it"
+            DexClass("L$pkg/" + labels[it % labels.size] + ";")
+        }
+        val expected = classes.sortedWith(compareBy<DexClass> { it.fqcn.lowercase() }.thenBy { it.fqcn })
+        val order = requireNotNull(DexOrder.indices(classes) { it.fqcn })
+        assertEquals(expected, order.map { classes[it] })
+        val jvm = DexTree(classes, false)
+        val native = DexTree(classes, true)
+        assertNotNull(native.plan)
+        for (pkg in listOf("", "common")) assertEquals(jvm.children(pkg), native.children(pkg))
+        assertNull(DexOrder.indices(listOf("a".repeat(65536))) { it })
+    }
+
     @Test fun archiveOrderingAndOverlappingSelections() {
         val names = listOf("سلام", "A", "a", "İ", "😀", "ΣΟΣ", "ز", "آ", "é", "Ｅ")
         val entries = List(4096) { ArchiveEntry("root/" + names[it % names.size], it % 3 == 0, it.toLong()) }

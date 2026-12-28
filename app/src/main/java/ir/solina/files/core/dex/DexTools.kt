@@ -87,7 +87,7 @@ object DexTools {
         NativeDexIndex.identity(dexOrApk)?.let { identity ->
             val entries = DexFileFactory.loadDexContainer(dexOrApk, null).dexEntryNames
             NativeDexIndex.scan(dexOrApk, entries, expected = identity)?.flatten()?.distinct()?.takeIf { it.isNotEmpty() }?.let { types ->
-                return types.map(::DexClass).sortedWith(compareBy<DexClass> { it.fqcn.lowercase() }.thenBy { it.fqcn })
+                return DexOrder.sorted(types.map(::DexClass)) { it.fqcn }
             }
         }
         return DexIndex.load(dexOrApk).classes

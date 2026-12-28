@@ -46,11 +46,8 @@ class DexTree(classes: List<DexClass>, native: Boolean = ir.solina.files.BuildCo
     fun children(pkg: String): List<DexNode> {
         val packages = subs[pkg].orEmpty().map { compact(it) }
             .map { DexNode.Package(it, label(pkg, it), count(it)) }
-            .sortedWith(compareBy<DexNode.Package> { it.label.lowercase() }.thenBy { it.label })
-        val classes = direct[pkg].orEmpty()
-            .sortedWith(compareBy<DexClass> { it.simpleName.lowercase() }.thenBy { it.simpleName })
-            .map { DexNode.Class(it) }
-        return packages + classes
+        val classes = DexOrder.sorted(direct[pkg].orEmpty(), plan != null) { it.simpleName }
+        return DexOrder.sorted(packages, plan != null) { it.label } + classes.map { DexNode.Class(it) }
     }
 
     fun shown(pkg: String): Boolean = pkg.isEmpty() || !direct[pkg].isNullOrEmpty() || subs[pkg].orEmpty().size != 1

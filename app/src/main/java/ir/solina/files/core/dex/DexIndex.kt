@@ -24,8 +24,7 @@ class DexIndex private constructor(
     private val defs: Map<String, ClassDef>,
 ) {
 
-    val classes: List<DexClass> = defs.keys.map { DexClass(it) }
-        .sortedWith(compareBy<DexClass> { it.fqcn.lowercase() }.thenBy { it.fqcn })
+    val classes: List<DexClass> = DexOrder.sorted(defs.keys.map { DexClass(it) }) { it.fqcn }
 
     val size: Int get() = defs.size
 
