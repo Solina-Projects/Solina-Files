@@ -12,6 +12,7 @@ import ir.solina.files.core.res.NativeTranslationPlan
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import ir.solina.files.core.docs.DocxWriter
 import ir.solina.files.core.fs.*
 import ir.solina.files.core.compare.*
 import ir.solina.files.core.model.FileItem
@@ -278,5 +279,35 @@ class NativeSpecialistTest {
         assertNull(drag.pick(listOf(spot.copy(dir="/a")),5f,5f))
         assertNull(drag.pick(emptyList(),5f,5f))
         assertEquals(DropVerdict.INTO_ITSELF,DropRules.verdict(listOf("/"),"/a"))
+    }
+
+    @Test fun docxPackageParityAndDirection() {
+        native()
+        fun unpack(bytes: ByteArray): Map<String,String> {
+            val parts = linkedMapOf<String,String>()
+            java.util.zip.ZipInputStream(bytes.inputStream()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    val xml = zip.readBytes()
+                    javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+                        isNamespaceAware = true
+                    }.newDocumentBuilder().parse(xml.inputStream())
+                    assertNull(parts.put(entry.name,xml.toString(Charsets.UTF_8)))
+                }
+            }
+            assertEquals(7,parts.size)
+            return parts
+        }
+        val pages = listOf(listOf("  ۱۲ سلام & <مثال> 😀", "English فارسی", "", "a\tb\r\nc"),
+            emptyList(), listOf("سلام\u0000\uFFFF", "'quote'"))
+        val title = "آزمون & <Word>"
+        val result = unpack(requireNotNull(DocxWriter.native(pages,title)))
+        assertEquals(unpack(DocxWriter.jvm(pages,title)),result)
+        val xml = result.getValue("word/document.xml")
+        assertEquals(2,xml.split("<w:bidi/>").size-1)
+        assertEquals(2,xml.split("w:type=\"page\"").size-1)
+        assertTrue(xml.contains("<w:tab/>"))
+        assertTrue(xml.contains("سلام &amp; &lt;مثال&gt;"))
+        assertNull(DocxWriter.native(List(20001) { emptyList() },""))
     }
 }

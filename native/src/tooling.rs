@@ -111,6 +111,7 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         62 => crate::apk_diff::diff(data,a),
         63 => crate::drop_target::pick(data),
         64 => crate::drop_target::verdict(data),
+        65 => crate::docx::write(data),
         _ => None,
     }
 }

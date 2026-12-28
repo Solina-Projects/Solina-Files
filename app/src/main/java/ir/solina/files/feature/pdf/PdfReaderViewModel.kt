@@ -314,7 +314,9 @@ class PdfReaderViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun exportDocx(onProgress: (Int) -> Unit): ByteArray? {
         val pages = pageTexts(onProgress)
         if (pages.all { it.isBlank() }) return null
-        return DocxWriter.writeDocx(pages.map { it.split('\n') }, _title.value)
+        return withContext(Dispatchers.Default) {
+            DocxWriter.writeDocx(pages.map { it.replace("\r\n", "\n").split('\n') }, _title.value)
+        }
     }
 
     suspend fun exportLongImage(width: Int = 1080, onProgress: (Int) -> Unit): Bitmap? {

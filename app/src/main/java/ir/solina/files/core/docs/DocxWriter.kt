@@ -18,7 +18,7 @@ object DocxWriter {
                 '>' -> out.append("&gt;")
                 '"' -> out.append("&quot;")
                 '\'' -> out.append("&apos;")
-                else -> if (c.code < 0x20 && c != '\n' && c != '\r' && c != '\t') out.append(' ') else out.append(c)
+                else -> if (c.code >= 0xfffe || c.code < 0x20 && c != '\n' && c != '\r' && c != '\t') out.append(' ') else out.append(c)
             }
         }
         return out.toString()
@@ -42,36 +42,96 @@ object DocxWriter {
     private fun appProps(): String = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Solina Files</Application></Properties>"""
 
-    private fun paragraph(line: String): String {
-        if (line.isEmpty()) return "<w:p/>"
-        return "<w:p><w:r><w:t xml:space=\"preserve\">${xmlEscape(line)}</w:t></w:r></w:p>"
+    private fun rtl(line: String): Boolean {
+        var i = 0
+        while (i < line.length) {
+            val cp = line.codePointAt(i)
+            when (Character.getDirectionality(cp)) {
+                Character.DIRECTIONALITY_LEFT_TO_RIGHT -> return false
+                Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return true
+            }
+            i += Character.charCount(cp)
+        }
+        return false
     }
 
-    private fun documentXml(pages: List<List<String>>): String {
-        val body = StringBuilder()
-        for ((pageIndex, lines) in pages.withIndex()) {
-            if (pageIndex > 0) body.append("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>")
-            for (line in lines) body.append(paragraph(line))
+    private fun templates(title: String) = linkedMapOf(
+        "[Content_Types].xml" to contentTypes(),
+        "_rels/.rels" to rels(),
+        "word/_rels/document.xml.rels" to documentRels(),
+        "word/styles.xml" to styles(),
+        "docProps/core.xml" to coreProps(title),
+        "docProps/app.xml" to appProps(),
+    )
+
+    internal fun native(pages: List<List<String>>, title: String): ByteArray? {
+        if (pages.size > 20_000 || pages.sumOf { it.size.toLong() } > 250_000 || title.length > 65536) return null
+        // Worst case UTF-8 bytes per UTF-16 unit. Bound the entire request
+        // before allocating temporary arrays or calling through JNI.
+        val units = pages.sumOf { page -> page.sumOf { it.length.toLong() } }
+        if (units > 5_000_000) return null
+        val packet = ByteArrayOutputStream()
+        java.io.DataOutputStream(packet).use { out ->
+            fun text(s: String) {
+                val bytes = s.toByteArray(Charsets.UTF_8)
+                out.writeInt(bytes.size)
+                out.write(bytes)
+            }
+            out.writeInt(0x44585731)
+            templates(title).values.forEach(::text)
+            out.writeInt(pages.size)
+            for (page in pages) {
+                out.writeInt(page.size)
+                for (line in page) {
+                    out.writeBoolean(rtl(line))
+                    text(line)
+                }
+            }
         }
-        return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>$body</w:body></w:document>"""
+        return ir.solina.files.core.nativebridge.NativeBridge.tryToolBytes(65,packet.toByteArray())
     }
 
     fun writeDocx(pages: List<List<String>>, title: String): ByteArray {
+        if (ir.solina.files.BuildConfig.NATIVE_TOOLING) native(pages,title)?.let { return it }
+        return jvm(pages,title)
+    }
+
+    internal fun jvm(pages: List<List<String>>, title: String): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
-            fun entry(name: String, text: String) {
+            for ((name,text) in templates(title)) {
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(text.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
-            entry("[Content_Types].xml", contentTypes())
-            entry("_rels/.rels", rels())
-            entry("word/_rels/document.xml.rels", documentRels())
-            entry("word/document.xml", documentXml(pages))
-            entry("word/styles.xml", styles())
-            entry("docProps/core.xml", coreProps(title))
-            entry("docProps/app.xml", appProps())
+            zip.putNextEntry(ZipEntry("word/document.xml"))
+            val writer = zip.bufferedWriter(Charsets.UTF_8)
+            writer.write("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>""")
+            for ((pageIndex, lines) in pages.withIndex()) {
+                if (pageIndex > 0) writer.write("""<w:p><w:r><w:br w:type="page"/></w:r></w:p>""")
+                for (line in lines) {
+                    if (line.isEmpty()) { writer.write("<w:p/>"); continue }
+                    writer.write("<w:p>")
+                    if (rtl(line)) writer.write("<w:pPr><w:bidi/></w:pPr>")
+                    writer.write("""<w:r><w:t xml:space="preserve">""")
+                    var start = 0
+                    for (i in line.indices) {
+                        val c = line[i]
+                        if (c != '\t' && c != '\r' && c != '\n') continue
+                        writer.write(xmlEscape(line.substring(start,i)))
+                        start = i+1
+                        if (c == '\r' && line.getOrNull(i+1) == '\n') continue
+                        writer.write(if (c == '\t') "</w:t><w:tab/>" else "</w:t><w:br/>")
+                        writer.write("""<w:t xml:space="preserve">""")
+                    }
+                    writer.write(xmlEscape(line.substring(start)))
+                    writer.write("</w:t></w:r></w:p>")
+                }
+            }
+            writer.write("</w:body></w:document>")
+            writer.flush()
+            zip.closeEntry()
         }
         return out.toByteArray()
     }

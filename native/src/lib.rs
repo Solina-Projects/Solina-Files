@@ -22,6 +22,7 @@ mod dex_index;
 mod dex_tree;
 mod panel_rows;
 mod drop_target;
+mod docx;
 mod apk_diff;
 mod apk_bundle;
 mod jks_records;
