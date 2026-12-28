@@ -106,6 +106,30 @@ pub fn literal(data: &[u8], needle_units: i32) -> Option<Vec<u8>> {
         .chunks_exact(2)
         .map(|p| u16::from_le_bytes([p[0], p[1]]))
         .collect();
+    let mut out = Vec::new();
+    let units = data[..split]
+        .chunks_exact(2)
+        .map(|p| u16::from_le_bytes([p[0], p[1]]));
+    matches(units, &needle, |at| {
+        if out.len() >= 4_000_000 {
+            return None;
+        }
+        out.extend_from_slice(&(at as u32).to_le_bytes());
+        Some(())
+    })?;
+    Some(out)
+}
+
+/// Non-overlapping KMP matches over plain units or indexed PDF records.
+pub(crate) fn matches(
+    units: impl Iterator<Item = u16>,
+    needle: &[u16],
+    mut hit: impl FnMut(usize) -> Option<()>,
+) -> Option<()> {
+    let n = needle.len();
+    if n == 0 {
+        return None;
+    }
     let mut prefix = vec![0usize; n];
     for i in 1..n {
         let mut j = prefix[i - 1];
@@ -117,10 +141,8 @@ pub fn literal(data: &[u8], needle_units: i32) -> Option<Vec<u8>> {
         }
         prefix[i] = j;
     }
-    let mut out = Vec::new();
     let mut j = 0;
-    for (i, p) in data[..split].chunks_exact(2).enumerate() {
-        let c = u16::from_le_bytes([p[0], p[1]]);
+    for (i, c) in units.enumerate() {
         while j > 0 && c != needle[j] {
             j = prefix[j - 1];
         }
@@ -128,14 +150,11 @@ pub fn literal(data: &[u8], needle_units: i32) -> Option<Vec<u8>> {
             j += 1;
         }
         if j == n {
-            if out.len() >= 4_000_000 {
-                return None;
-            }
-            out.extend_from_slice(&((i + 1 - n) as u32).to_le_bytes());
+            hit(i + 1 - n)?;
             j = 0;
         }
     }
-    Some(out)
+    Some(())
 }
 
 #[cfg(test)]

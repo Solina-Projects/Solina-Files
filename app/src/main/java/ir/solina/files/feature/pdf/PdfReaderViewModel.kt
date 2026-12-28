@@ -226,7 +226,7 @@ class PdfReaderViewModel(app: Application) : AndroidViewModel(app) {
         _search.value = SearchState(query = trimmed, options = options, running = true)
         searchJob = viewModelScope.launch {
             delay(220)
-            val q = PdfSearch.fold(trimmed, options)
+            val q = withContext(Dispatchers.Default) { PdfSearch.fold(trimmed, options) }
             if (q.text.isBlank()) {
                 _search.update { it.copy(running = false) }
                 return@launch
@@ -239,7 +239,7 @@ class PdfReaderViewModel(app: Application) : AndroidViewModel(app) {
                 ensureActive()
                 val pageText = plain.getOrNull(p) ?: text(p).text
                 val soft = texts.get(p)?.softHyphens ?: IntArray(0)
-                val hits = withContext(Dispatchers.Default) { PdfSearch.find(p, pageText, PdfSearch.fold(pageText, options, soft), q, options) }
+                val hits = withContext(Dispatchers.Default) { PdfSearch.searchPage(p, pageText, soft, q, options) }
                 scanned++
                 if (hits.isNotEmpty()) found += hits
                 if (hits.isNotEmpty() || scanned % 8 == 0 || scanned == count) {

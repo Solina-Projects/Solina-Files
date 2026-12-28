@@ -111,6 +111,39 @@ object PdfSearch {
         return FoldedText(out.toString(), outMap.toArray())
     }
 
+    fun searchPage(page: Int, source: String, soft: IntArray, query: FoldedText, options: SearchOptions): List<SearchHit> {
+        val needle = query.text.trim()
+        if (needle.isEmpty()) return emptyList()
+        if (source.length >= 512) searchNative(page, source, soft, needle, options)?.let { return it }
+        return find(page, source, foldJvm(source, options, soft), query, options)
+    }
+
+    internal fun searchNative(page: Int, source: String, soft: IntArray, needle: String, options: SearchOptions): List<SearchHit>? {
+        if (!NativeTooling.enabled || source.length > 1_000_000 || soft.size > 65536 ||
+            needle.length !in 1..65536 || soft.any { it !in source.indices || source[it] !in "-‐‑­" }) return null
+        val input = ByteArray(4 + soft.size * 4 + (source.length + needle.length) * 2)
+        val buffer = NativeTooling.packet(input)
+        buffer.putInt(needle.length)
+        buffer.asIntBuffer().put(soft)
+        buffer.position(4 + soft.size * 4)
+        buffer.asCharBuffer().put(source).put(needle)
+        val flags = (if (options.matchCase) 1 else 0) or (if (options.exactLetters) 2 else 0) or
+            (if (options.wholeWords) 4 else 0)
+        val raw = NativeTooling.bytes(67, input, flags, soft.size) ?: return null
+        if (raw.size % 8 != 0 || raw.size / 8 > source.length / needle.length) return null
+        val packet = NativeTooling.packet(raw)
+        val hits = ArrayList<SearchHit>(raw.size / 8)
+        var last = -1
+        while (packet.hasRemaining()) {
+            val start = packet.int
+            val end = packet.int
+            if (start <= last || start >= end || end > source.length) return null
+            hits.add(SearchHit(page, start, end))
+            last = start
+        }
+        return hits
+    }
+
     fun find(page: Int, text: String, folded: FoldedText, query: FoldedText, options: SearchOptions, native: Boolean = true): List<SearchHit> {
         val q = query.text.trim()
         if (q.isEmpty()) return emptyList()

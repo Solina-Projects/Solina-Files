@@ -81,17 +81,7 @@ pub fn fold(data: &[u8], flags: i32, count: i32) -> Option<Vec<u8>> {
                 before_space = last;
                 32
             }
-            0x610..=0x61a
-            | 0x64b..=0x65f
-            | 0x670
-            | 0x6d6..=0x6dc
-            | 0x6df..=0x6e4
-            | 0x6e7..=0x6e8
-            | 0x6ea..=0x6ed
-                if !exact =>
-            {
-                continue
-            }
+            _ if !exact && mark(c) => continue,
             0x675..=0x678 if !exact => return None, // decomposes into two letters
             65..=90 if flags & 1 == 0 => c + 32,
             0..=127 | 0xab | 0xbb | 0x600..=0x6ff | 0x2010..=0x2015 | 0x2018..=0x201f | 0x2212 => {
@@ -110,6 +100,83 @@ pub fn fold(data: &[u8], flags: i32, count: i32) -> Option<Vec<u8>> {
         out.extend_from_slice(&(i as u32).to_le_bytes());
         last = unit;
     }
+    Some(out)
+}
+
+fn mark(c: u16) -> bool {
+    matches!(c, 0x610..=0x61a | 0x64b..=0x65f | 0x670 | 0x6d6..=0x6dc |
+ 0x6df..=0x6e4 | 0x6e7..=0x6e8 | 0x6ea..=0x6ed)
+}
+
+// A boundary can be adjacent to a skipped soft break. Unknown source
+// characters there require Android's Character tables.
+fn boundary(c: u16) -> Option<bool> {
+    match c {
+        0..=127 => Some(!(c as u8).is_ascii_alphanumeric()),
+        0x600..=0x6ff => {
+            Some(!(arabic(c) || mark(c) || matches!(c,0x640|0x660..=0x669|0x6f0..=0x6f9)))
+        }
+        0xa0
+        | 0xab
+        | 0xad
+        | 0xbb
+        | 0x1680
+        | 0x2000..=0x200f
+        | 0x2010..=0x2015
+        | 0x2018..=0x201f
+        | 0x2028..=0x202f
+        | 0x205f
+        | 0x2066..=0x2069
+        | 0x2212
+        | 0x3000
+        | 0xfeff => Some(true),
+        _ => None,
+    }
+}
+
+/// Packet: break offsets, page UTF-16, already normalized query UTF-16.
+/// Return only original [start,end) ranges across JNI.
+pub fn search(data: &[u8], flags: i32, count: i32) -> Option<Vec<u8>> {
+    let n = u32::from_le_bytes(data.get(..4)?.try_into().ok()?) as usize;
+    if !(1..=65536).contains(&n) || !(0..=7).contains(&flags) {
+        return None;
+    }
+    let payload = &data[4..];
+    let split = payload.len().checked_sub(n * 2)?;
+    let records = fold(&payload[..split], flags & 3, count)?;
+    let page = &payload[count as usize * 4..split];
+    let unit = |i: usize| u16::from_le_bytes([page[i * 2], page[i * 2 + 1]]);
+    let offset =
+        |i: usize| u32::from_le_bytes(records[i * 6 + 2..i * 6 + 6].try_into().unwrap()) as usize;
+    let decode = |r: &[u8]| u16::from_le_bytes([r[0], r[1]]);
+    let needle: Vec<_> = payload[split..].chunks_exact(2).map(decode).collect();
+    let mut out = Vec::new();
+    let mut previous_end = 0;
+    crate::text_codec::matches(records.chunks_exact(6).map(decode), &needle, |at| {
+        let start = offset(at);
+        // Consecutive exact matches can share the same run of trailing marks.
+        let mut end = previous_end.max(offset(at + n - 1) + 1);
+        while end < page.len() / 2 {
+            let c = unit(end);
+            if !mark(c) && c != 0x640 {
+                break;
+            }
+            end += 1;
+        }
+        previous_end = end;
+        if flags & 4 != 0
+            && ((start > 0 && !boundary(unit(start - 1))?)
+                || (end < page.len() / 2 && !boundary(unit(end))?))
+        {
+            return Some(());
+        }
+        if out.len() >= 8_000_000 {
+            return None;
+        }
+        out.extend_from_slice(&(start as u32).to_le_bytes());
+        out.extend_from_slice(&(end as u32).to_le_bytes());
+        Some(())
+    })?;
     Some(out)
 }
 
@@ -144,5 +211,46 @@ mod tests {
         }
         assert!(fold(&[], 0, 1).is_none());
         assert!(fold(&[], 4, 0).is_none());
+    }
+}
+
+#[cfg(test)]
+mod search_tests {
+    use super::*;
+    fn find(page: &str, q: &str, flags: i32) -> Vec<(u32, u32)> {
+        let mut data = (q.encode_utf16().count() as u32).to_le_bytes().to_vec();
+        data.extend(
+            page.encode_utf16()
+                .chain(q.encode_utf16())
+                .flat_map(u16::to_le_bytes),
+        );
+        search(&data, flags, 0)
+            .unwrap()
+            .chunks_exact(8)
+            .map(|r| {
+                (
+                    u32::from_le_bytes(r[..4].try_into().unwrap()),
+                    u32::from_le_bytes(r[4..].try_into().unwrap()),
+                )
+            })
+            .collect()
+    }
+    #[test]
+    fn original_ranges() {
+        assert_eq!(find("!كِ يـَ!", "کی", 4), vec![(1, 7)]);
+        assert_eq!(find("aAa aa", "aa", 4), vec![(4, 6)]);
+        assert_eq!(find("aaaaa", "aa", 0), vec![(0, 2), (2, 4)]);
+    }
+    #[test]
+    fn exact_mark_runs() {
+        assert_eq!(find("ِِِ", "ِ", 2), vec![(0, 3), (1, 3), (2, 3)]);
+    }
+    #[test]
+    fn reject_invalid_packets() {
+        for size in 0..12 {
+            assert!(search(&vec![0; size], 0, 0).is_none());
+        }
+        assert!(search(&[1, 0, 0, 0, 65, 0], 0, 1).is_none());
+        assert!(search(&[1, 0, 0, 0, 65, 0], 8, 0).is_none());
     }
 }

@@ -55,6 +55,29 @@ class NativeSpecialistTest {
         assertEquals(PdfSearch.foldJvm(mixed, SearchOptions(), intArrayOf()).text, PdfSearch.fold(mixed).text)
     }
 
+    @Test fun pdfPageSearchMatchesJvm() {
+        native()
+        val random = Random(67)
+        val tokens = listOf("سلام", "سَلامـ", "كِ ي", "کی", "۱۲", "12", "ABC", "abc", "aa", "a", "ِِ", "؟")
+        repeat(100) {
+            val source = "ab-\nc! " + List(240) { tokens.random(random) }.joinToString(" ")
+            val soft = intArrayOf(2)
+            for (flags in 0..7) {
+                val options = SearchOptions(flags and 1 != 0, flags and 4 != 0, flags and 2 != 0)
+                val query = PdfSearch.fold(tokens.random(random), options)
+                val needle = query.text.trim()
+                val expected = PdfSearch.find(3, source, PdfSearch.foldJvm(source, options, soft), query, options, false)
+                if (needle.isNotEmpty()) assertEquals(expected, PdfSearch.searchNative(3, source, soft, needle, options))
+                assertEquals(expected, PdfSearch.searchPage(3, source, soft, query, options))
+            }
+        }
+        val mixed = "😀 فارسی ".repeat(100)
+        val query = PdfSearch.fold("😀")
+        val opts = SearchOptions()
+        assertNull(PdfSearch.searchNative(0, mixed, intArrayOf(), query.text, opts))
+        assertEquals(100, PdfSearch.searchPage(0, mixed, intArrayOf(), query, opts).size)
+    }
+
     private fun memberDex(): ByteArray {
         val h=ByteBuffer.allocate(200).order(ByteOrder.LITTLE_ENDIAN)
         h.put("dex\n035\u0000".toByteArray())
