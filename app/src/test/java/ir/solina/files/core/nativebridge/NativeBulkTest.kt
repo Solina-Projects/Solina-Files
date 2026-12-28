@@ -28,6 +28,37 @@ import org.junit.Before
 import org.junit.Test
 
 class NativeBulkTest {
+    @Test fun analysisListingPreservesRealEmptinessAndTraversal() = kotlinx.coroutines.runBlocking {
+        val root = Files.createTempDirectory("solina-analysis").toFile()
+        try {
+            suspend fun scan(query: String, hidden: Boolean = false) =
+                requireNotNull(NativeBridge.analysisListing(root.path, hidden, query))
+            assertTrue(scan("txt").physicallyEmpty)
+            root.resolve(".hidden.txt").writeText("hidden")
+            root.resolve("unrelated.jpg").writeText("skip")
+            Files.createSymbolicLink(root.resolve("link.txt").toPath(), root.resolve("missing").toPath())
+            val filtered = scan("txt")
+            assertFalse(filtered.physicallyEmpty)
+            assertTrue(filtered.rows.isEmpty())
+            assertEquals(listOf(".hidden.txt"), scan("txt", true).rows.map { it.name })
+            root.resolve("nested").mkdir()
+            root.resolve("FILE.TXT").writeText("data")
+            root.resolve("سند").writeText("data")
+            assertEquals(setOf("nested", "FILE.TXT", "سند"), scan("txt").rows.map { it.name }.toSet())
+            for (query in listOf("سند", "   ", "txt", "NO_MATCH")) {
+                val expected = requireNotNull(NativeBridge.analysisDirectory(root.path))
+                    .filter { !it.isHidden && !it.isSymlink }
+                val accepted: (NativeBridge.DirEntry) -> Boolean = {
+                    it.isDirectory || query.isBlank() || it.name.contains(query, ignoreCase = true)
+                }
+                assertEquals(expected.filter(accepted).map { it.name }.toSet(),
+                    scan(query).rows.filter(accepted).map { it.name }.toSet())
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun duplicatePathsAndHardLinksAreAccountedSeparately() = kotlinx.coroutines.runBlocking {
         val root = Files.createTempDirectory("solina-duplicate").toFile()
         try {

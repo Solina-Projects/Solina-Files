@@ -979,6 +979,18 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_dupli
 }
 
 #[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_analysisCandidates(
+    mut env: JNIEnv, _this: JObject, path: JString, token: jlong, hidden: jboolean, query: JString,
+) -> jbyteArray {
+    let Some(path) = java_string(&mut env, &path) else { return null_bytes() };
+    let Some(query) = java_string(&mut env, &query) else { return null_bytes() };
+    match fsscan::analysis_candidates(&path, token, hidden != JNI_FALSE, &query) {
+        Ok(data) => to_java(&mut env, &data),
+        Err(_) => null_bytes(),
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_analysisEntries(
     mut env: JNIEnv, _this: JObject, path: JString, token: jlong,
 ) -> jbyteArray {

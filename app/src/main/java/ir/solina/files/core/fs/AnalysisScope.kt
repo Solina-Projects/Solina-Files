@@ -63,10 +63,12 @@ internal suspend fun analysisScope(
         val folder = pending.removeFirst()
         val dir = File(folder.path)
         if (!visited.add(dir.absolutePath)) continue
+        var physicallyEmpty: Boolean? = null
         val children = try {
             if (FsUtil.isSymlink(dir)) null else {
-                val native = if (BuildConfig.NATIVE_LISTING) NativeBridge.analysisDirectory(dir.absolutePath) else null
-                native?.map { FileItem.fromNative(dir.absolutePath, it) } ?: LocalReads.kotlinList(dir)
+                val native = if (BuildConfig.NATIVE_LISTING) NativeBridge.analysisListing(dir.absolutePath, showHidden, filter) else null
+                physicallyEmpty = native?.physicallyEmpty
+                native?.rows?.map { FileItem.fromNative(dir.absolutePath, it) } ?: LocalReads.kotlinList(dir)
             }
         } catch (_: SecurityException) {
             null
@@ -77,7 +79,7 @@ internal suspend fun analysisScope(
         }
         directories.add(folder)
         // Inspect raw entries before applying hidden, symlink or name filters.
-        if (children.isEmpty() && matches(folder)) empty.add(folder)
+        if ((physicallyEmpty ?: children.isEmpty()) && matches(folder)) empty.add(folder)
         children.forEach { include(it, true) }
         ends.add(files.size)
     }

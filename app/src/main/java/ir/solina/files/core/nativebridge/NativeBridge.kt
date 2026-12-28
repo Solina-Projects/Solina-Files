@@ -423,6 +423,7 @@ object NativeBridge {
         return decodeDirectory(buf)
     }
 
+    private external fun analysisCandidates(path: String, token: Long, hidden: Boolean, query: String): ByteArray?
     private external fun analysisEntries(path: String, token: Long): ByteArray?
 
     internal suspend fun analysisDirectory(path: String): List<DirEntry>? {
@@ -436,10 +437,31 @@ object NativeBridge {
         return if (ok) bytes?.let(::decodeDirectory) else null
     }
 
-    private fun decodeDirectory(buf: ByteArray): List<DirEntry>? {
+    internal data class AnalysisListing(val rows: List<DirEntry>, val physicallyEmpty: Boolean)
+
+    internal suspend fun analysisListing(path: String, hidden: Boolean, filter: String): AnalysisListing? {
+        if (!ensureLoaded()) return null
+        // Unicode matching remains with Kotlin, including case mappings across scripts.
+        val query = filter.takeIf { it.isNotBlank() && it.length <= 255 && it.all { c -> c.code < 128 } }.orEmpty()
+        var bytes: ByteArray? = null
+        val ok = scans.run { token ->
+            bytes = try { analysisCandidates(path, token, hidden, query) } catch (_: UnsatisfiedLinkError) { null }
+            if (bytes == null) 0 else 1
+        }
+        currentCoroutineContext().ensureActive()
+        val raw = bytes ?: return null
+        if (!ok || raw.size < 5 || raw.last().toInt() !in 0..1) return null
+        val rows = decodeDirectory(raw, raw.size - 1) ?: return null
+        val empty = raw.last().toInt() == 1
+        if (empty && rows.isNotEmpty()) return null
+        return AnalysisListing(rows, empty)
+    }
+
+    private fun decodeDirectory(buf: ByteArray, length: Int = buf.size): List<DirEntry>? {
         return runCatching {
-            val bb = java.nio.ByteBuffer.wrap(buf).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            val bb = java.nio.ByteBuffer.wrap(buf, 0, length).order(java.nio.ByteOrder.LITTLE_ENDIAN)
             val count = bb.int
+            require(count in 0..bb.remaining() / 19)
             val out = ArrayList<DirEntry>(count)
             repeat(count) {
                 val flags = bb.get().toInt() and 0xff
@@ -450,6 +472,7 @@ object NativeBridge {
                 bb.position(bb.position() + len)
                 out.add(DirEntry(name, size, mtime, flags))
             }
+            require(!bb.hasRemaining())
             out
         }.getOrNull()
     }

@@ -36,11 +36,28 @@ pub fn list_dir(path: &str) -> io::Result<Vec<u8>> {
 
 /// Analysis must distinguish an empty directory from a failed enumeration.
 pub fn list_entries(path: &str, token: i64) -> io::Result<Vec<u8>> {
+    collect_entries(path, token, None)
+}
+
+pub fn analysis_candidates(path: &str, token: i64, hidden: bool, query: &str) -> io::Result<Vec<u8>> {
+    collect_entries(path, token, Some((hidden, query)))
+}
+
+// Only rule out matches when both strings are ASCII. Android performs the
+// final Unicode comparison and decides which directories may be descended.
+fn may_match(name: &str, query: &str) -> bool {
+    query.is_empty() || !query.is_ascii() || !name.is_ascii() ||
+        name.as_bytes().windows(query.len()).any(|part| part.eq_ignore_ascii_case(query.as_bytes()))
+}
+
+fn collect_entries(path: &str, token: i64, filter: Option<(bool, &str)>) -> io::Result<Vec<u8>> {
     let mut out: Vec<u8> = Vec::with_capacity(4096);
     out.extend_from_slice(&0u32.to_le_bytes());
     let mut count: u32 = 0;
-    for entry in fs::read_dir(path)? {
-        if token != 0 && count % 128 == 0 && is_cancelled(token) {
+    let mut empty = true;
+    for (visited, entry) in fs::read_dir(path)?.enumerate() {
+        empty = false;
+        if token != 0 && visited % 128 == 0 && is_cancelled(token) {
             return Err(io::ErrorKind::Interrupted.into());
         }
         let entry = match entry {
@@ -52,6 +69,9 @@ pub fn list_entries(path: &str, token: i64) -> io::Result<Vec<u8>> {
         // Java's File.listFiles() also exposes undecodable Unix names through
         // replacement characters. Do not silently drop those directory rows.
         let name = name_os.to_string_lossy();
+        if matches!(filter, Some((false, _))) && name.starts_with('.') {
+            continue;
+        }
         if name.len() > u16::MAX as usize {
             continue;
         }
@@ -61,6 +81,12 @@ pub fn list_entries(path: &str, token: i64) -> io::Result<Vec<u8>> {
             Err(_) => continue,
         };
         let is_symlink = link_meta.file_type().is_symlink();
+        if let Some((_, query)) = filter {
+            // Skip symbolic links before following their targets for metadata.
+            if is_symlink || (!link_meta.is_dir() && !may_match(&name, query)) {
+                continue;
+            }
+        }
         let meta = if is_symlink {
             fs::metadata(entry.path()).unwrap_or_else(|_| link_meta.clone())
         } else {
@@ -88,6 +114,10 @@ pub fn list_entries(path: &str, token: i64) -> io::Result<Vec<u8>> {
         count += 1;
     }
     out[0..4].copy_from_slice(&count.to_le_bytes());
+    if filter.is_some() {
+        if is_cancelled(token) { return Err(io::ErrorKind::Interrupted.into()); }
+        out.push(empty as u8);
+    }
     Ok(out)
 }
 
@@ -375,4 +405,36 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
     }
 
+}
+
+#[cfg(test)]
+mod analysis_tests {
+    use super::*;
+    #[test]
+    fn unicode_is_deferred_to_android() {
+        assert!(may_match("ReadMe.TXT", "me.tx"));
+        assert!(!may_match("ReadMe.TXT", "readme.txtx"));
+        assert!(may_match("سلام", "i"));
+        assert!(may_match("I", "ı"));
+        assert!(may_match("", ""));
+    }
+
+    #[test]
+    fn filtered_rows_do_not_make_a_directory_empty() {
+        let d = std::env::temp_dir().join(format!("solina-analysis-{}", std::process::id()));
+        fs::create_dir(&d).unwrap();
+        let path = d.to_str().unwrap();
+        let scan = |hidden| analysis_candidates(path, 0, hidden, "txt").unwrap();
+        assert_eq!(scan(false), [0,0,0,0,1]);
+        fs::write(d.join(".secret.txt"), b"x").unwrap();
+        fs::write(d.join("skip.jpg"), b"x").unwrap();
+        std::os::unix::fs::symlink(d.join("missing"), d.join("link.txt")).unwrap();
+        assert_eq!(scan(false), [0,0,0,0,0]);
+        assert_eq!(scan(true)[..4], 1u32.to_le_bytes());
+        fs::create_dir(d.join("unmatched")).unwrap();
+        fs::write(d.join("file.TXT"), b"x").unwrap();
+        assert_eq!(scan(false)[..4], 2u32.to_le_bytes());
+        assert_eq!(list_entries(path,0).unwrap()[..4], 5u32.to_le_bytes());
+        fs::remove_dir_all(d).unwrap();
+    }
 }
