@@ -4,6 +4,7 @@ mod unpack;
 mod seven;
 mod trash;
 mod rename;
+mod rename_plan;
 mod moving;
 mod move_inventory;
 mod copy;

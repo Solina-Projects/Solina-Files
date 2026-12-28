@@ -132,6 +132,50 @@ object BatchRename {
                 else -> RenamePreview(item, name, RenameStatus.OK)
             }
         }
+        if (BuildConfig.NATIVE_TOOLING && first.size >= 128) {
+            nativePreview(first, existing)?.let { return it }
+        }
+        return jvmPreview(first, existing)
+    }
+
+    internal fun nativePreview(first: List<RenamePreview>, existing: Collection<String>): RenamePlan? {
+        if (first.size > 250_000 || existing.size > 250_000) return null
+        // JVM cycle messages are keyed by path. Keep that behavior for repeated inputs.
+        if (first.mapTo(HashSet()) { it.item.path }.size != first.size) return null
+        val buffer = java.io.ByteArrayOutputStream()
+        val out = java.io.DataOutputStream(buffer)
+        fun name(value: String): Boolean {
+            if (value.length > 65535 || buffer.size() + 4 + value.length * 2 > 32 * 1024 * 1024) return false
+            out.writeInt(value.length)
+            out.writeChars(value)
+            return true
+        }
+        out.writeInt(first.size)
+        out.writeInt(existing.size)
+        for (row in first) {
+            val source = row.item.name
+            if (!name(source) || !name(source.lowercase())) return null
+            val change = row.status == RenameStatus.OK
+            out.writeBoolean(change)
+            if (change && !name(row.newName.lowercase())) return null
+        }
+        for (entry in existing) if (!name(entry) || !name(entry.lowercase())) return null
+        val flags = NativeBridge.tryToolBytes(89, buffer.toByteArray()) ?: return null
+        if (flags.size != first.size) return null
+        return RenamePlan(first.mapIndexed { i, row ->
+            val flag = flags[i].toInt()
+            if (row.status != RenameStatus.OK && flag != 0) return null
+            when (flag) {
+                0 -> row
+                1 -> row.copy(status = RenameStatus.DUPLICATE, message = tr(R.string.files_rename_duplicate))
+                2 -> row.copy(status = RenameStatus.EXISTS, message = tr(R.string.files_name_exists))
+                3 -> row.copy(message = tr(R.string.rename_cycle))
+                else -> return null
+            }
+        })
+    }
+
+    internal fun jvmPreview(first: List<RenamePreview>, existing: Collection<String>): RenamePlan {
         val changing = first.filter { it.status == RenameStatus.OK }
         val counts = changing.groupingBy { it.newName.lowercase() }.eachCount()
         val vacated = changing.mapTo(HashSet()) { it.item.name }

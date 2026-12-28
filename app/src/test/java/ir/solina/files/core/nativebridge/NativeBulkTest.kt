@@ -5,6 +5,9 @@ import ir.solina.files.core.archive.NativeArchiveTree
 import ir.solina.files.core.pdf.*
 import ir.solina.files.core.fs.*
 import ir.solina.files.core.model.FileItem
+import ir.solina.files.core.rename.BatchRename
+import ir.solina.files.core.rename.RenamePreview
+import ir.solina.files.core.rename.RenameStatus
 import ir.solina.files.core.remote.NativeRemoteInventory
 import ir.solina.files.core.remote.RemoteEntry
 import java.nio.file.Files
@@ -25,6 +28,36 @@ import org.junit.Before
 import org.junit.Test
 
 class NativeBulkTest {
+    @Test fun renamePreviewMatchesJvmForCyclesConflictsAndUnchangedNames() {
+        val random = Random(89)
+        fun row(i: Int, target: String, status: RenameStatus = RenameStatus.OK): RenamePreview {
+            val name = "سندA$i"
+            return RenamePreview(FileItem(name, "/tmp/$name", false, 1, 1, false, true), target, status)
+        }
+        fun checkPlan(rows: List<RenamePreview>, existing: List<String>) {
+            val expected = BatchRename.jvmPreview(rows, existing)
+            val actual = requireNotNull(BatchRename.nativePreview(rows, existing))
+            assertEquals(expected, actual)
+            assertEquals(expected.canApply, actual.canApply)
+        }
+        val ring = List(4096) { row(it, "سندa" + ((it + 1) % 4096)) }
+        checkPlan(ring, ring.map { it.item.name })
+        checkPlan(ring, ring.map { it.item.name } + "سندa0")
+        repeat(30) {
+            val rows = List(512) { i ->
+                when (random.nextInt(10)) {
+                    0 -> row(i, "سندA$i", RenameStatus.UNCHANGED)
+                    1 -> row(i, "/", RenameStatus.INVALID)
+                    2 -> row(i, "İ")
+                    else -> row(i, "سندa" + random.nextInt(650))
+                }
+            }
+            checkPlan(rows, rows.map { it.item.name } + listOf("سندa1", "i\u0307"))
+        }
+        assertNull(BatchRename.nativePreview(ring.take(1) + ring.take(1), emptyList()))
+        assertNull(BatchRename.nativePreview(listOf(row(1, "x".repeat(65536))), emptyList()))
+    }
+
     @Test fun dexOrderingMatchesJvmAcrossPackagesAndClasses() {
         val labels = listOf("سلام", "A", "a", "İ", "😀", "ΣΟΣ", "ز", "آ", "é", "Ｅ", "ABC", "abc")
         val classes = List(4096) {
