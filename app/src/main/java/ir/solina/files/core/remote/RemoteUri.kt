@@ -10,8 +10,11 @@ object RemoteUri {
     private fun native(op: Int, s1: String, s2: String = "", flags: Int = 0) =
         NativeSettingsRemote.remotePath(op, s1, s2, flags)
 
-    fun isRemote(path: String?): Boolean =
-        path?.let { native(14, it)?.value == 1 } ?: (path != null && path.startsWith(SCHEME))
+    fun isRemote(path: String?): Boolean {
+        if (path == null) return false
+        native(14, path)?.let { return it.value == 1 }
+        return path.startsWith(SCHEME)
+    }
 
     fun of(connectionId: String, path: String = "/"): String {
         native(9, connectionId, path)?.let { result ->
