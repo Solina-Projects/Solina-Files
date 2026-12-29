@@ -147,6 +147,13 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         99 => crate::action_layout::process(data),
         100 => crate::hex_formats::process(data, a, b),
         101 => crate::smali_patch::process(data, a, b),
+        102 => crate::explorer_logic::process(data, a, b),
+        103 => crate::sync_archive_logic::process(data, a, b),
+        104 => crate::pdf_doc_logic::process(data, a, b),
+        105 => crate::editor_logic::process(data, a, b),
+        106 => crate::dex_logic::process(data, a, b),
+        107 => crate::vault_logic::process(data, a, b),
+        108 => crate::settings_remote_logic::process(data, a, b),
         _ => None,
     }
 }
