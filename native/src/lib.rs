@@ -90,6 +90,13 @@ mod action_layout;
 mod hex_formats;
 mod smali_patch;
 mod il2cpp_dump;
+mod explorer_logic;
+mod sync_archive_logic;
+mod pdf_doc_logic;
+mod editor_logic;
+mod dex_logic;
+mod vault_logic;
+mod settings_remote_logic;
 
 use jni::objects::{JByteArray, JFloatArray, JIntArray, JLongArray, JMethodID, JObject, JObjectArray, JString, JValue};
 use jni::signature::{Primitive, ReturnType};
