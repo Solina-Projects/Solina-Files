@@ -13,6 +13,7 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import androidx.datastore.preferences.preferencesDataStore
 import ir.solina.files.core.color.RecentColors
+import ir.solina.files.core.nativebridge.NativeSettingsRemote
 import ir.solina.files.core.model.ActionLayout
 import ir.solina.files.core.model.AppearancePrefs
 import ir.solina.files.core.model.BehaviorPrefs
@@ -328,7 +329,11 @@ suspend fun setDhizukuAccess(value: Boolean) = context.dataStore.edit { it[Keys.
         p[Keys.TABS_ACTIVE] = activeTab
     }
 
-    private fun encodeTabs(tabs: List<SavedTab>): String = tabs.joinToString("\n") { t ->
+    private fun encodeTabs(tabs: List<SavedTab>): String =
+        NativeSettingsRemote.tabsEncode(tabs.map { NativeSettingsRemote.Tab(it.id, it.left, it.right, it.active) })
+            ?: encodeTabsKotlin(tabs)
+
+    private fun encodeTabsKotlin(tabs: List<SavedTab>): String = tabs.joinToString("\n") { t ->
         listOf(
             t.id.toString(),
             URLEncoder.encode(t.left, "UTF-8"),
@@ -338,6 +343,11 @@ suspend fun setDhizukuAccess(value: Boolean) = context.dataStore.edit { it[Keys.
     }
 
     private fun decodeTabs(text: String?): List<SavedTab> {
+        if (text != null) {
+            NativeSettingsRemote.tabsDecode(text)?.let { tabs ->
+                return tabs.map { SavedTab(it.id, it.left, it.right, it.active) }
+            }
+        }
         if (text.isNullOrBlank()) return emptyList()
         return text.split("\n").take(32).mapNotNull { line ->
             runCatching {
@@ -383,22 +393,39 @@ suspend fun setDhizukuAccess(value: Boolean) = context.dataStore.edit { it[Keys.
         val values = context.dataStore.data.first().asMap()
             .filterKeys { it.name !in Keys.PRIVATE }
             .mapKeys { it.key.name }
-        return SettingsBackup.encode(values)
+        // Op 108 plans the sorted, private-free record set; JSON text and
+        // the fallback encoder stay in SettingsBackup.
+        val planned = NativeSettingsRemote.backupExport(SettingsBackup.exportRecords(values))
+            ?.let { SettingsBackup.exportValues(it) }
+        return SettingsBackup.encode(planned ?: values)
     }
 
     suspend fun importBackup(text: String): Int {
         val values = SettingsBackup.decode(text).filterKeys { it !in Keys.PRIVATE }
         var applied = 0
+        val planned = NativeSettingsRemote.backupImport(SettingsBackup.importRecords(values))
         context.dataStore.edit { p ->
-            for ((name, value) in values) {
-                if (SettingsBackup.put(p, name, value)) applied++
+            applied = if (planned != null) {
+                SettingsBackup.applyImport(p, planned)
+            } else {
+                var count = 0
+                for ((name, value) in values) {
+                    if (SettingsBackup.put(p, name, value)) count++
+                }
+                count
             }
         }
         return applied
     }
 
     suspend fun resetToDefaults() = context.dataStore.edit { p ->
-        p.asMap().keys.filter { it.name !in Keys.HISTORY }.forEach { p.remove(it) }
+        val keys = p.asMap().keys.toList()
+        val remove = NativeSettingsRemote.resetRemove(keys.map { it.name })
+        if (remove != null) {
+            remove.forEach { p.remove(keys[it]) }
+        } else {
+            keys.filter { it.name !in Keys.HISTORY }.forEach { p.remove(it) }
+        }
     }
 
     private fun decodeHistory(text: String?): List<RenameRule> =
@@ -408,7 +435,137 @@ suspend fun setDhizukuAccess(value: Boolean) = context.dataStore.edit { it[Keys.
         private inline fun <reified T : Enum<T>> enumOf(name: String?, default: T): T =
             name?.let { n -> enumValues<T>().firstOrNull { it.name == n } } ?: default
 
-        internal fun read(p: Preferences) = SolinaSettings(
+        internal fun read(p: Preferences): SolinaSettings =
+            readNative(p) ?: readKotlin(p)
+
+        /**
+         * Op 108 effective-settings merge: Rust applies every read* default
+         * and validation rule and passes the string-encoded maps through.
+         * Any shape mismatch returns null and [readKotlin] runs unchanged.
+         */
+        private fun readNative(p: Preferences): SolinaSettings? {
+            val records = p.asMap().map { (key, value) ->
+                when (value) {
+                    is Boolean -> NativeSettingsRemote.Value(key.name, 0, long = if (value) 1 else 0)
+                    is Int -> NativeSettingsRemote.Value(key.name, 1, long = value.toLong())
+                    is Float -> NativeSettingsRemote.Value(key.name, 3, fbits = value.toRawBits().toLong())
+                    is String -> NativeSettingsRemote.Value(key.name, 5, string = value)
+                    else -> NativeSettingsRemote.Value(key.name, 6)
+                }
+            }
+            val rows = NativeSettingsRemote.effective(records) ?: return null
+            val byName = rows.associateBy { it.name }
+            fun row(name: String, kind: Int): NativeSettingsRemote.Value? =
+                byName[name]?.takeIf { it.kind == kind }
+            fun bool(name: String): Boolean? = row(name, 0)?.let { it.long != 0L }
+            fun int(name: String): Int? = row(name, 1)?.long?.toInt()
+            fun float(name: String): Float? = row(name, 3)?.let { Float.fromBits(it.fbits.toInt()) }
+            fun text(name: String): String? = row(name, 5)?.string
+            fun <T : Enum<T>> enumValue(name: String, values: Array<T>): T? =
+                text(name)?.let { raw -> values.firstOrNull { it.name == raw } }
+            fun complex(name: String): String? =
+                row(name, 5)?.takeIf { it.flags == 1 }?.string
+            // Complex rows must be present (flags say whether a value was stored).
+            if (listOf("folder_sorts", "open_defaults", "run_commands", "action_layout")
+                    .any { row(it, 5) == null }
+            ) return null
+            return runCatching {
+                SolinaSettings(
+                    sortOrder = SortOrder(
+                        by = enumValue("sort_by", enumValues<SortBy>()) ?: return null,
+                        descending = bool("sort_desc") ?: return null,
+                        dirsFirst = bool("dirs_first") ?: return null,
+                    ),
+                    folderSorts = FolderSorts.decode(complex("folder_sorts")),
+                    showHidden = bool("show_hidden") ?: return null,
+                    appearance = AppearancePrefs(
+                        themeMode = enumValue("theme_mode", enumValues<ThemeMode>()) ?: return null,
+                        wallpaperColors = bool("dynamic_color") ?: return null,
+                        seed = int("seed_color") ?: return null,
+                        style = enumValue("theme_style", enumValues<ThemeStyle>()) ?: return null,
+                        contrast = enumValue("contrast", enumValues<ContrastLevel>()) ?: return null,
+                        pureBlack = bool("pure_black") ?: return null,
+                        textScale = float("text_scale") ?: return null,
+                        corners = enumValue("corner_style", enumValues<CornerStyle>()) ?: return null,
+                        iconShape = enumValue("icon_shape", enumValues<IconShape>()) ?: return null,
+                        colorfulIcons = bool("colorful_icons") ?: return null,
+                        motion = enumValue("motion", enumValues<MotionStyle>()) ?: return null,
+                        haptics = bool("haptics") ?: return null,
+                        sounds = bool("ui_sounds") ?: return null,
+                        soundsInSilent = bool("ui_sounds_in_silent") ?: return null,
+                    ),
+                    list = ListPrefs(
+                        viewMode = enumValue("view_mode", enumValues<ViewMode>()) ?: return null,
+                        thumbnails = bool("thumbnails") ?: return null,
+                        apkIcons = bool("apk_icons") ?: return null,
+                        showDate = bool("show_date") ?: return null,
+                        showSize = bool("show_size") ?: return null,
+                        dateStyle = enumValue("date_style", enumValues<DateStyle>()) ?: return null,
+                        use24Hour = bool("use_24h") ?: return null,
+                        sizeUnits = enumValue("size_units", enumValues<SizeUnits>()) ?: return null,
+                        wrapNames = bool("wrap_names") ?: return null,
+                        showExtensions = bool("show_extensions") ?: return null,
+                        persianCalendar = bool("persian_calendar") ?: return null,
+                    ),
+                    behavior = BehaviorPrefs(
+                        startFolder = enumValue("start_folder", enumValues<StartFolder>()) ?: return null,
+                        startPath = text("start_path") ?: return null,
+                        doubleBackToExit = bool("double_back_exit") ?: return null,
+                        iconTapSelects = bool("icon_tap_selects") ?: return null,
+                        keepScreenOnTasks = bool("keep_screen_on_tasks") ?: return null,
+                    ),
+                    operations = OperationPrefs(
+                        conflict = enumValue("conflict_choice", enumValues<ConflictChoice>()) ?: return null,
+                        keepModifiedTime = bool("keep_modified_time") ?: return null,
+                    ),
+                    security = SecurityPrefs(
+                        secureScreen = bool("secure_screen") ?: return null,
+                        appLock = bool("app_lock") ?: return null,
+                        lockDelay = enumValue("lock_delay", enumValues<LockDelay>()) ?: return null,
+                        vaultLockDelay = enumValue("vault_lock_delay", enumValues<LockDelay>()) ?: return null,
+                    ),
+                    dualPanePreferred = bool("dual_pane") ?: return null,
+                    trashByDefault = bool("trash_by_default") ?: return null,
+                    trashAutoCleanDays = int("trash_auto_clean_days") ?: return null,
+                    rootAccess = bool("root_access") ?: return null,
+                    shizukuAccess = bool("shizuku_access") ?: return null,
+                    dhizukuAccess = bool("dhizuku_access") ?: return null,
+                    uiDensity = enumValue("ui_density", enumValues<UiDensity>()) ?: return null,
+                    openDefaults = OpenDefaults.decode(complex("open_defaults")),
+                    verifyBeforeInstall = bool("verify_before_install") ?: return null,
+                    installWithRoot = bool("install_with_root") ?: return null,
+                    editor = EditorPrefs(
+                        theme = text("editor_theme") ?: return null,
+                        wordWrap = bool("editor_wrap") ?: return null,
+                        lineNumbers = bool("editor_line_numbers") ?: return null,
+                        showWhitespace = bool("editor_whitespace") ?: return null,
+                        symbolBar = bool("editor_symbol_bar") ?: return null,
+                        textSize = float("editor_text_size") ?: return null,
+                        tabWidth = int("editor_tab_width") ?: return null,
+                        autoIndent = bool("editor_auto_indent") ?: return null,
+                        autoClosePairs = bool("editor_auto_pairs") ?: return null,
+                        highlightLine = bool("editor_highlight_line") ?: return null,
+                        highlightBrackets = bool("editor_highlight_brackets") ?: return null,
+                        pinchZoom = bool("editor_pinch_zoom") ?: return null,
+                        stickyScroll = bool("editor_sticky_scroll") ?: return null,
+                        indentGuides = bool("editor_indent_guides") ?: return null,
+                        pinLineNumbers = bool("editor_pin_line_numbers") ?: return null,
+                        cursorAnimation = bool("editor_cursor_animation") ?: return null,
+                        keepScreenOn = bool("editor_keep_screen_on") ?: return null,
+                    ),
+                    apkExtractDir = text("apk_extract_dir") ?: return null,
+                    apkNamePattern = text("apk_name_pattern") ?: return null,
+                    runCommands = RunCommands.decode(complex("run_commands")),
+                    reader = ReaderPrefs(
+                        theme = enumValue("reader_theme", enumValues<ReaderTheme>()) ?: return null,
+                        keepScreenOn = bool("reader_keep_screen_on") ?: return null,
+                    ),
+                    actions = ActionLayout.decode(complex("action_layout")),
+                )
+            }.getOrNull()
+        }
+
+        private fun readKotlin(p: Preferences) = SolinaSettings(
             sortOrder = SortOrder(
                 by = enumOf(p[Keys.SORT_BY], SortBy.NAME),
                 descending = p[Keys.SORT_DESC] ?: false,
