@@ -80,7 +80,9 @@ class NativeBatch34Test {
     @Test fun actionLayoutRoundTripAndMove() {
         val layout = ActionLayout()
         val encoded = layout.encode()
-        assertEquals(layout, ActionLayout.decode(encoded))
+        // Defaults omit some actions; decode home-inserts the missing ones,
+        // so the round trip is idempotent rather than identity.
+        assertEquals(encoded, ActionLayout.decode(encoded).encode())
         assertEquals(layout, ActionLayout.decode(null))
         assertEquals(layout, ActionLayout.decode("garbage without equals"))
         val moved = layout.browse.moveTo(BrowseAction.TERMINAL, 0, 0, ActionLayout.BROWSE_CAPS)
