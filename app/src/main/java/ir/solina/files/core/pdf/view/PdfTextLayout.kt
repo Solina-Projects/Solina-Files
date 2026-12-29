@@ -92,6 +92,64 @@ class PageText(
 
     fun indexAt(x: Float, y: Float, slop: Float = 0f): Int? {
         if (text.isEmpty()) return null
+        // Single points stay on the JVM scan except on huge pages with
+        // no cached line bounds, where Kotlin rescans every glyph box
+        // per drag event; batches amortise the packet (see below).
+        if (lineBounds == null && length >= 65_536) {
+            nativeIndexAtBatch(floatArrayOf(x), floatArrayOf(y), slop)?.let { return it[0] }
+        }
+        return indexAtKotlin(x, y, slop)
+    }
+
+    /**
+     * Batch form of [indexAt] for sampled drag paths and multi-handle
+     * hit-testing: one native packet, line spans computed once in Rust
+     * instead of per point. Falls back to per-point [indexAtKotlin]
+     * below the threshold (8+ points on a 1024+ char page, or any
+     * batch on a huge page without cached line bounds) and whenever
+     * the native result is missing or fails validation.
+     */
+    fun indexAtBatch(xs: FloatArray, ys: FloatArray, slop: Float = 0f): List<Int?> {
+        require(xs.size == ys.size)
+        if (xs.isEmpty()) return emptyList()
+        val useNative = (xs.size >= 8 && length >= 1024) ||
+            (lineBounds == null && length >= 65_536)
+        if (useNative) nativeIndexAtBatch(xs, ys, slop)?.let { return it }
+        return List(xs.size) { indexAtKotlin(xs[it], ys[it], slop) }
+    }
+
+    internal fun nativeIndexAtBatch(xs: FloatArray, ys: FloatArray, slop: Float): List<Int?>? {
+        if (!NativeTooling.enabled || length !in 1..250_000 || boxes.size != length * 4 ||
+            lineStarts.size !in 1..250_001 || xs.size !in 1..65_536 ||
+            lineBounds?.size?.let { it != lineStarts.size * 2 } == true) return null
+        val bounds = lineBounds
+        val data = ByteArray(16 + lineStarts.size * 4 + (bounds?.size ?: 0) * 4 +
+            boxes.size * 4 + xs.size * 12)
+        val buffer = NativeTooling.packet(data)
+        buffer.putInt(length).putInt(lineStarts.size).putInt(xs.size)
+            .putInt(if (bounds != null) 1 else 0)
+        buffer.asIntBuffer().put(lineStarts)
+        buffer.position(16 + lineStarts.size * 4)
+        if (bounds != null) {
+            buffer.asFloatBuffer().put(bounds)
+            buffer.position(buffer.position() + bounds.size * 4)
+        }
+        buffer.asFloatBuffer().put(boxes)
+        buffer.position(buffer.position() + boxes.size * 4)
+        for (i in xs.indices) buffer.putFloat(xs[i]).putFloat(ys[i]).putFloat(slop)
+        val raw = NativeTooling.bytes(NativeTooling.PDF_DOC_LOGIC, data, 0) ?: return null
+        if (raw.size != xs.size * 8) return null
+        val result = NativeTooling.packet(raw)
+        return List(xs.size) {
+            val index = result.int
+            val line = result.int
+            if (index !in -1 until length || line !in -1 until lineStarts.size) return null
+            index.takeIf { it >= 0 }
+        }
+    }
+
+    private fun indexAtKotlin(x: Float, y: Float, slop: Float = 0f): Int? {
+        if (text.isEmpty()) return null
         var bestLine = -1
         var bestDistance = Float.MAX_VALUE
         for (line in lineStarts.indices) {
