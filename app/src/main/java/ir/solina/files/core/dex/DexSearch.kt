@@ -105,7 +105,9 @@ object DexSearch {
     ): DexSearchResult {
         TextMatcher.check(query)?.let { throw IllegalArgumentException(it) }
         val matcher = TextMatcher(query)
-        val scope = index.classes.filter { inScope(it, query.inPackage) }
+        val scope = DexLogicNative.scopeIndices(index.classes.map { it.type }, query.inPackage)
+            ?.map { index.classes[it] }
+            ?: index.classes.filter { inScope(it, query.inPackage) }
         if (query.mode == DexSearchMode.CLASSES) {
             val native = if (query.regex || scope.size < 256) null else
                 NativeSourceSearch.classes(scope, query.text, query.matchCase, query.wholeWord, MAX_HITS)
@@ -197,7 +199,9 @@ object DexSearch {
                 DexSearchMode.CLASSES -> return emptyList()
             }
             NativeSourceSearch.lines(smali, query.text, kind, query.matchCase, query.wholeWord)?.let { matches ->
-                return matches.map { hit(type, it.line, smali.substring(it.from, it.until), it.start, it.end) }
+                return formatHits(matches.map {
+                    DexHit(type, it.line, smali.substring(it.from, it.until), it.start, it.end)
+                })
             }
         }
         val out = ArrayList<DexHit>()
@@ -206,15 +210,15 @@ object DexSearch {
         smali.lineSequence().forEachIndexed { i, line ->
             val number = i + 1
             when (mode) {
-                DexSearchMode.CODE -> matcher.find(line)?.let { out += hit(type, number, line, it.first, it.last + 1) }
+                DexSearchMode.CODE -> matcher.find(line)?.let { out += DexHit(type, number, line, it.first, it.last + 1) }
                 DexSearchMode.STRINGS -> if (!debugLine(line)) for (lit in SmaliText.literals(line)) {
                     val raw = line.substring(lit.first + 1, lit.last)
                     val value = SmaliText.unescape(raw)
                     val r = matcher.find(value) ?: continue
                     if (raw == value) {
-                        out += hit(type, number, line, lit.first + 1 + r.first, lit.first + 2 + r.last)
+                        out += DexHit(type, number, line, lit.first + 1 + r.first, lit.first + 2 + r.last)
                     } else {
-                        out += hit(type, number, line, lit.first + 1, lit.last)
+                        out += DexHit(type, number, line, lit.first + 1, lit.last)
                     }
                     break
                 }
@@ -222,13 +226,22 @@ object DexSearch {
                     val m = members[number]
                     val wanted = if (mode == DexSearchMode.FIELDS) m?.kind == MemberKind.FIELD else m != null && m.kind != MemberKind.FIELD
                     if (m != null && wanted) {
-                        matcher.find(m.name)?.let { r -> out += hit(type, number, line, m.nameColumn + r.first, m.nameColumn + r.last + 1) }
+                        matcher.find(m.name)?.let { r -> out += DexHit(type, number, line, m.nameColumn + r.first, m.nameColumn + r.last + 1) }
                     }
                 }
                 DexSearchMode.CLASSES -> Unit
             }
         }
-        return out
+        return formatHits(out)
+    }
+
+    /** Batch snippet formatting (op 106); [hit] stays the Kotlin fallback. */
+    private fun formatHits(raw: List<DexHit>): List<DexHit> {
+        val formatted = DexLogicNative.snippets(raw.map { Triple(it.text, it.start, it.end) })
+            ?: return raw.map { hit(it.type, it.line, it.text, it.start, it.end) }
+        return raw.zip(formatted) { hit, snippet ->
+            DexHit(hit.type, hit.line, snippet.text, snippet.start, snippet.end)
+        }
     }
 
     private val debugPrefixes = listOf(".param", ".local", ".end local", ".restart local", ".source", ".parameter")
