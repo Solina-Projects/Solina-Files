@@ -141,6 +141,12 @@ pub fn bytes(op: i32, data: &[u8], a: i32, b: i32) -> Option<Vec<u8>> {
         92 => crate::storage_report::report(data),
         93 => crate::storage_report::subtree_sizes(data),
         94 => crate::text_diff::raw_diff(data,a),
+        96 => crate::bookmarks::process(data, a, b),
+        97 => crate::mounts::process(data, a, b),
+        98 => crate::rename_expand::process(data),
+        99 => crate::action_layout::process(data),
+        100 => crate::hex_formats::process(data, a, b),
+        101 => crate::smali_patch::process(data, a, b),
         _ => None,
     }
 }
