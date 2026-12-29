@@ -54,6 +54,10 @@ object DexConvert {
             .filter { it.isFile && it.name.endsWith(".smali", ignoreCase = true) }
             .toList()
         if (all.isEmpty()) return emptyList()
+        val children = root.listFiles().orEmpty().map { Triple(it.name, it.path, it.isDirectory) }
+        DexLogicNative.groups(children, all.map { it.path })?.let { groups ->
+            return groups.map { (name, indices) -> SmaliGroup(name, indices.map { all[it] }) }
+        }
         val dexDirs = root.listFiles().orEmpty().filter { it.isDirectory && dexDir.matches(it.name) }
         fun under(f: File, d: File) = f.path.startsWith(d.path + File.separator)
         val split = dexDirs.size >= 2 && all.all { f -> dexDirs.any { under(f, it) } }
