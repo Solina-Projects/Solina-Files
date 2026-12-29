@@ -102,6 +102,7 @@ import ir.solina.files.R
 import ir.solina.files.core.dex.ClassMember
 import ir.solina.files.core.dex.DexClass
 import ir.solina.files.core.dex.DexHit
+import ir.solina.files.core.dex.DexLogicNative
 import ir.solina.files.core.dex.DexNode
 import ir.solina.files.core.dex.DexSearchMode
 import ir.solina.files.core.dex.DexSearchQuery
@@ -671,7 +672,12 @@ private fun ClassPage(s: DexUiState, vm: DexViewModel, snackbar: SnackbarHostSta
 @Composable
 private fun MembersSheet(members: List<ClassMember>, onDismiss: () -> Unit, onPick: (ClassMember) -> Unit) {
     var filter by remember { mutableStateOf("") }
-    val shown = remember(members, filter) { if (filter.isBlank()) members else members.filter { it.label.contains(filter.trim(), ignoreCase = true) } }
+    val shown = remember(members, filter) {
+        if (filter.isBlank()) members
+        else DexLogicNative.labelIndices(members.map { it.label }, filter)
+            ?.map { members[it] }
+            ?: members.filter { it.label.contains(filter.trim(), ignoreCase = true) }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberSheetState()) {
         Column(Modifier.fillMaxWidth().testTag("dex-members")) {
             Text(
