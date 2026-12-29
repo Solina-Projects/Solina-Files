@@ -38,6 +38,7 @@ import ir.solina.files.core.data.SettingsRepository
 import ir.solina.files.core.data.SolinaSettings
 import ir.solina.files.core.data.StartFolders
 import ir.solina.files.core.nativebridge.ExplorerSets
+import ir.solina.files.core.nativebridge.NativeTooling
 import ir.solina.files.core.fs.DropRules
 import ir.solina.files.core.fs.DropVerdict
 import ir.solina.files.core.fs.TopLevel
@@ -254,7 +255,8 @@ class ExplorerViewModel(
         if (!folderStatsApplicable(_state.value.settings)) return
         statsJobs[pane] = viewModelScope.launch {
             ScanBatches.run(
-                items = items.asSequence().filter { it.isDirectory && it.canRead && "://" !in it.path },
+                items = ExplorerLogicNative.statsEligible(items)?.asSequence()
+                    ?: items.asSequence().filter { it.isDirectory && it.canRead && "://" !in it.path },
                 scan = { directories ->
                     LocalReads.stats(dirPath, directories, BuildConfig.NATIVE_STATS)
                 },
@@ -416,7 +418,19 @@ class ExplorerViewModel(
         }
         val to = runCatching { access(path, write = true, viaRoot = viaRoot) }.getOrNull() ?: return@withContext emptyList<String>()
         val destFile = to.file(path)
-        names.filter { FsUtil.exists(to.child(destFile, it), to) }
+        val unique = ExplorerLogicNative.dedupeIndices(names)
+        if (unique == null) {
+            names.filter { FsUtil.exists(to.child(destFile, it), to) }
+        } else {
+            // Same result, duplicates included; each distinct name is
+            // stat-ed once instead of once per occurrence.
+            val taken = HashSet<String>()
+            for (index in unique) {
+                val name = names[index]
+                if (FsUtil.exists(to.child(destFile, name), to)) taken.add(name)
+            }
+            names.filter { it in taken }
+        }
     }
 
     fun setActive(pane: Pane) {
@@ -438,7 +452,9 @@ class ExplorerViewModel(
         val current = _state.value.pane(pane).path
         if (RemoteUri.isRemote(current)) {
             RemoteUri.parent(current)?.let { return navigate(pane, it) }
-            val places = _state.value.pane(pane).history.outsideStorages(rootPath)
+            val places = ExplorerLogicNative.outsideStorages(
+                _state.value.pane(pane).history.back, rootPath,
+            ) ?: _state.value.pane(pane).history.outsideStorages(rootPath)
             navigate(pane, places.first(), fallbacks = places.drop(1))
             return
         }
@@ -511,9 +527,13 @@ class ExplorerViewModel(
             // A re-list means a directory's contents may have changed, so
             // the per-folder hasSmali cache (see hasSmali) is stale now.
             smaliCache.clear()
+            val nav = ExplorerLogicNative.navTransition(
+                previous.path, opened, history, initial, refresh, previous.history,
+            )
             updatePane(pane) { p ->
                 val samePath = p.path == opened
                 val dir = directionOf(p.path, opened)
+                val decided = if (p === previous) nav else null
                 p.copy(
                     path = opened,
                     items = items,
@@ -525,9 +545,11 @@ class ExplorerViewModel(
                         p.selected === previous.selected -> retained
                         else -> ExplorerSets.retain(items, p.selected)
                     },
-                    direction = if (initial || refresh || samePath) NavDirection.NONE else dir,
-                    cameFrom = if (!samePath && dir == NavDirection.BACK) childTowards(opened, p.path) else null,
-                    history = if (samePath) p.history else when (history) {
+                    direction = decided?.first
+                        ?: if (initial || refresh || samePath) NavDirection.NONE else dir,
+                    cameFrom = if (decided != null) decided.second
+                        else if (!samePath && dir == NavDirection.BACK) childTowards(opened, p.path) else null,
+                    history = decided?.third ?: if (samePath) p.history else when (history) {
                         HistoryOp.VISIT -> p.history.visit(p.path, opened)
                         HistoryOp.BACK -> p.history.afterBack(p.path)
                         HistoryOp.FORWARD -> p.history.afterForward(p.path)
@@ -616,10 +638,16 @@ class ExplorerViewModel(
 
     fun toggleSelect(pane: Pane, item: FileItem, sound: Boolean = true) {
         if (sound && _state.value.pane(pane).selected.isEmpty()) UiSounds.play(UiSound.SELECT)
+        val before = _state.value.pane(pane).selected
+        val toggled = ExplorerLogicNative.toggle(before, item.path)
         updatePane(pane) {
-            val next = it.selected.toMutableSet()
-            if (!next.add(item.path)) next.remove(item.path)
-            it.copy(selected = next)
+            if (toggled != null && it.selected === before) {
+                it.copy(selected = toggled)
+            } else {
+                val next = it.selected.toMutableSet()
+                if (!next.add(item.path)) next.remove(item.path)
+                it.copy(selected = next)
+            }
         }
     }
 
@@ -765,7 +793,14 @@ class ExplorerViewModel(
     }
 
     private fun finishTransfer(pane: Pane, done: OpProgress.Finished) {
-        updatePane(pane) { state -> state.copy(selected = state.selected - done.completedSources) }
+        val before = _state.value.pane(pane).selected
+        val reduced = ExplorerLogicNative.minus(before, done.completedSources)
+        updatePane(pane) { state ->
+            state.copy(
+                selected = if (reduced != null && state.selected === before) reduced
+                else state.selected - done.completedSources,
+            )
+        }
     }
 
     private fun pasteWith(pane: Pane, conflict: Conflict) {
@@ -793,11 +828,14 @@ class ExplorerViewModel(
         move: Boolean?, conflict: Conflict,
     ) {
         val state = _state.value
-        val paths = rows.mapNotNull { it.source?.path }
+        val rowDecision = ExplorerLogicNative.panelPaths(rows, move)
+        val paths = rowDecision?.second ?: rows.mapNotNull { it.source?.path }
+        val rowsInvalid = rowDecision?.let { !it.first }
+            ?: (paths.isEmpty() || rows.any { !it.selectable || (move != null && !it.transferable) })
         if (!state.settings.dualPanePreferred || state.task != null || state.transferPrompt != null ||
             state.pane(source).path != from.path || state.pane(source.other).path != to.path ||
             state.pane(source).items != from.items || state.pane(source.other).items != to.items ||
-            paths.isEmpty() || rows.any { !it.selectable || (move != null && !it.transferable) } ||
+            rowsInvalid ||
             (move != null && (to.readOnly || (move && from.readOnly) ||
                 DropRules.verdict(paths, to.path) != DropVerdict.MOVE))
         ) {
@@ -1216,7 +1254,11 @@ class ExplorerViewModel(
         if (_state.value.isRemote(pane)) return notOnStorage()
         if (!plan.canApply) return
         val ps = _state.value.pane(pane)
-        if (plan.changes.any { it.item.parentPath != ps.path }) return postMessage(tr(R.string.files_rename_failed))
+        val changes = plan.changes
+        val mismatches = ExplorerLogicNative.renameMismatchCount(ps.path, changes)
+        if (mismatches?.let { it > 0 }
+                ?: changes.any { it.item.parentPath != ps.path }
+        ) return postMessage(tr(R.string.files_rename_failed))
         viewModelScope.launch { settingsRepo.pushRenameHistory(rule) }
         runTask(tr(R.string.explorer_task_renaming), { BatchRename.apply(plan, access(ps.path, write = true, viaRoot = ps.viaRoot)) }, sound = UiSound.SUCCESS) { done ->
             if (done.failed.isEmpty()) clearSelection(pane) else finishTransfer(pane, done)
@@ -1780,5 +1822,295 @@ class ExplorerViewModel(
             override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
                 ExplorerViewModel(app) as T
         }
+    }
+}
+
+/**
+ * Native explorer decisions (tooling op 102, native/src/explorer_logic.rs):
+ * the batch-sized pure decisions of this ViewModel that ExplorerOrder and
+ * ExplorerSets do not already cover. Every function returns null below its
+ * threshold, when native tooling is unavailable, over the packet caps, or
+ * when the reply does not validate; the caller then runs the original
+ * Kotlin logic unchanged. Packets are fixed-width little-endian records
+ * plus UTF-16 code-unit strings, so Persian names, ZWNJ and lone
+ * surrogates survive exactly. Thresholds: 512 rows (the ExplorerSets
+ * batch size; below it packing costs more than the Kotlin loop), 32 for
+ * history stacks, whose entries are whole paths.
+ */
+private object ExplorerLogicNative {
+    private const val OP = 102
+    private const val MIN_ROWS = 512
+    private const val MIN_HISTORY = 32
+    private const val MAX_ROWS = 250_000
+    private const val MAX_UNITS = 8_000_000
+    private const val MAX_STRING = 65_535
+    private const val MAX_HISTORY = 128
+
+    private class Packet(ints: Int, flagBytes: Int, strings: Int, units: Long) {
+        val bytes = ByteArray(ints * 4 + flagBytes + strings * 4 + (units * 2).toInt())
+        val buf = NativeTooling.packet(bytes)
+
+        fun int(value: Int) {
+            buf.putInt(value)
+        }
+
+        fun byte(value: Int) {
+            buf.put(value.toByte())
+        }
+
+        fun str(value: String) {
+            buf.putInt(value.length)
+            for (unit in value) buf.putChar(unit)
+        }
+
+        fun list(values: Collection<String>) {
+            buf.putInt(values.size)
+            for (value in values) str(value)
+        }
+    }
+
+    /** Total UTF-16 units, or null over the per-string/total caps. */
+    private fun unitsOf(values: Collection<String>): Long? {
+        var units = 0L
+        for (value in values) {
+            if (value.length > MAX_STRING) return null
+            units += value.length
+            if (units > MAX_UNITS) return null
+        }
+        return units
+    }
+
+    /** Strictly increasing indices, exactly consuming the rest of [buf]. */
+    private fun readIndices(buf: java.nio.ByteBuffer, limit: Int): IntArray? {
+        if (buf.remaining() < 4) return null
+        val count = buf.int
+        if (count < 0 || count > limit || buf.remaining() != count * 4) return null
+        val out = IntArray(count)
+        var previous = -1
+        for (i in 0 until count) {
+            val value = buf.int
+            if (value <= previous || value >= limit) return null
+            previous = value
+            out[i] = value
+        }
+        return out
+    }
+
+    private fun readString(buf: java.nio.ByteBuffer, length: Int): String? {
+        if (length < 0 || length > MAX_STRING || buf.remaining() < length * 2) return null
+        return String(CharArray(length) { buf.char })
+    }
+
+    /** Mode 1: `selected - completedSources`, selection order kept. */
+    fun minus(selected: Set<String>, completed: Set<String>): Set<String>? {
+        if (!NativeTooling.enabled || selected.size < MIN_ROWS || completed.size < 32 ||
+            selected.size > MAX_ROWS || completed.size > MAX_ROWS
+        ) return null
+        val units = unitsOf(selected)?.plus(unitsOf(completed) ?: return null) ?: return null
+        if (units > MAX_UNITS) return null
+        val packet = Packet(ints = 2, flagBytes = 0, strings = selected.size + completed.size, units = units)
+        packet.list(selected)
+        packet.list(completed)
+        val raw = NativeTooling.bytes(OP, packet.bytes, 1) ?: return null
+        val indices = readIndices(NativeTooling.packet(raw), selected.size) ?: return null
+        val ordered = selected.toList()
+        return indices.mapTo(LinkedHashSet()) { ordered[it] }
+    }
+
+    /** Mode 6: toggle one path in the selection set. */
+    fun toggle(selected: Set<String>, path: String): Set<String>? {
+        if (!NativeTooling.enabled || selected.size < MIN_ROWS || selected.size > MAX_ROWS) return null
+        val units = unitsOf(selected)?.plus(unitsOf(listOf(path)) ?: return null) ?: return null
+        if (units > MAX_UNITS) return null
+        val packet = Packet(ints = 1, flagBytes = 0, strings = selected.size + 1, units = units)
+        packet.list(selected)
+        packet.str(path)
+        val raw = NativeTooling.bytes(OP, packet.bytes, 6) ?: return null
+        val buf = NativeTooling.packet(raw)
+        if (buf.remaining() < 4) return null
+        val found = buf.int
+        if (found !in 0..1) return null
+        val indices = readIndices(buf, selected.size) ?: return null
+        // A set toggle removes exactly one entry or keeps them all.
+        if (indices.size != selected.size - found) return null
+        val ordered = selected.toList()
+        val next = indices.mapTo(LinkedHashSet()) { ordered[it] }
+        if (found == 0) next.add(path)
+        return next
+    }
+
+    /** Mode 2: folder-stats eligibility (dir, readable, not remote). */
+    fun statsEligible(items: List<FileItem>): List<FileItem>? {
+        if (!NativeTooling.enabled || items.size < MIN_ROWS || items.size > MAX_ROWS) return null
+        val candidatePaths = ArrayList<String>()
+        for (item in items) {
+            if (item.isDirectory && item.canRead) candidatePaths.add(item.path)
+        }
+        val units = unitsOf(candidatePaths) ?: return null
+        val packet = Packet(
+            ints = 2, flagBytes = items.size, strings = candidatePaths.size, units = units,
+        )
+        packet.int(items.size)
+        for (item in items) {
+            packet.byte((if (item.isDirectory) 1 else 0) or (if (item.canRead) 2 else 0))
+        }
+        packet.list(candidatePaths)
+        val raw = NativeTooling.bytes(OP, packet.bytes, 2) ?: return null
+        val indices = readIndices(NativeTooling.packet(raw), items.size) ?: return null
+        val eligible = ArrayList<FileItem>(indices.size)
+        for (index in indices) {
+            val item = items[index]
+            if (!item.isDirectory || !item.canRead) return null
+            eligible.add(item)
+        }
+        return eligible
+    }
+
+    /** Mode 3: panel-comparison row validation plus source paths. */
+    fun panelPaths(
+        rows: List<ir.solina.files.core.compare.PanelRow>,
+        move: Boolean?,
+    ): Pair<Boolean, List<String>>? {
+        if (!NativeTooling.enabled || rows.size < MIN_ROWS || rows.size > MAX_ROWS) return null
+        val packet = Packet(ints = 1, flagBytes = rows.size, strings = 0, units = 0)
+        packet.int(rows.size)
+        for (row in rows) {
+            packet.byte(
+                (if (row.source != null) 1 else 0) or
+                    (if (row.selectable) 2 else 0) or
+                    (if (row.transferable) 4 else 0),
+            )
+        }
+        val moveCode = when (move) {
+            null -> 0
+            false -> 1
+            true -> 2
+        }
+        val raw = NativeTooling.bytes(OP, packet.bytes, 3, moveCode) ?: return null
+        val buf = NativeTooling.packet(raw)
+        if (buf.remaining() < 4) return null
+        val valid = buf.int
+        if (valid !in 0..1) return null
+        val indices = readIndices(buf, rows.size) ?: return null
+        val paths = ArrayList<String>(indices.size)
+        for (index in indices) {
+            paths.add(rows[index].source?.path ?: return null)
+        }
+        if (valid == 1 && paths.isEmpty()) return null
+        return (valid == 1) to paths
+    }
+
+    /** Mode 4: how many rename changes sit outside [targetDir]. */
+    fun renameMismatchCount(
+        targetDir: String,
+        changes: List<ir.solina.files.core.rename.RenamePreview>,
+    ): Int? {
+        if (!NativeTooling.enabled || changes.size < MIN_ROWS || changes.size > MAX_ROWS) return null
+        val paths = changes.map { it.item.path }
+        val units = unitsOf(paths)?.plus(unitsOf(listOf(targetDir)) ?: return null) ?: return null
+        if (units > MAX_UNITS) return null
+        val packet = Packet(ints = 1, flagBytes = 0, strings = paths.size + 1, units = units)
+        packet.str(targetDir)
+        packet.list(paths)
+        val raw = NativeTooling.bytes(OP, packet.bytes, 4) ?: return null
+        if (raw.size != 8) return null
+        val buf = NativeTooling.packet(raw)
+        val mismatches = buf.int
+        val first = buf.int
+        if (mismatches !in 0..changes.size) return null
+        if (mismatches == 0 && first != -1) return null
+        if (mismatches > 0 && first !in changes.indices) return null
+        return mismatches
+    }
+
+    /** Mode 5: first-occurrence indices of [names]. */
+    fun dedupeIndices(names: List<String>): IntArray? {
+        if (!NativeTooling.enabled || names.size < MIN_ROWS || names.size > MAX_ROWS) return null
+        val units = unitsOf(names) ?: return null
+        val packet = Packet(ints = 1, flagBytes = 0, strings = names.size, units = units)
+        packet.list(names)
+        val raw = NativeTooling.bytes(OP, packet.bytes, 5) ?: return null
+        val indices = readIndices(NativeTooling.packet(raw), names.size) ?: return null
+        if (indices.isEmpty() || indices[0] != 0) return null
+        return indices
+    }
+
+    /** Mode 7: navigate()'s direction, cameFrom and history transition. */
+    fun navTransition(
+        from: String,
+        to: String,
+        op: HistoryOp,
+        initial: Boolean,
+        refresh: Boolean,
+        history: NavHistory,
+    ): Triple<NavDirection, String?, NavHistory>? {
+        if (!NativeTooling.enabled ||
+            history.back.size + history.forward.size < MIN_HISTORY ||
+            history.back.size > MAX_HISTORY || history.forward.size > MAX_HISTORY
+        ) return null
+        val units = unitsOf(listOf(from, to) + history.back + history.forward) ?: return null
+        val packet = Packet(
+            ints = 2, flagBytes = 2,
+            strings = 2 + history.back.size + history.forward.size, units = units,
+        )
+        packet.str(from)
+        packet.str(to)
+        packet.byte(
+            when (op) {
+                HistoryOp.VISIT -> 0
+                HistoryOp.BACK -> 1
+                HistoryOp.FORWARD -> 2
+                HistoryOp.NONE -> 3
+            },
+        )
+        packet.byte((if (initial) 1 else 0) or (if (refresh) 2 else 0))
+        packet.list(history.back)
+        packet.list(history.forward)
+        val raw = NativeTooling.bytes(OP, packet.bytes, 7) ?: return null
+        val buf = NativeTooling.packet(raw)
+        if (buf.remaining() < 5) return null
+        val direction = buf.get().toInt()
+        if (direction !in 0..3) return null
+        val cameLength = buf.int
+        val cameFrom = if (cameLength == -1) null else readString(buf, cameLength) ?: return null
+        fun readStack(): List<String>? {
+            if (buf.remaining() < 4) return null
+            val count = buf.int
+            if (count !in 0..64) return null
+            val stack = ArrayList<String>(count)
+            repeat(count) {
+                if (buf.remaining() < 4) return null
+                stack.add(readString(buf, buf.int) ?: return null)
+            }
+            return stack
+        }
+        val back = readStack() ?: return null
+        val forward = readStack() ?: return null
+        if (buf.hasRemaining()) return null
+        return Triple(NavDirection.entries[direction], cameFrom, NavHistory(back, forward))
+    }
+
+    /** Mode 8: NavHistory.outsideStorages(home) over [back]. */
+    fun outsideStorages(back: List<String>, home: String): List<String>? {
+        if (!NativeTooling.enabled || back.size < MIN_HISTORY || back.size > MAX_HISTORY) return null
+        val units = unitsOf(back)?.plus(unitsOf(listOf(home)) ?: return null) ?: return null
+        if (units > MAX_UNITS) return null
+        val packet = Packet(ints = 1, flagBytes = 0, strings = back.size + 1, units = units)
+        packet.str(home)
+        packet.list(back)
+        val raw = NativeTooling.bytes(OP, packet.bytes, 8) ?: return null
+        val buf = NativeTooling.packet(raw)
+        if (buf.remaining() < 4) return null
+        val count = buf.int
+        if (count !in 1..back.size + 1 || buf.remaining() != count * 4) return null
+        val seen = BooleanArray(back.size + 1)
+        val places = ArrayList<String>(count)
+        repeat(count) {
+            val index = buf.int
+            if (index !in 0..back.size || seen[index]) return null
+            seen[index] = true
+            places.add(if (index == back.size) home else back[index])
+        }
+        return places
     }
 }
