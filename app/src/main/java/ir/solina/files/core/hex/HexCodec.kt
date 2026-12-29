@@ -184,15 +184,55 @@ object HexCodec {
         return out
     }
 
+    // Native hex-formats engine (toolBytes op 100). Null from the engine
+    // always means "run the Kotlin code below", so invalid paste input keeps
+    // its localized error and any unreproduced Kotlin quirk stays exact.
+    // Copy input and paste output are capped at a 4 MiB selection.
+    private const val MAX_NATIVE_SELECTION = 4 * 1024 * 1024
+    private const val MODE_COPY_DECIMAL = 0
+    private const val MODE_COPY_BINARY = 1
+    private const val MODE_COPY_ASCII = 2
+    private const val MODE_COPY_BASE64 = 3
+    private const val MODE_COPY_SHA1 = 4
+    private const val MODE_COPY_MD5 = 5
+    private const val MODE_COPY_CRC32 = 6
+    private const val MODE_PASTE_DECIMAL = 10
+    private const val MODE_PASTE_BINARY = 11
+    private const val MODE_PASTE_ASCII = 12
+    private const val MODE_PASTE_BASE64 = 13
+
+    private fun nativeCopy(bytes: ByteArray, mode: Int, threshold: Int): String? {
+        if (bytes.size < threshold || bytes.size > MAX_NATIVE_SELECTION) return null
+        val out = NativeTooling.bytes(NativeTooling.HEX_FORMATS, bytes, mode) ?: return null
+        return String(out, if (mode == MODE_COPY_ASCII) Charsets.ISO_8859_1 else Charsets.US_ASCII)
+    }
+
+    private fun nativePaste(text: String, mode: Int, threshold: Int = 1024): ByteArray? {
+        if (text.length < threshold || text.length > 16 * 1024 * 1024) return null
+        // UTF-16LE code units, preserving lone surrogates and Latin-1.
+        val packet = ByteArray(text.length * 2)
+        for (i in text.indices) {
+            val unit = text[i].code
+            packet[i * 2] = unit.toByte()
+            packet[i * 2 + 1] = (unit ushr 8).toByte()
+        }
+        return NativeTooling.bytes(NativeTooling.HEX_FORMATS, packet, mode)
+    }
+
     fun copyAs(bytes: ByteArray, format: CopyFormat): String = when (format) {
         CopyFormat.HEX -> toHex(bytes)
-        CopyFormat.DECIMAL -> bytes.joinToString(" ") { (it.toInt() and 0xFF).toString() }
-        CopyFormat.BINARY -> bytes.joinToString(" ") { Integer.toBinaryString(it.toInt() and 0xFF).padStart(8, '0') }
-        CopyFormat.ASCII -> String(bytes, Charsets.ISO_8859_1)
-        CopyFormat.BASE64 -> Base64.Default.encode(bytes)
-        CopyFormat.SHA1 -> digest("SHA-1", bytes)
-        CopyFormat.MD5 -> digest("MD5", bytes)
-        CopyFormat.CRC32 -> String.format(Locale.US, "%08x", CRC32().apply { update(bytes) }.value)
+        CopyFormat.DECIMAL -> nativeCopy(bytes, MODE_COPY_DECIMAL, 1024)
+            ?: bytes.joinToString(" ") { (it.toInt() and 0xFF).toString() }
+        CopyFormat.BINARY -> nativeCopy(bytes, MODE_COPY_BINARY, 1024)
+            ?: bytes.joinToString(" ") { Integer.toBinaryString(it.toInt() and 0xFF).padStart(8, '0') }
+        CopyFormat.ASCII -> nativeCopy(bytes, MODE_COPY_ASCII, 4096)
+            ?: String(bytes, Charsets.ISO_8859_1)
+        CopyFormat.BASE64 -> nativeCopy(bytes, MODE_COPY_BASE64, 1024)
+            ?: Base64.Default.encode(bytes)
+        CopyFormat.SHA1 -> nativeCopy(bytes, MODE_COPY_SHA1, 4096) ?: digest("SHA-1", bytes)
+        CopyFormat.MD5 -> nativeCopy(bytes, MODE_COPY_MD5, 4096) ?: digest("MD5", bytes)
+        CopyFormat.CRC32 -> nativeCopy(bytes, MODE_COPY_CRC32, 4096)
+            ?: String.format(Locale.US, "%08x", CRC32().apply { update(bytes) }.value)
     }
 
     private fun digest(algorithm: String, bytes: ByteArray): String =
@@ -200,22 +240,23 @@ object HexCodec {
 
     fun pasteFrom(text: String, format: PasteFormat): ByteArray = when (format) {
         PasteFormat.HEX -> parseHex(text)
-        PasteFormat.DECIMAL -> text.split(Regex("[\\s,;]+")).filter { it.isNotEmpty() }.map { token ->
-            val v = token.toIntOrNull() ?: throw IllegalArgumentException(tr(R.string.hex_not_a_number, token))
-            require(v in -128..255) { tr(R.string.hex_byte_out_of_range, v.toString()) }
-            v.toByte()
-        }.toByteArray()
-        PasteFormat.BINARY -> {
+        PasteFormat.DECIMAL -> nativePaste(text, MODE_PASTE_DECIMAL)
+            ?: text.split(Regex("[\\s,;]+")).filter { it.isNotEmpty() }.map { token ->
+                val v = token.toIntOrNull() ?: throw IllegalArgumentException(tr(R.string.hex_not_a_number, token))
+                require(v in -128..255) { tr(R.string.hex_byte_out_of_range, v.toString()) }
+                v.toByte()
+            }.toByteArray()
+        PasteFormat.BINARY -> nativePaste(text, MODE_PASTE_BINARY) ?: run {
             val bits = text.filterNot { it.isWhitespace() }
             require(bits.all { it == '0' || it == '1' }) { tr(R.string.hex_binary_digits_only, "0", "1") }
             require(bits.length % 8 == 0) { tr(R.string.hex_bit_count, 8) }
             ByteArray(bits.length / 8) { i -> bits.substring(i * 8, i * 8 + 8).toInt(2).toByte() }
         }
-        PasteFormat.ASCII -> {
+        PasteFormat.ASCII -> nativePaste(text, MODE_PASTE_ASCII, 4096) ?: run {
             require(text.all { it.code <= 0xFF }) { tr(R.string.hex_outside_latin1, "0x00–0xFF") }
             text.toByteArray(Charsets.ISO_8859_1)
         }
-        PasteFormat.BASE64 -> try {
+        PasteFormat.BASE64 -> nativePaste(text, MODE_PASTE_BASE64) ?: try {
             Base64.Default.decode(text.trim())
         } catch (e: IllegalArgumentException) {
             throw IllegalArgumentException(tr(R.string.hex_invalid_base64, e.message))
