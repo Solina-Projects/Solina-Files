@@ -1,7 +1,9 @@
 package ir.solina.files.core.model
 
 import androidx.annotation.StringRes
+import ir.solina.files.BuildConfig
 import ir.solina.files.R
+import ir.solina.files.core.nativebridge.NativeBridge
 
 enum class BrowseAction(@StringRes val label: Int) {
     BACK(R.string.model_browse_back),
@@ -150,7 +152,8 @@ val SheetAction.hint: Int?
     }
 
 fun <T : Enum<T>> Zoned<T>.spilledBy(item: T, after: Zoned<T>): List<T> =
-    zones.firstOrNull().orEmpty().filter { it != item && after.zoneOf(it) > 0 }
+    ActionLayoutNative.spilledBy(this, item, after)
+        ?: zones.firstOrNull().orEmpty().filter { it != item && after.zoneOfJvm(it) > 0 }
 
 fun BrowseAction.available(c: BrowseContext): Boolean = when (this) {
     BrowseAction.PASTE -> c.clipboard
@@ -197,18 +200,30 @@ sealed interface ZoneSlot<out T> {
 
 data class Zoned<T : Enum<T>>(val zones: List<List<T>>) {
 
-    fun zoneOf(item: T): Int = zones.indexOfFirst { item in it }
+    // Every operation tries the Rust engine (tool op 99) first and falls
+    // back to the JVM body below on any mismatch, so behaviour is unchanged
+    // when native tooling is off or unavailable.
+    fun zoneOf(item: T): Int = ActionLayoutNative.zoneOf(this, item) ?: zoneOfJvm(item)
 
-    fun encode(): String = zones.joinToString(";") { zone -> zone.joinToString(",") { it.name } }
+    internal fun zoneOfJvm(item: T): Int = zones.indexOfFirst { item in it }
 
-    fun flat(): List<ZoneSlot<T>> = buildList {
+    fun encode(): String = ActionLayoutNative.encode(this)
+        ?: zones.joinToString(";") { zone -> zone.joinToString(",") { it.name } }
+
+    internal fun encodeJvm(): String =
+        zones.joinToString(";") { zone -> zone.joinToString(",") { it.name } }
+
+    fun flat(): List<ZoneSlot<T>> = ActionLayoutNative.flat(this) ?: buildList {
         zones.forEachIndexed { i, zone ->
             add(ZoneSlot.Header(i))
             zone.forEach { add(ZoneSlot.Item(it, i)) }
         }
     }
 
-    fun moveTo(item: T, zone: Int, index: Int, caps: List<Int>): Zoned<T> {
+    fun moveTo(item: T, zone: Int, index: Int, caps: List<Int>): Zoned<T> =
+        ActionLayoutNative.moveTo(this, item, zone, index, caps) ?: moveToJvm(item, zone, index, caps)
+
+    private fun moveToJvm(item: T, zone: Int, index: Int, caps: List<Int>): Zoned<T> {
         val lists = zones.map { it.toMutableList() }
         lists.forEach { it.remove(item) }
         val z = zone.coerceIn(0, lists.lastIndex)
@@ -216,8 +231,11 @@ data class Zoned<T : Enum<T>>(val zones: List<List<T>>) {
         return Zoned(spill(lists, caps, item))
     }
 
-    fun dropAt(item: T, flatIndex: Int, caps: List<Int>): Zoned<T> {
-        val rest = flat().filterNot { it is ZoneSlot.Item && it.value == item }.toMutableList()
+    fun dropAt(item: T, flatIndex: Int, caps: List<Int>): Zoned<T> =
+        ActionLayoutNative.dropAt(this, item, flatIndex, caps) ?: dropAtJvm(item, flatIndex, caps)
+
+    private fun dropAtJvm(item: T, flatIndex: Int, caps: List<Int>): Zoned<T> {
+        val rest = flatJvm().filterNot { it is ZoneSlot.Item && it.value == item }.toMutableList()
         rest.add(flatIndex.coerceIn(1, rest.size), ZoneSlot.Item(item, -1))
         val lists = List(zones.size) { mutableListOf<T>() }
         var current = 0
@@ -230,9 +248,19 @@ data class Zoned<T : Enum<T>>(val zones: List<List<T>>) {
         return Zoned(spill(lists, caps, item))
     }
 
+    private fun flatJvm(): List<ZoneSlot<T>> = buildList {
+        zones.forEachIndexed { i, zone ->
+            add(ZoneSlot.Header(i))
+            zone.forEach { add(ZoneSlot.Item(it, i)) }
+        }
+    }
+
     companion object {
 
-        fun <T : Enum<T>> decode(text: String?, all: List<T>, defaults: Zoned<T>, caps: List<Int>): Zoned<T> {
+        fun <T : Enum<T>> decode(text: String?, all: List<T>, defaults: Zoned<T>, caps: List<Int>): Zoned<T> =
+            ActionLayoutNative.decode(text, all, defaults, caps) ?: decodeJvm(text, all, defaults, caps)
+
+        internal fun <T : Enum<T>> decodeJvm(text: String?, all: List<T>, defaults: Zoned<T>, caps: List<Int>): Zoned<T> {
             if (text.isNullOrBlank()) return defaults
             val byName = all.associateBy { it.name }
             val seen = HashSet<T>()
@@ -289,7 +317,8 @@ data class ActionLayout(
     val floating: Zoned<FloatingAction> = DEFAULT_FLOATING,
 ) {
 
-    fun encode(): String = "b=${browse.encode()}|s=${selection.encode()}|q=${sheet.encode()}|f=${floating.encode()}"
+    fun encode(): String = ActionLayoutNative.encodeLayout(this)
+        ?: "b=${browse.encodeJvm()}|s=${selection.encodeJvm()}|q=${sheet.encodeJvm()}|f=${floating.encodeJvm()}"
 
     companion object {
         const val BROWSE_SLOTS = 6
@@ -347,7 +376,10 @@ data class ActionLayout(
             ),
         )
 
-        fun decode(text: String?): ActionLayout {
+        fun decode(text: String?): ActionLayout =
+            ActionLayoutNative.decodeLayout(text) ?: decodeJvm(text)
+
+        private fun decodeJvm(text: String?): ActionLayout {
             if (text.isNullOrBlank()) return ActionLayout()
             val parts = text.split('|').mapNotNull { part ->
                 val eq = part.indexOf('=')
@@ -357,14 +389,284 @@ data class ActionLayout(
             val floating = if (floatingText.isNullOrBlank() || floatingText.split(';').all { it.isBlank() }) {
                 DEFAULT_FLOATING
             } else {
-                Zoned.decode<FloatingAction>(floatingText, FloatingAction.entries, DEFAULT_FLOATING, FLOATING_CAPS)
+                Zoned.decodeJvm<FloatingAction>(floatingText, FloatingAction.entries, DEFAULT_FLOATING, FLOATING_CAPS)
             }
             return ActionLayout(
-                browse = Zoned.decode(parts["b"], BrowseAction.entries, DEFAULT_BROWSE, BROWSE_CAPS),
-                selection = Zoned.decode(parts["s"], SelectionAction.entries, DEFAULT_SELECTION, SELECTION_CAPS),
-                sheet = Zoned.decode(parts["q"], SheetAction.entries, DEFAULT_SHEET, SHEET_CAPS),
+                browse = Zoned.decodeJvm(parts["b"], BrowseAction.entries, DEFAULT_BROWSE, BROWSE_CAPS),
+                selection = Zoned.decodeJvm(parts["s"], SelectionAction.entries, DEFAULT_SELECTION, SELECTION_CAPS),
+                sheet = Zoned.decodeJvm(parts["q"], SheetAction.entries, DEFAULT_SHEET, SHEET_CAPS),
                 floating = floating,
             )
         }
+    }
+}
+
+/**
+ * Rust zoned-layout engine (tool op 99, native/src/action_layout.rs).
+ * Enum values cross as ordinal indices; names, defaults and caps are
+ * supplied from here so the layout tables have a single source. Every
+ * function returns null on any mismatch and the caller runs the original
+ * JVM body, so behaviour (including its exceptions for empty zone lists
+ * and negative caps) is unchanged when native tooling is off.
+ *
+ * Single-action availability stays in the Kotlin `available()` branches:
+ * a JNI call per row would cost more than the when. The mask functions
+ * below evaluate a whole enum in one call for list rendering; Rust
+ * verifies the supplied names against its tables before answering, so a
+ * reordered enum falls back instead of mislabelling actions.
+ */
+internal object ActionLayoutNative {
+
+    private const val OP = 99
+    private const val MAX_PACKET = 4 * 1024 * 1024
+    private const val MAX_TEXT = 262_144
+
+    private class BadPacket : Exception()
+
+    private class Writer {
+        val buffer = java.io.ByteArrayOutputStream()
+        val out = java.io.DataOutputStream(buffer)
+        fun byte(value: Int) = out.writeByte(value)
+        fun short(value: Int) = out.writeShort(value)
+        fun int(value: Int) = out.writeInt(value)
+        fun text(value: String) {
+            out.writeInt(value.length)
+            out.writeChars(value)
+        }
+        fun <T : Enum<T>> names(entries: List<T>) {
+            short(entries.size)
+            entries.forEach { text(it.name) }
+        }
+        fun <T : Enum<T>> zoned(zoned: Zoned<T>) {
+            short(zoned.zones.size)
+            for (zone in zoned.zones) {
+                short(zone.size)
+                zone.forEach { short(it.ordinal) }
+            }
+        }
+        fun caps(caps: List<Int>) {
+            short(caps.size)
+            caps.forEach { out.writeInt(it) }
+        }
+        fun bytes(): ByteArray = buffer.toByteArray()
+    }
+
+    private class Reader(bytes: ByteArray) {
+        val input = java.io.DataInputStream(java.io.ByteArrayInputStream(bytes))
+        fun available(): Int = input.available()
+        fun byte(): Int = input.readUnsignedByte()
+        fun short(): Int = input.readUnsignedShort()
+        fun int(): Int = input.readInt()
+        fun text(): String {
+            val length = input.readInt()
+            if (length < 0 || length > MAX_TEXT || length > input.available() / 2) throw BadPacket()
+            val chars = CharArray(length)
+            for (i in chars.indices) chars[i] = input.readChar()
+            return String(chars)
+        }
+        fun <T : Enum<T>> zoned(entries: List<T>, expectedZones: Int): Zoned<T> {
+            if (short() != expectedZones) throw BadPacket()
+            return Zoned(List(expectedZones) {
+                val count = short()
+                if (count > 4096) throw BadPacket()
+                List(count) { entries.getOrNull(short()) ?: throw BadPacket() }
+            })
+        }
+    }
+
+    private fun call(writer: Writer): ByteArray? {
+        val packet = writer.bytes()
+        if (packet.size > MAX_PACKET) return null
+        return NativeBridge.tryToolBytes(OP, packet)
+    }
+
+    private fun <R> parse(bytes: ByteArray?, block: (Reader) -> R): R? {
+        if (bytes == null) return null
+        val reader = Reader(bytes)
+        return try {
+            val value = block(reader)
+            if (reader.available() != 0) null else value
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun <T : Enum<T>> entriesOf(item: T): List<T>? {
+        val constants = item.javaClass.enumConstants ?: return null
+        val entries = constants.toList()
+        return if (entries.getOrNull(item.ordinal) == item) entries else null
+    }
+
+    private fun <T : Enum<T>> entriesOf(zoned: Zoned<T>): List<T>? =
+        zoned.zones.firstNotNullOfOrNull { it.firstOrNull() }?.let { entriesOf(it) }
+
+    private fun fits(zoned: Zoned<*>): Boolean =
+        zoned.zones.size <= 64 && zoned.zones.all { it.size <= 4096 } &&
+            zoned.zones.sumOf { it.size } <= 4096
+
+    private fun <T : Enum<T>> complete(zoned: Zoned<T>, entries: List<T>): Boolean =
+        zoned.zones.flatten().map { it.ordinal }.sorted() == entries.indices.toList()
+
+    fun <T : Enum<T>> zoneOf(zoned: Zoned<T>, item: T): Int? {
+        if (!BuildConfig.NATIVE_TOOLING || !fits(zoned)) return null
+        val entries = entriesOf(item) ?: return null
+        val writer = Writer()
+        writer.byte(3)
+        writer.short(entries.size)
+        writer.zoned(zoned)
+        writer.short(item.ordinal)
+        return parse(call(writer)) { reader ->
+            val zone = reader.int()
+            if (zone < -1 || zone >= zoned.zones.size) throw BadPacket()
+            zone
+        }
+    }
+
+    fun <T : Enum<T>> encode(zoned: Zoned<T>): String? {
+        if (!BuildConfig.NATIVE_TOOLING || !fits(zoned)) return null
+        val entries = entriesOf(zoned) ?: return null
+        val writer = Writer()
+        writer.byte(5)
+        writer.names(entries)
+        writer.zoned(zoned)
+        return parse(call(writer)) { it.text() }
+    }
+
+    fun <T : Enum<T>> flat(zoned: Zoned<T>): List<ZoneSlot<T>>? {
+        if (!BuildConfig.NATIVE_TOOLING || !fits(zoned)) return null
+        val entries = entriesOf(zoned) ?: return null
+        val writer = Writer()
+        writer.byte(2)
+        writer.short(entries.size)
+        writer.zoned(zoned)
+        return parse(call(writer)) { reader ->
+            val count = reader.short()
+            if (count != zoned.zones.size + zoned.zones.sumOf { it.size }) throw BadPacket()
+            List(count) {
+                val kind = reader.byte()
+                val a = reader.short()
+                val b = reader.short()
+                when (kind) {
+                    0 -> {
+                        if (a != b || a >= zoned.zones.size) throw BadPacket()
+                        ZoneSlot.Header(a)
+                    }
+                    1 -> {
+                        if (b >= zoned.zones.size) throw BadPacket()
+                        ZoneSlot.Item(entries.getOrNull(a) ?: throw BadPacket(), b)
+                    }
+                    else -> throw BadPacket()
+                }
+            }
+        }
+    }
+
+    fun <T : Enum<T>> moveTo(zoned: Zoned<T>, item: T, zone: Int, index: Int, caps: List<Int>): Zoned<T>? {
+        if (!BuildConfig.NATIVE_TOOLING || !fits(zoned) || caps.size > 64) return null
+        val entries = entriesOf(item) ?: return null
+        val writer = Writer()
+        writer.byte(0)
+        writer.short(entries.size)
+        writer.zoned(zoned)
+        writer.caps(caps)
+        writer.short(item.ordinal)
+        writer.int(zone)
+        writer.int(index)
+        return parse(call(writer)) { it.zoned(entries, zoned.zones.size) }
+    }
+
+    fun <T : Enum<T>> dropAt(zoned: Zoned<T>, item: T, flatIndex: Int, caps: List<Int>): Zoned<T>? {
+        if (!BuildConfig.NATIVE_TOOLING || !fits(zoned) || caps.size > 64) return null
+        val entries = entriesOf(item) ?: return null
+        val writer = Writer()
+        writer.byte(1)
+        writer.short(entries.size)
+        writer.zoned(zoned)
+        writer.caps(caps)
+        writer.short(item.ordinal)
+        writer.int(flatIndex)
+        return parse(call(writer)) { it.zoned(entries, zoned.zones.size) }
+    }
+
+    fun <T : Enum<T>> spilledBy(zoned: Zoned<T>, item: T, after: Zoned<T>): List<T>? {
+        if (!BuildConfig.NATIVE_TOOLING || !fits(zoned) || !fits(after)) return null
+        val entries = entriesOf(item) ?: return null
+        val writer = Writer()
+        writer.byte(4)
+        writer.short(entries.size)
+        writer.zoned(zoned)
+        writer.zoned(after)
+        writer.short(item.ordinal)
+        return parse(call(writer)) { reader ->
+            val count = reader.short()
+            if (count > 4096) throw BadPacket()
+            List(count) { entries.getOrNull(reader.short()) ?: throw BadPacket() }
+        }
+    }
+
+    fun <T : Enum<T>> decode(text: String?, all: List<T>, defaults: Zoned<T>, caps: List<Int>): Zoned<T>? {
+        if (!BuildConfig.NATIVE_TOOLING || !fits(defaults) || caps.size > 64) return null
+        if (all.size > 1024 || (text != null && text.length > MAX_TEXT)) return null
+        // Indices in the packet are positions in `all`; only the entries
+        // order (position == ordinal) is supported, anything else is JVM.
+        if (all.withIndex().any { (index, entry) -> entry.ordinal != index }) return null
+        if (defaults.zones.flatten().any { it.ordinal >= all.size }) return null
+        val writer = Writer()
+        writer.byte(6)
+        writer.names(all)
+        writer.zoned(defaults)
+        writer.caps(caps)
+        writer.byte(if (text == null) 0 else 1)
+        if (text != null) writer.text(text)
+        val decoded = parse(call(writer)) { it.zoned(all, defaults.zones.size) } ?: return null
+        return decoded.takeIf { complete(it, all) }
+    }
+
+    fun encodeLayout(layout: ActionLayout): String? {
+        if (!BuildConfig.NATIVE_TOOLING) return null
+        if (!fits(layout.browse) || !fits(layout.selection) || !fits(layout.sheet) || !fits(layout.floating)) {
+            return null
+        }
+        val writer = Writer()
+        writer.byte(7)
+        fun <T : Enum<T>> section(entries: List<T>, zoned: Zoned<T>) {
+            writer.names(entries)
+            writer.zoned(zoned)
+        }
+        section(BrowseAction.entries, layout.browse)
+        section(SelectionAction.entries, layout.selection)
+        section(SheetAction.entries, layout.sheet)
+        section(FloatingAction.entries, layout.floating)
+        return parse(call(writer)) { it.text() }
+    }
+
+    fun decodeLayout(text: String?): ActionLayout? {
+        if (!BuildConfig.NATIVE_TOOLING || (text != null && text.length > MAX_TEXT)) return null
+        val writer = Writer()
+        writer.byte(8)
+        writer.byte(if (text == null) 0 else 1)
+        if (text != null) writer.text(text)
+        fun <T : Enum<T>> section(entries: List<T>, defaults: Zoned<T>, caps: List<Int>) {
+            writer.names(entries)
+            writer.zoned(defaults)
+            writer.caps(caps)
+        }
+        section(BrowseAction.entries, ActionLayout.DEFAULT_BROWSE, ActionLayout.BROWSE_CAPS)
+        section(SelectionAction.entries, ActionLayout.DEFAULT_SELECTION, ActionLayout.SELECTION_CAPS)
+        section(SheetAction.entries, ActionLayout.DEFAULT_SHEET, ActionLayout.SHEET_CAPS)
+        section(FloatingAction.entries, ActionLayout.DEFAULT_FLOATING, ActionLayout.FLOATING_CAPS)
+        val layout = parse(call(writer)) { reader ->
+            ActionLayout(
+                browse = reader.zoned(BrowseAction.entries, ActionLayout.DEFAULT_BROWSE.zones.size),
+                selection = reader.zoned(SelectionAction.entries, ActionLayout.DEFAULT_SELECTION.zones.size),
+                sheet = reader.zoned(SheetAction.entries, ActionLayout.DEFAULT_SHEET.zones.size),
+                floating = reader.zoned(FloatingAction.entries, ActionLayout.DEFAULT_FLOATING.zones.size),
+            )
+        } ?: return null
+        val valid = complete(layout.browse, BrowseAction.entries) &&
+            complete(layout.selection, SelectionAction.entries) &&
+            complete(layout.sheet, SheetAction.entries) &&
+            complete(layout.floating, FloatingAction.entries)
+        return layout.takeIf { valid }
     }
 }
