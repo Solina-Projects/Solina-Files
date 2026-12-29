@@ -8,6 +8,10 @@ import ir.solina.files.core.fs.OpProgress
 import ir.solina.files.core.i18n.tr
 import ir.solina.files.core.nativebridge.ArchiveSink
 import ir.solina.files.core.nativebridge.NativeBridge
+import ir.solina.files.core.nativebridge.NativeTooling
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.io.*
 import java.util.Calendar
 import java.util.UUID
@@ -97,6 +101,11 @@ internal class ArchiveWalk private constructor(
     private var remaining = 0L
     private var written = 0L
     private val calendar = Calendar.getInstance()
+    // Op 103 preflight plan for readZip (see preflightZip); null = the
+    // original per-entry Kotlin decisions in accept() below.
+    private var plan: ArrayDeque<PlannedRow>? = null
+
+    private class PlannedRow(val rawPath: String, val verdict: Int, val clean: String, val mapped: String)
     private val buffer by lazy { ByteArray(65536) }
 
     private fun reject(): Nothing = throw IOException(tr(R.string.archive_unsafe_or_damaged))
@@ -255,28 +264,154 @@ internal class ArchiveWalk private constructor(
         return accept(ArchiveEntry(name, flags and 1 != 0, size, packed, millis, flags and 2 != 0, flags and 4 != 0))
     }
 
+
+    /**
+     * Op 103 mode 1 (sync_archive_logic.rs): replay accept()'s pure
+     * decisions over the whole ZIP header list in Rust before any entry
+     * is streamed. A terminal limit/reject throws here, before a single
+     * file is written, at the same entry the streaming sink would stop.
+     * Otherwise accept() consumes one planned row per entry and only
+     * redoes the filesystem checks/writes. Null/invalid native output,
+     * or an entry order that diverges from the header order (encrypted
+     * split ZIPs), drops the plan and accept() decides in Kotlin as
+     * before; count/names/seen/total are maintained either way, so
+     * dropping mid-walk is exact. Native only above the threshold:
+     * below it, packing costs more than the decisions it replaces.
+     */
+    private fun preflightZip(headers: Collection<ArchiveEntry>) {
+        if (headers.size < 512 || !NativeTooling.enabled) return
+        val mode = when { dest == null && !verify -> 0; verify -> 1; else -> 2 }
+        val out = ByteArrayOutputStream()
+        fun u32(v: Int) { out.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(v).array()) }
+        fun i64(v: Long) { out.write(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(v).array()) }
+        fun units(text: String) {
+            u32(text.length)
+            val buf = ByteBuffer.allocate(text.length * 2).order(ByteOrder.LITTLE_ENDIAN)
+            for (c in text) buf.putChar(c)
+            out.write(buf.array())
+        }
+        u32(headers.size)
+        out.write(if (selection != null) 1 else 0); out.write(0); out.write(0); out.write(0)
+        units(selection?.base ?: "")
+        u32(selection?.paths?.size ?: 0)
+        selection?.paths?.forEach { units(it) }
+        for (e in headers) {
+            units(e.path); i64(e.size); i64(e.compressedSize); i64(e.time)
+            u32((if (e.isDirectory) 1 else 0) or (if (e.encrypted) 2 else 0) or (if (e.stored) 4 else 0))
+        }
+        val packet = out.toByteArray()
+        if (packet.size > 32 * 1024 * 1024) return
+        val raw = NativeTooling.bytes(103, packet, 1, mode) ?: return
+        val rows = runCatching { unpackPlan(raw, headers.toList()) }.getOrNull() ?: return
+        // Terminal verdicts were validated against the header sequence;
+        // throw the same errors accept() would, before streaming starts.
+        when (rows.second) {
+            1 -> limit()
+            2 -> reject()
+            else -> plan = ArrayDeque(rows.first)
+        }
+    }
+
+    /** Returns planned rows to terminal code (0 ok, 1 limit, 2 reject). */
+    private fun unpackPlan(raw: ByteArray, headers: List<ArchiveEntry>): Pair<List<PlannedRow>, Int>? {
+        val buf = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+        if (raw.size < 48) return null
+        val rows = buf.int; val terminal = buf.int; val terminalIndex = buf.int
+        val completedPlanned = buf.int; val data = buf.int; val dirs = buf.int
+        val skips = buf.int; val listed = buf.int; val totalBytes = buf.long
+        val maxDepth = buf.int; val encryptedData = buf.int
+        if (rows !in 0..headers.size || terminal !in 0..2 || maxDepth < 0 ||
+            listOf(completedPlanned, data, dirs, skips, listed, encryptedData).any { it < 0 } ||
+            totalBytes < 0) return null
+        if (terminal == 0 && (rows != headers.size || terminalIndex != -1)) return null
+        if (terminal != 0 && (rows == 0 || terminalIndex != rows - 1)) return null
+        fun units(): String? {
+            val n = buf.int
+            if (n !in 0..4096 || n > buf.remaining() / 2) return null
+            return CharArray(n) { buf.char }.concatToString()
+        }
+        var dataSeen = 0; var dirsSeen = 0; var skipsSeen = 0; var listedSeen = 0
+        var encryptedSeen = 0; var totalSeen = 0L; var depthSeen = 0
+        val planned = ArrayList<PlannedRow>(rows)
+        repeat(rows) { i ->
+            if (buf.remaining() < 16) return null
+            val index = buf.int
+            val verdict = buf.get().toInt() and 0xff
+            val flags = buf.get().toInt() and 0xff
+            val depth = buf.short.toInt() and 0xffff
+            val size = buf.long
+            val clean = units() ?: return null
+            val mapped = units() ?: return null
+            val header = headers.getOrNull(index) ?: return null
+            if (index != i || verdict !in 0..6 || flags and 0xf0 != 0 ||
+                size != header.size || (flags and 1 != 0) != header.isDirectory ||
+                (flags and 2 != 0) != header.encrypted ||
+                (flags and 8 != 0) != mapped.isNotEmpty() ||
+                depth != if (clean.isEmpty()) 0 else clean.count { it == '/' } + 1) return null
+            if (verdict in 5..6 && i != rows - 1) return null
+            when (verdict) {
+                0 -> listedSeen++
+                1 -> { dataSeen++; if (size > 0) totalSeen += size; if (header.encrypted) encryptedSeen++ }
+                2 -> dirsSeen++
+                3, 4 -> skipsSeen++
+            }
+            depthSeen = maxOf(depthSeen, depth)
+            planned += PlannedRow(header.path, verdict, clean, mapped)
+        }
+        if (buf.hasRemaining() || dataSeen != data || dirsSeen != dirs ||
+            skipsSeen != skips || listedSeen != listed ||
+            encryptedSeen != encryptedData || totalSeen != totalBytes ||
+            depthSeen != maxDepth || completedPlanned != data + dirs) return null
+        if (terminal != 0 && planned.last().verdict != if (terminal == 1) 5 else 6) return null
+        return planned to terminal
+    }
+
     private fun accept(entry: ArchiveEntry): Boolean {
         job?.ensureActive()
-        val path = entry.path.replace('\\', '/')
-        names += path.length
-        if (++count > MAX_ENTRIES || names > 4_000_000 || path.length > 4096 || path.count { it == '/' } > 64) limit()
-        if (path.startsWith('/') || path.getOrNull(1) == ':' || '\u0000' in path ||
-            path.split('/').any { it == ".." } || (entry.size < 0 && !(single && entry.size == -1L))) reject()
-        val clean = ArchiveTree.normalize(path)
-        if (clean.isEmpty() && entry.isDirectory) return false
-        if (clean.isEmpty() || !seen.add(clean)) reject()
+        // Consume one op-103 planned row when the walk order still matches
+        // the preflighted header order; any divergence drops the plan and
+        // this entry is decided by the original Kotlin checks below.
+        val planned = plan?.let { queue ->
+            val head = queue.firstOrNull()
+            if (head == null || head.rawPath != entry.path) { plan = null; null }
+            else queue.removeFirst()
+        }
+        val clean: String
+        val plannedMapped: String?
+        if (planned != null) {
+            names += entry.path.length
+            if (++count > MAX_ENTRIES || names > 4_000_000) limit()
+            clean = planned.clean
+            when (planned.verdict) {
+                3 -> return false // empty directory path, ignored
+                4 -> { if (!seen.add(clean)) reject(); return false } // unselected
+                0, 1, 2 -> if (!seen.add(clean)) reject()
+                else -> reject() // terminal verdicts throw in preflightZip
+            }
+            plannedMapped = planned.mapped.takeIf { it.isNotEmpty() }
+        } else {
+            val path = entry.path.replace('\\', '/')
+            names += path.length
+            if (++count > MAX_ENTRIES || names > 4_000_000 || path.length > 4096 || path.count { it == '/' } > 64) limit()
+            if (path.startsWith('/') || path.getOrNull(1) == ':' || '\u0000' in path ||
+                path.split('/').any { it == ".." } || (entry.size < 0 && !(single && entry.size == -1L))) reject()
+            clean = ArchiveTree.normalize(path)
+            if (clean.isEmpty() && entry.isDirectory) return false
+            if (clean.isEmpty() || !seen.add(clean)) reject()
+            plannedMapped = null
+        }
         if (dest == null && !verify) {
             entries += entry.copy(path = clean)
             return false
         }
         if (verify) {
-            if (selection != null && selection.target(clean) == null) return false
+            if (planned == null && selection != null && selection.target(clean) == null) return false
             progress(OpProgress.Running(clean, 0, 0, completed, 0))
             if (entry.isDirectory) { completed++; return false }
             startSize(entry.size)
             return true
         }
-        val mapped = if (selection == null) clean else selection.target(clean) ?: return false
+        val mapped = plannedMapped ?: if (selection == null) clean else selection.target(clean) ?: return false
         val root = requireNotNull(dest)
         val out = to.child(root, mapped)
         if (out.canonicalPath != out.absolutePath || to.isSymlink(out) ||
@@ -370,6 +505,7 @@ internal class ArchiveWalk private constructor(
                 headers[e.name] = ArchiveEntry(e.name, e.isDirectory, e.size, e.compressedSize,
                     e.time.coerceAtLeast(0), e.generalPurposeBit.usesEncryption(), e.method == 0)
             }
+            preflightZip(headers.values)
             if ((dest == null && !verify) || headers.values.none { it.encrypted }) {
                 for (e in zip.entries.asSequence()) {
                     if (accept(headers.getValue(e.name))) zip.getInputStream(e).use { pipe(it, e.crc) }
