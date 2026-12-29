@@ -89,7 +89,7 @@ object SettingsBackup {
     // keep/drop/convert decisions are made in Rust (settings_remote_logic),
     // with encode()/put() above remaining the fallback at the call sites.
 
-    fun exportRecords(values: Map<String, Any>): List<NativeSettingsRemote.Value> =
+    internal fun exportRecords(values: Map<String, Any>): List<NativeSettingsRemote.Value> =
         values.map { (name, value) ->
             when (value) {
                 is Boolean -> NativeSettingsRemote.Value(name, 0, long = if (value) 1 else 0)
@@ -103,7 +103,7 @@ object SettingsBackup {
         }
 
     /** Rebuild the value map from a native export plan, for encode(). */
-    fun exportValues(planned: List<NativeSettingsRemote.Value>): Map<String, Any>? {
+    internal fun exportValues(planned: List<NativeSettingsRemote.Value>): Map<String, Any>? {
         val values = LinkedHashMap<String, Any>()
         for (row in planned) {
             values[row.name] = when (row.kind) {
@@ -119,7 +119,7 @@ object SettingsBackup {
         return values
     }
 
-    fun importRecords(values: Map<String, JsonElement>): List<NativeSettingsRemote.Value> =
+    internal fun importRecords(values: Map<String, JsonElement>): List<NativeSettingsRemote.Value> =
         values.map { (name, element) ->
             val primitive = element as? JsonPrimitive
             when {
@@ -139,7 +139,7 @@ object SettingsBackup {
         }
 
     /** Apply a native import plan; each row is re-checked against the typed key lists. */
-    fun applyImport(p: MutablePreferences, planned: List<NativeSettingsRemote.Value>): Int {
+    internal fun applyImport(p: MutablePreferences, planned: List<NativeSettingsRemote.Value>): Int {
         val keys = SettingsRepository.Keys
         var applied = 0
         for (row in planned) {
