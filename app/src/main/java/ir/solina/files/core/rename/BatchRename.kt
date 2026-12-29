@@ -85,6 +85,11 @@ object BatchRename {
     private val dateToken = Regex("""\{[TE]\}""", RegexOption.IGNORE_CASE)
 
     fun ordered(items: List<FileItem>, order: RenameOrder, descending: Boolean): List<FileItem> {
+        // CURRENT is a plain reversal; the keyed orders go native at the
+        // same batch size as the preview analysis, with JVM fallback.
+        if (order != RenameOrder.CURRENT && BuildConfig.NATIVE_TOOLING && items.size >= 128) {
+            nativeOrdered(items, order, descending)?.let { return it }
+        }
         val by = when (order) {
             RenameOrder.CURRENT -> return if (descending) items.reversed() else items
             RenameOrder.NAME -> SortBy.NAME
@@ -118,7 +123,8 @@ object BatchRename {
         }
 
         val names = try {
-            items.mapIndexed { i, item -> newName(rule, regex, item, i, items.size, info, dates) }
+            nativeNames(items, rule, regex, info, dates)
+                ?: items.mapIndexed { i, item -> newName(rule, regex, item, i, items.size, info, dates) }
         } catch (e: RuntimeException) {
             return RenamePlan(items.map { RenamePreview(it, it.name, RenameStatus.UNCHANGED) }, tr(R.string.files_rename_bad_replacement, e.message))
         }
@@ -136,6 +142,143 @@ object BatchRename {
             nativePreview(first, existing)?.let { return it }
         }
         return jvmPreview(first, existing)
+    }
+
+    /**
+     * Whole-batch name generation in Rust (tool op 98, subcommand 0), gated
+     * like [nativePreview]. Kotlin precomputes only what needs Android/JVM:
+     * formatted {T}/{E} dates and apk strings, and only when the template
+     * contains those tokens, preserving the lazy exif/apk reads. Rust does
+     * template expansion, numbering, slash/NUL sanitising and the plain
+     * find/replace; for a regex rule it returns the expanded, quote-escaped
+     * replacement and the Java regex still runs here. Null means JVM path.
+     *
+     * Exceptions from [info]/[dates] deliberately propagate into plan's
+     * existing catch, as on the JVM path; they are sampled once per item
+     * here instead of once per token occurrence.
+     */
+    internal fun nativeNames(
+        items: List<FileItem>,
+        rule: RenameRule,
+        regex: Regex?,
+        info: RenameInfo,
+        dates: SimpleDateFormat,
+    ): List<String>? {
+        if (!BuildConfig.NATIVE_TOOLING || items.size < 128 || items.size > 250_000) return null
+        if (rule.replace.length > 65535 || rule.find.length > 65535) return null
+        if (items.any { it.name.length > 65535 }) return null
+        var flags = 0
+        for (match in token.findAll(rule.replace)) {
+            when (match.groupValues[1].uppercase()) {
+                "T" -> flags = flags or 1
+                "E" -> flags = flags or 2
+                "AN", "AP", "AV", "AC" -> flags = flags or 4
+            }
+        }
+        val mode = when {
+            rule.find.isEmpty() -> 0
+            regex != null -> 2
+            else -> 1
+        }
+        val buffer = java.io.ByteArrayOutputStream()
+        val out = java.io.DataOutputStream(buffer)
+        fun text(value: String): Boolean {
+            if (value.length > 65535 || buffer.size() + 4 + value.length * 2 > 32 * 1024 * 1024) return false
+            out.writeInt(value.length)
+            out.writeChars(value)
+            return true
+        }
+        out.writeByte(0)
+        out.writeByte(mode)
+        out.writeByte(flags)
+        out.writeInt(items.size)
+        if (!text(rule.replace)) return null
+        if (mode == 1 && !text(rule.find)) return null
+        for (item in items) {
+            if (!text(item.name)) return null
+            out.writeByte(if (item.isDirectory) 1 else 0)
+            if (flags and 1 != 0 && !text(dates.format(item.lastModified))) return null
+            if (flags and 2 != 0 && !text(dates.format(info.exifTime(item) ?: item.lastModified))) return null
+            if (flags and 4 != 0) {
+                val apk = info.apk(item)
+                if (!text(apk?.label.orEmpty()) || !text(apk?.packageName.orEmpty()) ||
+                    !text(apk?.versionName.orEmpty()) || !text(apk?.versionCode?.toString().orEmpty())
+                ) return null
+            }
+        }
+        val bytes = NativeBridge.tryToolBytes(98, buffer.toByteArray()) ?: return null
+        val input = java.io.DataInputStream(java.io.ByteArrayInputStream(bytes))
+        val expanded = try {
+            if (input.readInt() != items.size) return null
+            val names = ArrayList<String>(items.size)
+            repeat(items.size) {
+                val length = input.readInt()
+                if (length < 0 || length > 8_000_000 || length > input.available() / 2) return null
+                val chars = CharArray(length)
+                for (i in chars.indices) chars[i] = input.readChar()
+                names.add(String(chars))
+            }
+            if (input.available() != 0) return null
+            names
+        } catch (e: java.io.IOException) {
+            return null
+        }
+        // Regex replacement stays Java: $1-style references in the template
+        // literal keep their meaning, token values arrived quote-escaped.
+        return if (regex == null) expanded
+        else items.mapIndexed { i, item -> regex.replace(item.name, expanded[i]) }
+    }
+
+    /**
+     * [ordered] permutation from Rust (tool op 98, subcommand 1). The name
+     * key is Kotlin's lowercase so its Unicode tables stay authoritative;
+     * sorting is stable and descending flips only the comparison, matching
+     * the reversed comparator. Null means JVM path.
+     */
+    internal fun nativeOrdered(items: List<FileItem>, order: RenameOrder, descending: Boolean): List<FileItem>? {
+        if (items.size > 250_000) return null
+        val buffer = java.io.ByteArrayOutputStream()
+        val out = java.io.DataOutputStream(buffer)
+        out.writeByte(1)
+        out.writeByte(
+            when (order) {
+                RenameOrder.CURRENT -> 0
+                RenameOrder.NAME -> 1
+                RenameOrder.DATE -> 2
+                RenameOrder.SIZE -> 3
+            }
+        )
+        out.writeByte(if (descending) 1 else 0)
+        out.writeInt(items.size)
+        for (item in items) {
+            when (order) {
+                RenameOrder.NAME -> {
+                    val key = item.name.lowercase()
+                    if (key.length > 65535 || buffer.size() + 4 + key.length * 2 > 32 * 1024 * 1024) return null
+                    out.writeInt(key.length)
+                    out.writeChars(key)
+                }
+                RenameOrder.DATE -> out.writeLong(item.lastModified)
+                RenameOrder.SIZE -> out.writeLong(item.size)
+                RenameOrder.CURRENT -> Unit
+            }
+        }
+        val bytes = NativeBridge.tryToolBytes(98, buffer.toByteArray()) ?: return null
+        if (bytes.size != items.size * 4) return null
+        val input = java.io.DataInputStream(java.io.ByteArrayInputStream(bytes))
+        val seen = BooleanArray(items.size)
+        val result = ArrayList<FileItem>(items.size)
+        repeat(items.size) {
+            val index = try {
+                input.readInt()
+            } catch (e: java.io.IOException) {
+                return null
+            }
+            if (index !in items.indices || seen[index]) return null
+            seen[index] = true
+            result.add(items[index])
+        }
+        return result
     }
 
     internal fun nativePreview(first: List<RenamePreview>, existing: Collection<String>): RenamePlan? {
