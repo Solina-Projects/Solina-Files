@@ -70,6 +70,13 @@ internal object NativeTooling {
     const val ACTION_LAYOUT = 99
     const val HEX_FORMATS = 100
     const val SMALI_PATCH = 101
+    const val EXPLORER_LOGIC = 102
+    const val SYNC_ARCHIVE_LOGIC = 103
+    const val PDF_DOC_LOGIC = 104
+    const val EDITOR_LOGIC = 105
+    const val DEX_LOGIC = 106
+    const val VAULT_LOGIC = 107
+    const val SETTINGS_REMOTE_LOGIC = 108
     const val XML_ESCAPE = 3
     const val XML_UNESCAPE = 4
     const val SMALI_UNESCAPE = 5
