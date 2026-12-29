@@ -2,6 +2,10 @@ package ir.solina.files.core.sync
 
 import ir.solina.files.BuildConfig
 import ir.solina.files.core.nativebridge.NativeBridge
+import ir.solina.files.core.nativebridge.NativeTooling
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.text.Normalizer
 import java.util.Locale
 
@@ -77,6 +81,10 @@ internal object SyncPlanner {
         mirror: Boolean, history: Map<String, SyncEntry> = emptyMap(),
         native: Boolean = BuildConfig.NATIVE_SYNC,
     ): List<SyncDiffItem> {
+        // Op 103 (sync_archive_logic.rs mode 0) classifies the whole plan
+        // in Rust above the threshold; null/invalid falls back to the
+        // original Kotlin classification below, unchanged.
+        if (native) nativeCalculate(local, remote, direction, mirror, history)?.let { return it }
         require(local.size <= MAX_ENTRIES && remote.size <= MAX_ENTRIES)
         val paths = (local.keys + remote.keys).sorted()
         require(paths.all(::validRelative))
@@ -122,6 +130,116 @@ internal object SyncPlanner {
             SyncDiffItem(path, local[path], remote[path],
                 if (result != null) SyncAction.entries[result[i].toInt()] else decide(facts[i], mode, mirror))
         }
+    }
+
+
+    // Native path only for large plans: below this the packet packing
+    // costs more than the Kotlin classification it replaces.
+    private const val NATIVE_MIN_ROWS = 512
+    private const val OP_SYNC_ARCHIVE = 103
+
+    private fun nativeCalculate(
+        local: Map<String, SyncEntry>, remote: Map<String, SyncEntry>,
+        direction: SyncDirection, mirror: Boolean, history: Map<String, SyncEntry>,
+    ): List<SyncDiffItem>? {
+        if (local.size + remote.size < NATIVE_MIN_ROWS ||
+            local.size > MAX_ENTRIES || remote.size > MAX_ENTRIES ||
+            history.size > 100_000 || !NativeTooling.enabled) return null
+        val localRows = local.entries.toList()
+        val remoteRows = remote.entries.toList()
+        val historyRows = history.entries.toList()
+        // Folded alias keys need JVM Unicode tables (NFC + ROOT lowercase),
+        // so Kotlin supplies them; Rust does union/sort/blocking/history/
+        // decision/totals. Cache so shared paths fold only once.
+        val foldedCache = HashMap<String, String>()
+        fun foldedKey(path: String) = foldedCache.getOrPut(path) { folded(path) }
+        val out = ByteArrayOutputStream()
+        fun u32(v: Int) { out.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(v).array()) }
+        fun i64(v: Long) { out.write(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(v).array()) }
+        fun units(text: String) {
+            u32(text.length)
+            val buf = ByteBuffer.allocate(text.length * 2).order(ByteOrder.LITTLE_ENDIAN)
+            for (c in text) buf.putChar(c)
+            out.write(buf.array())
+        }
+        fun row(path: String, entry: SyncEntry, withFolded: Boolean) {
+            units(path)
+            units(if (withFolded) foldedKey(path) else "")
+            val sha = if (entry.kind == SyncKind.FILE) entry.sha256 else null
+            out.write(entry.kind.ordinal); out.write(if (sha != null) 1 else 0)
+            out.write(0); out.write(0)
+            i64(entry.size); i64(entry.modified)
+            if (sha != null) units(sha)
+        }
+        u32(localRows.size); u32(remoteRows.size); u32(historyRows.size)
+        for ((path, entry) in localRows) row(path, entry, true)
+        for ((path, entry) in remoteRows) row(path, entry, true)
+        for ((path, entry) in historyRows) row(path, entry, false)
+        val packet = out.toByteArray()
+        if (packet.size > 32 * 1024 * 1024) return null
+        val b = direction.ordinal or (if (mirror) 0x100 else 0)
+        val raw = NativeTooling.bytes(OP_SYNC_ARCHIVE, packet, 0, b) ?: return null
+        return runCatching { unpackNative(raw, localRows, remoteRows, historyRows) }.getOrNull()
+    }
+
+    private fun unpackNative(
+        raw: ByteArray,
+        localRows: List<Map.Entry<String, SyncEntry>>,
+        remoteRows: List<Map.Entry<String, SyncEntry>>,
+        historyRows: List<Map.Entry<String, SyncEntry>>,
+    ): List<SyncDiffItem>? {
+        val buf = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+        if (raw.size < 92) return null
+        val rows = buf.int; val matched = buf.int; val writes = buf.int
+        val conflicts = buf.int; val blocked = buf.int
+        val byteTotals = LongArray(4) { buf.long }
+        val counts = IntArray(10) { buf.int }
+        if (rows < 0 || raw.size != 92 + rows * 32 || counts.any { it < 0 } ||
+            counts.sum() != rows || matched != counts[SyncAction.SKIP.ordinal] ||
+            conflicts != counts[SyncAction.CONFLICT.ordinal] ||
+            blocked != counts[SyncAction.BLOCKED.ordinal] ||
+            writes != counts.filterIndexed { i, _ -> SyncAction.entries[i].writes }.sum()) return null
+        val seenLocal = BooleanArray(localRows.size)
+        val seenRemote = BooleanArray(remoteRows.size)
+        val totals = LongArray(4)
+        val items = ArrayList<SyncDiffItem>(rows)
+        repeat(rows) {
+            val li = buf.int; val ri = buf.int; val hi = buf.int
+            val action = buf.get().toInt() and 0xff
+            val historyState = buf.get().toInt() and 0xff
+            val flags = buf.short.toInt() and 0xffff
+            val depth = buf.short.toInt() and 0xffff
+            if (buf.short.toInt() != 0) return null
+            val transfer = buf.long
+            if (buf.long != 0L || action !in SyncAction.entries.indices ||
+                historyState !in 0..4 || flags and 0xffc0 != 0 ||
+                (li < 0 && ri < 0) || transfer < 0) return null
+            if (li >= 0 && (li !in localRows.indices || seenLocal[li])) return null
+            if (ri >= 0 && (ri !in remoteRows.indices || seenRemote[ri])) return null
+            if (li >= 0) seenLocal[li] = true
+            if (ri >= 0) seenRemote[ri] = true
+            val path = if (li >= 0) localRows[li].key else remoteRows[ri].key
+            if (li >= 0 && ri >= 0 && remoteRows[ri].key != path) return null
+            if (hi >= 0 && (hi !in historyRows.indices || historyRows[hi].key != path)) return null
+            if ((flags and 32 != 0) != (hi >= 0)) return null
+            if (depth != path.count { it == '/' } + 1) return null
+            when (SyncAction.entries[action]) {
+                SyncAction.UPLOAD -> totals[0] += transfer
+                SyncAction.DOWNLOAD -> totals[1] += transfer
+                SyncAction.DELETE_LOCAL -> totals[2] += transfer
+                SyncAction.DELETE_REMOTE -> totals[3] += transfer
+                else -> if (transfer != 0L) return null
+            }
+            items += SyncDiffItem(path,
+                if (li >= 0) localRows[li].value else null,
+                if (ri >= 0) remoteRows[ri].value else null,
+                SyncAction.entries[action])
+        }
+        if (buf.hasRemaining() || seenLocal.any { !it } || seenRemote.any { !it } ||
+            !totals.contentEquals(byteTotals)) return null
+        // Rows must arrive in the same sorted order calculate() produces.
+        if (items.zipWithNext().any { (a, b) -> a.relativePath >= b.relativePath }) return null
+        return items
     }
 
     private fun decide(row: Int, mode: Int, mirror: Boolean): SyncAction {
