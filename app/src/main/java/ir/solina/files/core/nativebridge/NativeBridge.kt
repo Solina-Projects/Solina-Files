@@ -64,6 +64,10 @@ object NativeBridge {
         if (!ensureLoaded()) null else try { zipEdit(path, temp, mode, names, files) } catch (_: UnsatisfiedLinkError) { null }
 
     private external fun toolBytes(op: Int, data: ByteArray, a: Int, b: Int): ByteArray?
+    private external fun il2cppDump(metadata: ByteArray, apkName: CharArray): ByteArray?
+
+    internal fun tryIl2CppDump(metadata: ByteArray, apkName: CharArray): ByteArray? =
+        if (!ensureLoaded()) null else try { il2cppDump(metadata, apkName) } catch (_: UnsatisfiedLinkError) { null }
     private external fun toolText(op: Int, data: CharArray, arg: Int): CharArray?
     private external fun toolSearch(data: ByteArray, length: Int, pattern: ByteArray, reverse: Boolean): Int
     private external fun toolArchiveDiff(left: String, right: String): ByteArray?
