@@ -3,6 +3,7 @@ package ir.solina.files.core.remote
 import androidx.annotation.StringRes
 import ir.solina.files.R
 
+import ir.solina.files.core.nativebridge.NativeSettingsRemote
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -56,9 +57,17 @@ data class RemoteEntry(
 )
 
 object RemotePaths {
+    // Op 108 batch (settings_remote_logic mode 6) plans long paths and
+    // batches; short single paths stay on the Kotlin code below, which is
+    // also the fallback whenever the bridge returns null.
+    private fun native(op: Int, s1: String, s2: String = ""): NativeSettingsRemote.PathResult? =
+        NativeSettingsRemote.remotePath(op, s1, s2)
+
     /** A server-provided name is one component, never an absolute or relative path. */
-    fun validChild(name: String): Boolean = name.isNotEmpty() && name.length <= 4096 &&
-        name !in listOf(".", "..") && name.none { it == '/' || it == '\\' || it == '\u0000' || it == '\r' || it == '\n' }
+    fun validChild(name: String): Boolean =
+        native(5, name)?.let { it.status == 0 && it.value == 1 }
+            ?: (name.isNotEmpty() && name.length <= 4096 &&
+                name !in listOf(".", "..") && name.none { it == '/' || it == '\\' || it == '\u0000' || it == '\r' || it == '\n' })
 
     fun checkedChild(dir: String, name: String): String {
         if (!validChild(name)) throw java.io.IOException(ir.solina.files.core.i18n.tr(R.string.remote_unsafe_listing))
@@ -67,6 +76,11 @@ object RemotePaths {
 
     /** Reject command delimiters before ever passing a path to a protocol client. */
     fun commandPath(path: String): String {
+        native(6, path)?.let { result ->
+            if (result.status != 0 || result.strings.size != 1)
+                throw java.io.IOException(ir.solina.files.core.i18n.tr(R.string.remote_unsafe_listing))
+            return result.strings[0]
+        }
         if (path.any { it == '\u0000' || it == '\r' || it == '\n' })
             throw java.io.IOException(ir.solina.files.core.i18n.tr(R.string.remote_unsafe_listing))
         return normalize(path)
@@ -87,7 +101,10 @@ object RemotePaths {
         return entries
     }
 
-    fun normalize(path: String): String {
+    fun normalize(path: String): String =
+        native(0, path)?.strings?.singleOrNull() ?: normalizeKotlin(path)
+
+    private fun normalizeKotlin(path: String): String {
         val parts = path.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." }
         val stack = ArrayDeque<String>()
         for (p in parts) {
@@ -96,20 +113,25 @@ object RemotePaths {
         return "/" + stack.joinToString("/")
     }
 
-    fun name(path: String): String = normalize(path).substringAfterLast('/')
+    fun name(path: String): String =
+        native(1, path)?.strings?.singleOrNull() ?: normalize(path).substringAfterLast('/')
 
     fun parent(path: String): String {
+        native(2, path)?.strings?.singleOrNull()?.let { return it }
         val n = normalize(path)
         if (n == "/") return "/"
         return n.substringBeforeLast('/').ifEmpty { "/" }
     }
 
     fun join(dir: String, child: String): String {
+        native(3, dir, child)?.strings?.singleOrNull()?.let { return it }
         val d = normalize(dir)
         return normalize(if (d == "/") "/$child" else "$d/$child")
     }
 
     fun breadcrumbs(path: String): List<String> {
+        native(4, path)?.takeIf { it.status == 0 && it.strings.isNotEmpty() }
+            ?.let { return it.strings }
         val n = normalize(path)
         if (n == "/") return listOf("/")
         val out = ArrayList<String>()
