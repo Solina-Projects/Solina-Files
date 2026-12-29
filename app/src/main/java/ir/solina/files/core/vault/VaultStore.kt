@@ -126,12 +126,24 @@ class VaultStore(
     }
 
     fun trackOpened(local: File, path: String) {
-        opened[local.path] = Opened(RemotePaths.normalize(path), local.lastModified(), local.length())
+        opened[local.path] = Opened(norm(path), local.lastModified(), local.length())
     }
 
     fun saveOpened(): List<String> {
         val saved = ArrayList<String>()
-        for ((local, o) in opened.entries.toList()) {
+        val snapshot = opened.entries.toList()
+        // Native change detection (op 107) only for larger opened sets;
+        // the write-back itself and its error handling stay here.
+        val changed = if (snapshot.size >= NativeVaultLogic.MIN_NATIVE_OPENED) {
+            val stats = snapshot.map { (local, o) ->
+                val f = File(local)
+                longArrayOf(o.stamp, o.length, f.lastModified(), f.length()) to f.isFile
+            }
+            NativeVaultLogic.opened(stats.map { it.first }, stats.map { it.second })
+                ?.mapTo(HashSet()) { snapshot[it].key }
+        } else null
+        for ((local, o) in snapshot) {
+            if (changed != null && local !in changed) continue
             val file = File(local)
             if (!file.isFile || (file.lastModified() == o.stamp && file.length() == o.length)) continue
             runCatching {
@@ -209,6 +221,12 @@ class VaultStore(
     @Synchronized
     fun summary(): Summary {
         current()
+        if (entries.size >= NativeVaultLogic.MIN_NATIVE_ROWS) {
+            val rows = entries.values.toList()
+            NativeVaultLogic.summary(rows, null)?.takeIf { it.status == 0 }?.let {
+                return Summary(it.files, it.folders, it.bytes)
+            }
+        }
         var files = 0
         var folders = 0
         var bytes = 0L
@@ -224,7 +242,14 @@ class VaultStore(
     @Synchronized
     fun list(path: String): List<VaultEntry> {
         current()
-        val p = RemotePaths.normalize(path)
+        val p = norm(path)
+        if (entries.size >= NativeVaultLogic.MIN_NATIVE_ROWS) {
+            val rows = entries.values.toList()
+            NativeVaultLogic.list(rows, path)?.let { plan ->
+                if (plan.status == 1) throw notFound(p)
+                if (plan.status == 0) return plan.indices.map { rows[it] }
+            }
+        }
         if (p != "/" && entries[p]?.dir != true) throw notFound(p)
         return children(p)
     }
@@ -232,21 +257,38 @@ class VaultStore(
     @Synchronized
     fun stat(path: String): VaultEntry? {
         current()
-        val p = RemotePaths.normalize(path)
+        val p = norm(path)
+        if (entries.size >= NativeVaultLogic.MIN_NATIVE_ROWS) {
+            val rows = entries.values.toList()
+            NativeVaultLogic.stat(rows, path)?.let { plan ->
+                when (plan.status) {
+                    0 -> return rows[plan.indices.single()]
+                    1 -> return VaultEntry("/", dir = true)
+                    2 -> return null
+                }
+            }
+        }
         return if (p == "/") VaultEntry("/", dir = true) else entries[p]
     }
 
     @Synchronized
     fun tree(path: String): List<VaultEntry> {
         current()
-        val p = RemotePaths.normalize(path)
+        val p = norm(path)
+        if (entries.size >= NativeVaultLogic.MIN_NATIVE_ROWS) {
+            val rows = entries.values.toList()
+            NativeVaultLogic.tree(rows, path)?.let { plan ->
+                if (plan.status == 1) throw notFound(p)
+                if (plan.status == 0) return plan.indices.map { rows[it] }
+            }
+        }
         if (p == "/") return entries.values.toList()
         val entry = entries[p] ?: throw notFound(p)
         return listOf(entry) + descendants(p)
     }
 
     fun openInput(path: String): InputStream {
-        val p = RemotePaths.normalize(path)
+        val p = norm(path)
         val (s, entry) = synchronized(this) { current() to (entries[p] ?: throw notFound(p)) }
         val blob = entry.blob
         if (entry.dir || blob == null) throw IOException(tr(R.string.vault_err_is_folder, RemotePaths.name(p)))
@@ -276,7 +318,7 @@ class VaultStore(
     }
 
     fun read(path: String, into: OutputStream, onBytes: (Long) -> Unit = {}): Long {
-        val p = RemotePaths.normalize(path)
+        val p = norm(path)
         val (s, blob, key) = synchronized(this) {
             val current = current()
             val entry = entries[p] ?: throw notFound(p)
@@ -294,7 +336,7 @@ class VaultStore(
     }
 
     fun write(path: String, input: InputStream, origin: String? = null, modified: Long? = null, onBytes: (Long) -> Unit = {}) {
-        val p = RemotePaths.normalize(path)
+        val p = norm(path)
         if (p == "/") throw IOException(tr(R.string.vault_err_is_folder, "/"))
         val id = ByteArray(VaultCipher.ID_SIZE).also(random::nextBytes)
         val blob = Hex.encode(id)
@@ -335,11 +377,37 @@ class VaultStore(
             }
             synchronized(this) {
                 if (session !== s) throw VaultLockedException()
-                checkParent(p)
-                val old = entries[p]
-                if (old?.dir == true) throw IOException(tr(R.string.vault_err_is_folder, RemotePaths.name(p)))
+                // Commit-time validation/merge planned in Rust (op 107) for
+                // larger vaults; identical checks and field rules, with the
+                // original code below as fallback.
                 val now = clock()
-                entries[p] = VaultEntry(p, dir = false, blob = blob, size = size, modified = modified ?: now, added = old?.added ?: now, origin = origin ?: old?.origin)
+                val rows = if (entries.size >= NativeVaultLogic.MIN_NATIVE_ROWS)
+                    entries.values.toList() else null
+                val plan = rows?.let { NativeVaultLogic.write(it, p, origin, now, modified) }
+                    ?.takeIf { it.path == p }
+                val old: VaultEntry?
+                val added: Long
+                val modifiedAt: Long
+                val originAt: String?
+                if (plan != null && rows != null) {
+                    when (plan.status) {
+                        1 -> throw IOException(tr(R.string.vault_err_is_folder, RemotePaths.name(p)))
+                        2 -> throw IOException(tr(R.string.vault_err_no_folder, RemotePaths.name(RemotePaths.parent(p))))
+                        0 -> Unit
+                        else -> throw VaultDamagedException()
+                    }
+                    old = if (plan.oldIndex >= 0) rows[plan.oldIndex] else null
+                    if (old != null && old.path != p) throw VaultDamagedException()
+                    added = plan.added; modifiedAt = plan.modified; originAt = plan.origin
+                } else {
+                    checkParent(p)
+                    old = entries[p]
+                    if (old?.dir == true) throw IOException(tr(R.string.vault_err_is_folder, RemotePaths.name(p)))
+                    added = old?.added ?: now
+                    modifiedAt = modified ?: now
+                    originAt = origin ?: old?.origin
+                }
+                entries[p] = VaultEntry(p, dir = false, blob = blob, size = size, modified = modifiedAt, added = added, origin = originAt)
                 try {
                     saveIndex()
                     committed = true
@@ -361,10 +429,22 @@ class VaultStore(
     @Synchronized
     fun mkdir(path: String, origin: String? = null) {
         current()
-        val p = RemotePaths.normalize(path)
-        if (p == "/") throw IOException(tr(R.string.common_already_exists, "/"))
-        checkParent(p)
-        if (entries.containsKey(p)) throw IOException(tr(R.string.common_already_exists, RemotePaths.name(p)))
+        val p = norm(path)
+        val plan = if (entries.size >= NativeVaultLogic.MIN_NATIVE_ROWS)
+            NativeVaultLogic.mkdir(entries.values.toList(), path)?.takeIf { it.path == p }
+        else null
+        if (plan != null) {
+            when (plan.status) {
+                0 -> Unit
+                1 -> throw IOException(tr(R.string.common_already_exists, RemotePaths.name(p).ifEmpty { "/" }))
+                2 -> throw IOException(tr(R.string.vault_err_no_folder, RemotePaths.name(RemotePaths.parent(p))))
+                else -> throw VaultDamagedException()
+            }
+        } else {
+            if (p == "/") throw IOException(tr(R.string.common_already_exists, "/"))
+            checkParent(p)
+            if (entries.containsKey(p)) throw IOException(tr(R.string.common_already_exists, RemotePaths.name(p)))
+        }
         val now = clock()
         entries[p] = VaultEntry(p, dir = true, modified = now, added = now, origin = origin)
         try {
@@ -378,12 +458,29 @@ class VaultStore(
     fun delete(path: String, recursive: Boolean) {
         synchronized(this) {
             current()
-            val p = RemotePaths.normalize(path)
-            if (p == "/") throw IOException(tr(R.string.vault_err_root))
-            val entry = entries[p] ?: throw notFound(p)
-            val inside = descendants(p)
-            if (entry.dir && inside.isNotEmpty() && !recursive) throw IOException(tr(R.string.vault_err_not_empty, RemotePaths.name(p)))
-            val all = listOf(entry) + inside
+            val p = norm(path)
+            val rows = if (entries.size >= NativeVaultLogic.MIN_NATIVE_ROWS)
+                entries.values.toList() else null
+            val plan = rows?.let { NativeVaultLogic.delete(it, path, recursive) }
+                ?.takeIf { it.path == p }
+            val all: List<VaultEntry>
+            if (plan != null && rows != null) {
+                when (plan.status) {
+                    0 -> Unit
+                    1 -> throw IOException(tr(R.string.vault_err_root))
+                    2 -> throw notFound(p)
+                    3 -> throw IOException(tr(R.string.vault_err_not_empty, RemotePaths.name(p)))
+                    else -> throw VaultDamagedException()
+                }
+                all = plan.indices.map { rows[it] }
+                if (all.firstOrNull()?.path != p) throw VaultDamagedException()
+            } else {
+                if (p == "/") throw IOException(tr(R.string.vault_err_root))
+                val entry = entries[p] ?: throw notFound(p)
+                val inside = descendants(p)
+                if (entry.dir && inside.isNotEmpty() && !recursive) throw IOException(tr(R.string.vault_err_not_empty, RemotePaths.name(p)))
+                all = listOf(entry) + inside
+            }
             all.forEach { entries.remove(it.path) }
             try {
                 saveIndex()
@@ -399,27 +496,61 @@ class VaultStore(
     @Synchronized
     fun rename(from: String, to: String) {
         current()
-        val a = RemotePaths.normalize(from)
-        val b = RemotePaths.normalize(to)
-        if (a == "/" || b == "/") throw IOException(tr(R.string.vault_err_root))
-        if (a == b) return
-        val entry = entries[a] ?: throw notFound(a)
-        if (entries.containsKey(b)) throw IOException(tr(R.string.common_already_exists, RemotePaths.name(b)))
-        if (entry.dir && b.startsWith("$a/")) throw IOException(tr(R.string.vault_err_into_itself, RemotePaths.name(a)))
-        checkParent(b)
-        val moved = listOf(entry) + descendants(a)
-        moved.forEach { entries.remove(it.path) }
-        moved.forEach { e ->
-            val np = b + e.path.substring(a.length)
-            entries[np] = e.copy(path = np)
+        val a = norm(from)
+        val b = norm(to)
+        val rows = if (entries.size >= NativeVaultLogic.MIN_NATIVE_ROWS)
+            entries.values.toList() else null
+        val plan = rows?.let { NativeVaultLogic.rename(it, from, to) }
+            ?.takeIf { it.from == a && it.to == b }
+        val moved: List<VaultEntry>
+        val newPaths: List<String>
+        if (plan != null && rows != null) {
+            when (plan.status) {
+                0 -> Unit
+                1 -> throw IOException(tr(R.string.vault_err_root))
+                2 -> return
+                3 -> throw notFound(a)
+                4 -> throw IOException(tr(R.string.common_already_exists, RemotePaths.name(b)))
+                5 -> throw IOException(tr(R.string.vault_err_into_itself, RemotePaths.name(a)))
+                6 -> throw IOException(tr(R.string.vault_err_no_folder, RemotePaths.name(RemotePaths.parent(b))))
+                else -> throw VaultDamagedException()
+            }
+            moved = plan.moved.map { rows[it.first] }
+            newPaths = plan.moved.map { it.second }
+            if (moved.firstOrNull()?.path != a || newPaths.firstOrNull() != b)
+                throw VaultDamagedException()
+        } else {
+            if (a == "/" || b == "/") throw IOException(tr(R.string.vault_err_root))
+            if (a == b) return
+            val entry = entries[a] ?: throw notFound(a)
+            if (entries.containsKey(b)) throw IOException(tr(R.string.common_already_exists, RemotePaths.name(b)))
+            if (entry.dir && b.startsWith("$a/")) throw IOException(tr(R.string.vault_err_into_itself, RemotePaths.name(a)))
+            checkParent(b)
+            moved = listOf(entry) + descendants(a)
+            newPaths = moved.map { b + it.path.substring(a.length) }
         }
+        moved.forEach { entries.remove(it.path) }
+        moved.forEachIndexed { i, e -> entries[newPaths[i]] = e.copy(path = newPaths[i]) }
         try {
             saveIndex()
         } catch (e: Throwable) {
-            moved.forEach { m -> entries.remove(b + m.path.substring(a.length)) }
+            newPaths.forEach { entries.remove(it) }
             moved.forEach { entries[it.path] = it }
             throw e
         }
+    }
+
+    /** Long paths normalise in Rust (op 107); short ones stay in Kotlin. */
+    private fun norm(path: String): String =
+        if (path.length >= NativeVaultLogic.MIN_NATIVE_PATH)
+            NativeVaultLogic.normalize(path)?.path ?: RemotePaths.normalize(path)
+        else RemotePaths.normalize(path)
+
+    /** Entry snapshot for native planning in VaultTransfers. */
+    @Synchronized
+    internal fun snapshotEntries(): List<VaultEntry> {
+        current()
+        return entries.values.toList()
     }
 
     private fun current(): Session = session ?: throw VaultLockedException()
@@ -501,6 +632,10 @@ class VaultStore(
         return runCatching {
             val header = ByteArray(VaultCipher.HEADER_SIZE)
             java.io.DataInputStream(file.inputStream()).use { it.readFully(header) }
+            // Header/length arithmetic in Rust (op 107); filesystem checks
+            // above and the fallback math below stay in Kotlin.
+            NativeVaultLogic.blob(name, entry.size, header, file.length())
+                ?.let { return@runCatching it.ok }
             val chunkLog = header[9].toInt() and 255
             if (!header.copyOfRange(0,8).contentEquals("STRAVLT1".toByteArray(Charsets.US_ASCII)) ||
                 header[8] != 1.toByte() || chunkLog !in 12..24 ||
@@ -533,6 +668,25 @@ class VaultStore(
     private fun loadIndex(key: ByteArray): LoadedIndex {
         val primary = generation(indexFile,key)
         val backup = generation(backupIndex,key)
+        val backupPresent = backupIndex.exists() || FsUtil.isSymlink(backupIndex)
+        val totalRows = (primary?.rows?.size ?: 0) + (backup?.rows?.size ?: 0)
+        if (totalRows >= NativeVaultLogic.MIN_NATIVE_ROWS) {
+            NativeVaultLogic.load(
+                primary?.rows.orEmpty(), backup?.rows.orEmpty(),
+                primary != null, backup != null, backupPresent,
+            )?.let { plan ->
+                when {
+                    plan.status == 0 && primary != null ->
+                        return LoadedIndex(primary.rows, primary.digest, plan.keep)
+                    plan.status == 1 && primary != null ->
+                        return LoadedIndex(primary.rows, primary.digest, null)
+                    plan.status == 2 && backup != null ->
+                        return LoadedIndex(backup.rows, null, null)
+                    plan.status == 3 && primary == null && backup == null ->
+                        throw VaultDamagedException()
+                }
+            }
+        }
         if (primary != null) {
             val keep = if (backup != null || !backupIndex.exists() && !FsUtil.isSymlink(backupIndex))
                 (primary.rows + backup?.rows.orEmpty()).mapNotNullTo(HashSet()) { it.blob } else null
@@ -560,7 +714,21 @@ class VaultStore(
 
     private fun collectGarbage(keep: Set<String>) {
         if (!blobDir.isDirectory || FsUtil.isSymlink(blobDir)) return
-        blobDir.listFiles()?.forEach { f ->
+        val files = blobDir.listFiles()?.toList().orEmpty()
+        if (files.size >= NativeVaultLogic.MIN_NATIVE_NAMES) {
+            // Deletable-name decision in Rust (op 107) against the keep set
+            // expressed as synthetic rows; isFile/symlink rechecked here.
+            val keepRows = keep.map { VaultEntry("/$it", blob = it) }
+            NativeVaultLogic.garbage(keepRows, files.map { it.name }, inFlightBlobs)
+                ?.let { deletable ->
+                    deletable.forEach { i ->
+                        val f = files[i]
+                        if (f.isFile && !FsUtil.isSymlink(f)) f.delete()
+                    }
+                    return
+                }
+        }
+        files.forEach { f ->
             val name = f.name
             if (Hex.isBlobName(name) && name !in keep && name !in inFlightBlobs &&
                 f.isFile && !FsUtil.isSymlink(f)) f.delete()
