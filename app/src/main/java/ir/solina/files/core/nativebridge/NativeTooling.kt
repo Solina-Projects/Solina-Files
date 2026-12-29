@@ -64,6 +64,12 @@ internal object NativeTooling {
     const val SMALI_READABLE = 76
     const val PDF_DOCUMENT_LAYOUT = 77
     const val PDF_PREPARE_TEXT = 78
+    const val BOOKMARKS = 96
+    const val MOUNTS = 97
+    const val RENAME_EXPAND = 98
+    const val ACTION_LAYOUT = 99
+    const val HEX_FORMATS = 100
+    const val SMALI_PATCH = 101
     const val XML_ESCAPE = 3
     const val XML_UNESCAPE = 4
     const val SMALI_UNESCAPE = 5
