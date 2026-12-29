@@ -222,12 +222,49 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
     }
 
     private fun streamLength(dataStart: Long, declared: Long?): Long {
+        // Native decision (op 104) only where the work is: large
+        // declared streams, or a missing/invalid length that forces an
+        // endstream scan. Small valid streams stay on the JVM checks.
+        if (native && NativeTooling.enabled && (declared == null || declared < 0 || declared >= 65_536)) {
+            nativeStreamLength(dataStart, declared)?.let { return it }
+        }
         if (declared != null && declared >= 0 && dataStart <= source.size && declared <= source.size - dataStart && endstreamAt(dataStart + declared)) return declared
         val found = findEndstream(dataStart) ?: return (declared ?: 0).coerceIn(0, source.size - dataStart)
         var end = found
         if (end > dataStart && byteAt(end - 1) == 10) end--
         if (end > dataStart && byteAt(end - 1) == 13) end--
         return end - dataStart
+    }
+
+    private fun nativeStreamLength(dataStart: Long, declared: Long?): Long? {
+        val inRange = declared != null && declared >= 0 && dataStart <= source.size &&
+            declared <= source.size - dataStart
+        val head = if (inRange) source.readFully(dataStart + declared!!, 32) else ByteArray(0)
+        // The Rust side requires the exact head Kotlin would inspect;
+        // a short read at EOF is fine, a longer one is not.
+        if (inRange && head.size.toLong() != minOf(32L, source.size - (dataStart + declared!!))) return null
+        fun call(foundState: Int, found: Long, before: Int, twoBefore: Int): Pair<Long, Int>? {
+            val data = ByteArray(52 + head.size)
+            val buffer = NativeTooling.packet(data)
+            buffer.putLong(dataStart).putLong(declared ?: 0).putLong(source.size).putLong(found)
+            buffer.putInt(if (declared != null) 1 else 0).putInt(foundState).putInt(head.size)
+            buffer.putInt(before).putInt(twoBefore)
+            buffer.put(head)
+            val raw = NativeTooling.bytes(NativeTooling.PDF_DOC_LOGIC, data, 2) ?: return null
+            if (raw.size != 12) return null
+            val result = NativeTooling.packet(raw)
+            val length = result.long
+            val status = result.int
+            if (status !in 0..1 || (status == 0 && length < 0)) return null
+            return length to status
+        }
+        val first = call(0, 0, -1, -1) ?: return null
+        if (first.second == 0) return first.first
+        val found = findEndstream(dataStart)
+            ?: return call(2, 0, -1, -1)?.takeIf { it.second == 0 }?.first
+        val before = if (found > dataStart) byteAt(found - 1) else -1
+        val twoBefore = if (before == 10 && found - 1 > dataStart) byteAt(found - 2) else -1
+        return call(1, found, before, twoBefore)?.takeIf { it.second == 0 }?.first
     }
 
     private fun byteAt(position: Long): Int {
@@ -299,21 +336,126 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
     private fun readXref() {
         var offset: Long? = findStartXref() ?: throw PdfException("No startxref")
         val seen = HashSet<Long>()
-        var first = true
+        // Sections are read in the original order (entry insertion and
+        // XRefStm side reads unchanged); only the trailer merge is
+        // deferred so it can run as one native plan (op 104). Nothing
+        // in section reading consults the trailer.
+        val sections = ArrayList<PdfDictionary>()
         while (offset != null && offset in 0 until source.size && seen.add(offset)) {
             val section = readXrefSection(offset)
-            if (first) {
-                trailer = section
-                first = false
-            } else {
-                for ((k, v) in section.entries) if (k != "Prev" && k != "XRefStm" && trailer[k] == null) trailer[k] = v
-            }
+            sections += section
             (section["XRefStm"] as? PdfNumber)?.long?.let { stm -> if (seen.add(stm)) runCatching { readXrefStream(stm) } }
             offset = (section["Prev"] as? PdfNumber)?.long
         }
-        if (first) throw PdfException("No cross-reference table")
+        if (sections.isEmpty()) throw PdfException("No cross-reference table")
+        trailer = sections[0]
+        val totalKeys = sections.sumOf { it.entries.size }
+        val planned = native && NativeTooling.enabled && (totalKeys >= 32 || sections.size >= 4) &&
+            nativeXrefMerge(sections)
+        if (!planned) {
+            for (section in sections.drop(1)) {
+                for ((k, v) in section.entries) if (k != "Prev" && k != "XRefStm" && trailer[k] == null) trailer[k] = v
+            }
+        }
         trailer.remove("Prev")
         trailer.remove("XRefStm")
+    }
+
+    /** Applies the op-104 merge plan; false means use the JVM merge. */
+    private fun nativeXrefMerge(sections: List<PdfDictionary>): Boolean {
+        val keyLists = sections.map { it.entries.keys.toList() }
+        val data = keyListsPacket(keyLists) ?: return false
+        val raw = NativeTooling.bytes(NativeTooling.PDF_DOC_LOGIC, data, 3) ?: return false
+        if (raw.size < 4 || (raw.size - 4) % 8 != 0) return false
+        val result = NativeTooling.packet(raw)
+        val count = result.int
+        if (count < 0 || raw.size != 4 + count * 8) return false
+        // Validate the whole plan before applying any of it.
+        val records = List(count) { result.int to result.int }
+        for ((section, index) in records) {
+            if (section !in 1 until sections.size || index !in keyLists[section].indices) return false
+        }
+        for ((section, index) in records) {
+            val key = keyLists[section][index]
+            trailer[key] = sections[section][key]!!
+        }
+        return true
+    }
+
+    /** Key lists as u32 counts + UTF-16LE units; null past Rust caps. */
+    private fun keyListsPacket(keyLists: List<List<String>>): ByteArray? {
+        if (keyLists.size > 4096) return null
+        var size = 4
+        var keys = 0
+        var units = 0
+        for (list in keyLists) {
+            size += 4
+            for (key in list) {
+                if (key.length > 1024) return null
+                keys++
+                units += key.length
+                if (keys > 262_144 || units > 2_000_000) return null
+                size += 4 + key.length * 2
+            }
+        }
+        val data = ByteArray(size)
+        val buffer = NativeTooling.packet(data)
+        buffer.putInt(keyLists.size)
+        for (list in keyLists) {
+            buffer.putInt(list.size)
+            for (key in list) {
+                buffer.putInt(key.length)
+                buffer.asCharBuffer().put(key)
+                buffer.position(buffer.position() + key.length * 2)
+            }
+        }
+        return data
+    }
+
+    /** Applies the op-104 repair merge plan; false means JVM merge. */
+    private fun nativeRepairMerge(
+        trailerDicts: List<PdfDictionary>,
+        xrefOccurrences: List<Pair<String, PdfObject>>,
+        repairedTrailer: PdfDictionary,
+    ): Boolean {
+        val keyLists = trailerDicts.map { it.entries.keys.toList() }
+        val head = keyListsPacket(keyLists) ?: return false
+        var size = head.size + 4
+        for ((key, _) in xrefOccurrences) size += 4 + key.length * 2
+        val data = ByteArray(size)
+        head.copyInto(data)
+        val buffer = NativeTooling.packet(data)
+        buffer.position(head.size)
+        buffer.putInt(xrefOccurrences.size)
+        for ((key, _) in xrefOccurrences) {
+            buffer.putInt(key.length)
+            buffer.asCharBuffer().put(key)
+            buffer.position(buffer.position() + key.length * 2)
+        }
+        val raw = NativeTooling.bytes(NativeTooling.PDF_DOC_LOGIC, data, 4) ?: return false
+        if (raw.size < 4 || (raw.size - 4) % 12 != 0) return false
+        val result = NativeTooling.packet(raw)
+        val count = result.int
+        if (count < 0 || raw.size != 4 + count * 12) return false
+        val records = List(count) { Triple(result.int, result.int, result.int) }
+        for ((kind, index, keyIndex) in records) {
+            val valid = when (kind) {
+                0 -> index in trailerDicts.indices && keyIndex in keyLists[index].indices
+                1 -> index in xrefOccurrences.indices && keyIndex == 0
+                else -> false
+            }
+            if (!valid) return false
+        }
+        for ((kind, index, keyIndex) in records) {
+            if (kind == 0) {
+                val key = keyLists[index][keyIndex]
+                repairedTrailer[key] = trailerDicts[index][key]!!
+            } else {
+                val (key, value) = xrefOccurrences[index]
+                repairedTrailer.entries.putIfAbsent(key, value)
+            }
+        }
+        return true
     }
 
     private fun findStartXref(): Long? {
@@ -471,22 +613,37 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
             if (data.size < chunk + overlap) break
             base += chunk
         }
-        val repairedTrailer = PdfDictionary()
+        // Trailer dictionaries and XRef-stream key occurrences are
+        // collected in the original visit order, then merged in one
+        // plan (op 104) or inline below. Object loading in the streams
+        // loop does not consult the trailer, and security setup still
+        // runs after the merge, as before.
+        val trailerDicts = ArrayList<PdfDictionary>()
         for (position in trailers) {
             val lexer = lexerAt(position + "trailer".length)
             val dict = runCatching { lexer.readObject() as? PdfDictionary }.getOrNull() ?: continue
-            for ((k, v) in dict.entries) repairedTrailer[k] = v
+            trailerDicts += dict
         }
         val streams = entries.filterValues { it is Entry.InFile }.keys.sorted()
         val packed = ArrayList<Int>()
+        val xrefOccurrences = ArrayList<Pair<String, PdfObject>>()
         for (number in streams) {
             val stream = runCatching { getObject(number) }.getOrNull() as? PdfStream ?: continue
             when (stream.dictionary.name("Type")) {
                 "ObjStm" -> packed += number
                 "XRef" -> for (key in listOf("Root", "Info", "ID", "Encrypt")) {
-                    stream.dictionary[key]?.let { repairedTrailer.entries.putIfAbsent(key, it) }
+                    stream.dictionary[key]?.let { xrefOccurrences += key to it }
                 }
             }
+        }
+        val repairedTrailer = PdfDictionary()
+        val totalKeys = trailerDicts.sumOf { it.entries.size } + xrefOccurrences.size
+        val planned = if (native && NativeTooling.enabled && totalKeys >= 64) {
+            nativeRepairMerge(trailerDicts, xrefOccurrences, repairedTrailer)
+        } else false
+        if (!planned) {
+            for (dict in trailerDicts) for ((k, v) in dict.entries) repairedTrailer[k] = v
+            for ((key, value) in xrefOccurrences) repairedTrailer.entries.putIfAbsent(key, value)
         }
         trailer = repairedTrailer
         if (security == null && repairedTrailer["Encrypt"] != null) setupSecurity()
@@ -524,15 +681,32 @@ class PdfFile private constructor(private val source: PdfSource, val version: St
 
     companion object {
 
-        fun header(source: PdfSource): String? {
-            val head = String(source.readFully(0, minOf(source.size, 1024L).toInt()), Charsets.ISO_8859_1)
+        fun header(source: PdfSource, native: Boolean = true): String? {
+            val headBytes = source.readFully(0, minOf(source.size, 1024L).toInt())
+            if (native && NativeTooling.enabled && headBytes.size >= 128) {
+                nativeHeader(headBytes)?.let { return it }
+            }
+            val head = String(headBytes, Charsets.ISO_8859_1)
             val i = head.indexOf("%PDF-")
             if (i < 0) return null
             return Regex("^\\d\\.\\d").find(head.substring(i + 5))?.value ?: "1.4"
         }
 
+        /**
+         * Version string from the native scan, or null to fall back to
+         * the JVM scan (which also yields null for a non-PDF head, so
+         * the "not found" native result needs no separate signal).
+         */
+        private fun nativeHeader(headBytes: ByteArray): String? {
+            val raw = NativeTooling.bytes(NativeTooling.PDF_DOC_LOGIC, headBytes, 1) ?: return null
+            if (raw.size != 5 || raw[0].toInt() != 1 || raw[1].toInt() != 3 ||
+                raw[2].toInt() !in '0'.code..'9'.code || raw[3].toInt() != '.'.code ||
+                raw[4].toInt() !in '0'.code..'9'.code) return null
+            return String(raw, 2, 3, Charsets.ISO_8859_1)
+        }
+
         fun open(source: PdfSource, password: String = "", native: Boolean = true): PdfFile {
-            val version = header(source) ?: throw PdfException(tr(R.string.pdf_error_not_pdf))
+            val version = header(source, native) ?: throw PdfException(tr(R.string.pdf_error_not_pdf))
             val file = PdfFile(source, version, password, native)
             val read = try {
                 file.readXref()
