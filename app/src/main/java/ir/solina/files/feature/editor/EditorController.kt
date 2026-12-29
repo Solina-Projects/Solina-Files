@@ -54,6 +54,9 @@ class EditorController {
 
     var onEdited: () -> Unit = {}
 
+    /** Last query handed to [search]; replace-all planning needs it. */
+    private var lastQuery: SearchQuery? = null
+
     fun attach(view: CodeEditor) {
         editor = view
         view.subscribeAlways<ContentChangeEvent> { e ->
@@ -137,8 +140,16 @@ class EditorController {
         if (now != at.text) return false
         val start = content.getCharIndex(at.startLine, at.startColumn)
         content.replace(at.startLine, at.startColumn, at.endLine, at.endColumn, replacement)
-        val end = content.indexer.getCharPosition(start + replacement.length)
-        e.setSelectionRegion(at.startLine, at.startColumn, end.line, end.column)
+        // EditorLogic computes the end position for LF text (native op 105
+        // for large replacements); CR text keeps Sora's indexer, whose
+        // separator handling this does not second-guess.
+        val (endLine, endColumn) = if ('\r' in replacement) {
+            content.indexer.getCharPosition(start + replacement.length)
+                .let { it.line to it.column }
+        } else {
+            EditorLogic.endPosition(at.startLine, at.startColumn, replacement)
+        }
+        e.setSelectionRegion(at.startLine, at.startColumn, endLine, endColumn)
         return true
     }
 
@@ -150,6 +161,18 @@ class EditorController {
         val b = end.coerceIn(a, count)
         if (b > a) e.setSelectionRegion(l, a, l, b, true) else e.setSelection(l, a, true)
         e.ensurePositionVisible(l, a)
+    }
+
+    /** Selects the word under the cursor; false when there is none. */
+    fun selectWordAtCursor(): Boolean {
+        val e = editor ?: return false
+        val cursor = e.cursor
+        val line = cursor.leftLine
+        val text = e.text.getLineString(line)
+        val (start, end) = EditorLogic.wordRange(text, cursor.leftColumn)
+        if (end <= start) return false
+        e.setSelectionRegion(line, start, line, end, true)
+        return true
     }
 
     fun lineText(line: Int): String? {
@@ -171,6 +194,7 @@ class EditorController {
             stopSearch()
             return null
         }
+        lastQuery = query
         val type = when {
             query.regex -> EditorSearcher.SearchOptions.TYPE_REGULAR_EXPRESSION
             query.wholeWord -> EditorSearcher.SearchOptions.TYPE_WHOLE_WORD
@@ -181,6 +205,16 @@ class EditorController {
         }
         return try {
             e.searcher.search(query.text, EditorSearcher.SearchOptions(type, !query.matchCase))
+            // Sora searches asynchronously; for a large document, plan the
+            // matches natively (op 105) so the count shows immediately.
+            // PublishSearchResultEvent then overwrites it with Sora's own
+            // count, so any semantic difference is only transient. Whole-word
+            // is excluded: its boundary definition is Sora's to own.
+            if (!query.regex && !query.wholeWord && length() >= EditorLogic.NATIVE_MIN_UNITS) {
+                matchCount = EditorLogic.find(
+                    text(), query.text, query.matchCase, wholeWord = false,
+                ).size
+            }
             null
         } catch (ex: Exception) {
             ex.message ?: tr(R.string.editor_invalid_search)
@@ -188,6 +222,7 @@ class EditorController {
     }
 
     fun stopSearch() {
+        lastQuery = null
         editor?.searcher?.stopSearch()
         matchCount = 0
         matchIndex = -1
@@ -202,7 +237,45 @@ class EditorController {
     }
 
     fun replaceAll(replacement: String, onDone: () -> Unit = {}) {
-        val s = editor?.searcher?.takeIf { it.hasQuery() } ?: return
+        val e = editor ?: return
+        val s = e.searcher.takeIf { it.hasQuery() } ?: return
+        // Fast path for large documents: build the replaced document with
+        // EditorLogic (native op 105) and apply it as a single content
+        // replacement, but only when the plan's match count agrees with
+        // Sora's own count and neither side involves CR or a multi-line
+        // pattern/replacement, whose separator handling is Sora's. Any
+        // disagreement falls through to Sora's replaceAll unchanged.
+        val query = lastQuery
+        if (e.isEditable && query != null && !query.regex &&
+            length() >= EditorLogic.NATIVE_MIN_UNITS &&
+            '\r' !in replacement && '\n' !in replacement &&
+            '\r' !in query.text && '\n' !in query.text
+        ) {
+            val current = text()
+            val plan = if ('\r' !in current) {
+                EditorLogic.replaceAll(
+                    current, query.text, replacement, query.matchCase, query.wholeWord,
+                )
+            } else {
+                null
+            }
+            val soraCount = runCatching { s.matchedPositionCount }.getOrDefault(-1)
+            if (plan != null && plan.count > 0 && plan.count == soraCount) {
+                val content = e.text
+                val lastLine = content.lineCount - 1
+                content.replace(
+                    0, 0, lastLine, content.getColumnCount(lastLine), plan.text,
+                )
+                val (from, to) = EditorLogic.mapOffsets(
+                    plan.text, intArrayOf(plan.firstStart, plan.lastEnd),
+                )
+                e.setSelectionRegion(from.first, from.second, to.first, to.second, true)
+                search(query) // refresh highlights/count on the new text
+                refreshUndo()
+                onDone()
+                return
+            }
+        }
         s.replaceAll(replacement) { onDone() }
     }
 
