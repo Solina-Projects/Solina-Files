@@ -75,23 +75,62 @@ object VaultTransfers {
         send(OpProgress.Finished(ok, failed, skipped, created))
     }.flowOn(Dispatchers.IO)
 
+    private class RestorePlan(
+        val top: String,
+        val files: List<Pair<VaultEntry, File>>,
+        val totalBytes: Long,
+        val totalFiles: Int,
+        val emptyDirs: Set<String>?,
+        val deleteDirs: List<VaultEntry>?,
+    )
+
     fun restore(paths: List<String>, store: VaultStore, fallback: File, conflict: Conflict): Flow<OpProgress> = channelFlow {
+        // Whole-tree restore planning in Rust (op 107) for larger vaults:
+        // length ordering, origin/fallback targets, empty-folder and
+        // folder-deletion order, totals. Conflict handling and I/O below
+        // stay in Kotlin; any null plan uses the original planning.
+        val snapshot = runCatching { store.snapshotEntries() }.getOrNull()
+            ?.takeIf { it.size >= NativeVaultLogic.MIN_NATIVE_ROWS }
         val plans = paths.map { p ->
             val top = RemotePaths.normalize(p)
-            val base = RemotePaths.parent(top)
-            top to store.tree(top).sortedBy { it.path.length }.map { e ->
-                val relative = if (base == "/") e.path.removePrefix("/") else e.path.removePrefix("$base/")
-                e to (e.origin?.let(::File) ?: File(fallback, relative))
+            val native = snapshot?.let {
+                NativeVaultLogic.restore(it, p, fallback.path)
+                    ?.takeIf { plan -> plan.status == 0 && plan.top == top }
+            }
+            if (native != null && snapshot != null) {
+                RestorePlan(
+                    top,
+                    native.items.map { item -> snapshot[item.index] to File(item.wanted) },
+                    native.totalBytes,
+                    native.totalFiles,
+                    native.items.filter { it.emptyDir }
+                        .mapTo(HashSet()) { snapshot[it.index].path },
+                    native.deleteDirs.map { snapshot[it] },
+                )
+            } else {
+                val base = RemotePaths.parent(top)
+                val files = store.tree(top).sortedBy { it.path.length }.map { e ->
+                    val relative = if (base == "/") e.path.removePrefix("/") else e.path.removePrefix("$base/")
+                    e to (e.origin?.let(::File) ?: File(fallback, relative))
+                }
+                RestorePlan(
+                    top, files,
+                    files.sumOf { it.first.size },
+                    files.count { !it.first.dir },
+                    null, null,
+                )
             }
         }
-        val totalBytes = plans.sumOf { (_, files) -> files.sumOf { it.first.size } }
-        val totalFiles = plans.sumOf { (_, files) -> files.count { !it.first.dir } }
+        val totalBytes = plans.sumOf { it.totalBytes }
+        val totalFiles = plans.sumOf { it.totalFiles }
         val progress = Progress(totalBytes, totalFiles) { trySend(it) }
         var ok = 0
         val failed = ArrayList<String>()
         val skipped = ArrayList<String>()
         val created = ArrayList<String>()
-        for ((top, files) in plans) {
+        for (plan in plans) {
+            val top = plan.top
+            val files = plan.files
             ensureActive()
             var clean = true
             for ((entry, wanted) in files) {
@@ -99,9 +138,10 @@ object VaultTransfers {
                 val name = RemotePaths.name(entry.path)
                 try {
                     if (entry.dir) {
-                        if (files.none { (child, _) -> child.path.startsWith(entry.path.trimEnd('/') + "/") } &&
-                            !wanted.isDirectory && !wanted.mkdirs()
-                        ) throw IOException(wanted.path)
+                        val empty = plan.emptyDirs?.contains(entry.path)
+                            ?: files.none { (child, _) -> child.path.startsWith(entry.path.trimEnd('/') + "/") }
+                        if (empty && !wanted.isDirectory && !wanted.mkdirs())
+                            throw IOException(wanted.path)
                         continue
                     }
                     val target = localTarget(wanted, conflict)
@@ -129,8 +169,11 @@ object VaultTransfers {
             }
             if (clean) {
                 try {
-                    for ((entry, _) in files.asReversed()) {
-                        if (entry.dir && entry.path != "/") store.delete(entry.path, recursive = false)
+                    val dirs = plan.deleteDirs
+                        ?: files.asReversed().map { it.first }
+                            .filter { it.dir && it.path != "/" }
+                    for (entry in dirs) {
+                        store.delete(entry.path, recursive = false)
                     }
                     ok++
                 } catch (e: IOException) {
@@ -153,7 +196,11 @@ object VaultTransfers {
             if (store.stat(target)?.dir != true) store.mkdir(target, origin = src.absolutePath)
             val children = src.listFiles() ?: throw IOException(tr(R.string.vault_err_read, src.name))
             var clean = true
-            for (child in children.sortedBy { it.name }) {
+            val ordered = if (children.size >= NativeVaultLogic.MIN_NATIVE_NAMES) {
+                NativeVaultLogic.sortNames(children.map { it.name })
+                    ?.map { children[it] }
+            } else null
+            for (child in ordered ?: children.sortedBy { it.name }) {
                 if (LocalFileAccess.isSymlink(child)) {
                     clean = false
                     continue
@@ -171,6 +218,22 @@ object VaultTransfers {
     }
 
     private fun target(store: VaultStore, dir: String, name: String, isDirectory: Boolean, conflict: Conflict): String? {
+        val snapshot = runCatching { store.snapshotEntries() }.getOrNull()
+            ?.takeIf { it.size >= NativeVaultLogic.MIN_NATIVE_ROWS }
+        if (snapshot != null) {
+            val conflictCode = when (conflict) {
+                Conflict.SKIP -> 0
+                Conflict.OVERWRITE -> 1
+                Conflict.KEEP_BOTH -> 2
+            }
+            NativeVaultLogic.importTarget(snapshot, dir, name, isDirectory, conflictCode)
+                ?.let { plan ->
+                    // Status 1 (missing dir) falls through so store.list
+                    // throws the original exception.
+                    if (plan.status == 0) return plan.target
+                    if (plan.status == 2) return null
+                }
+        }
         val taken = store.list(dir).mapTo(HashSet()) { RemotePaths.name(it.path) }
         if (name !in taken) return RemotePaths.join(dir, name)
         return when (conflict) {
