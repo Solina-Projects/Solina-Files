@@ -79,6 +79,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.solina.files.R
+import ir.solina.files.core.nativebridge.NativeSettingsRemote
 import ir.solina.files.core.remote.RemoteConnection
 import ir.solina.files.core.remote.RemoteEntry
 import ir.solina.files.core.remote.RemotePaths
@@ -304,7 +305,14 @@ fun RemoteScreen(
             properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text(stringResource(R.string.remote_upload_title)) },
             text = {
-                val names = pending.joinToString("\n") { "• " + RemotePaths.name(it.remotePath) }
+                val batchNames = NativeSettingsRemote.remotePaths(
+                    pending.map { NativeSettingsRemote.PathOp(1, it.remotePath) },
+                )?.map { it.strings.singleOrNull() }
+                val names = if (batchNames != null && batchNames.all { it != null }) {
+                    batchNames.joinToString("\n") { "• " + it }
+                } else {
+                    pending.joinToString("\n") { "• " + RemotePaths.name(it.remotePath) }
+                }
                 val server = ui.session?.connection?.name ?: stringResource(R.string.remote_the_server)
                 Text(
                     if (pending.size == 1) {
@@ -507,9 +515,15 @@ private fun ConnectionEditorDialog(
                         FilterChip(
                             selected = protocol == p,
                             onClick = {
-                                val wasDefault = port == protocol.defaultPort.toString()
-                                protocol = p
-                                if (wasDefault) port = p.defaultPort.toString()
+                                val switched = NativeSettingsRemote.portSwitch(protocol.ordinal, p.ordinal, port)
+                                if (switched != null) {
+                                    protocol = p
+                                    port = switched
+                                } else {
+                                    val wasDefault = port == protocol.defaultPort.toString()
+                                    protocol = p
+                                    if (wasDefault) port = p.defaultPort.toString()
+                                }
                             },
                             label = { Text(if (p == RemoteProtocol.WEBDAVS) "WebDAVS" else if (p == RemoteProtocol.WEBDAV) "WebDAV" else p.name) },
                         )
@@ -522,7 +536,7 @@ private fun ConnectionEditorDialog(
                 OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.common_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("storage-name"))
                 OutlinedTextField(host, { host = it }, label = { Text(stringResource(R.string.remote_host)) }, singleLine = true, textStyle = ltr, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
-                    port, { port = it.filter(Char::isDigit).take(5) },
+                    port, { port = NativeSettingsRemote.portFilter(it) ?: it.filter(Char::isDigit).take(5) },
                     label = { Text(stringResource(R.string.remote_port)) }, singleLine = true, textStyle = ltr,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
                 )
@@ -570,20 +584,49 @@ private fun ConnectionEditorDialog(
             TextButton(
                 enabled = host.isNotBlank(),
                 onClick = {
+                    val plan = NativeSettingsRemote.connectionPlan(
+                        protocol = protocol.ordinal,
+                        anonymous = anonymous,
+                        hasExisting = existing != null,
+                        existingProtocol = existing?.protocol?.ordinal ?: 0,
+                        existingPort = existing?.port ?: 0,
+                        name = name,
+                        host = host,
+                        portText = port,
+                        folder = folder,
+                        username = username,
+                        existingHost = existing?.host ?: "",
+                    )
                     onSave(
-                        RemoteConnection(
-                            id = existing?.id ?: "",
-                            name = name.ifBlank { host },
-                            protocol = protocol,
-                            host = host.trim(),
-                            port = port.toIntOrNull() ?: protocol.defaultPort,
-                            username = username.trim(),
-                            password = password,
-                            anonymous = anonymous,
-                            savePassword = savePassword,
-                            initialPath = RemotePaths.normalize(folder.ifBlank { "/" }),
-                            hostKey = existing?.hostKey?.takeIf { existing.host == host.trim() && existing.port == (port.toIntOrNull() ?: protocol.defaultPort) && existing.protocol == protocol }.orEmpty(),
-                        ),
+                        if (plan != null) {
+                            RemoteConnection(
+                                id = existing?.id ?: "",
+                                name = plan.name,
+                                protocol = protocol,
+                                host = plan.host,
+                                port = plan.port,
+                                username = plan.username,
+                                password = password,
+                                anonymous = anonymous,
+                                savePassword = savePassword,
+                                initialPath = plan.initialPath,
+                                hostKey = if (plan.keepHostKey) existing?.hostKey.orEmpty() else "",
+                            )
+                        } else {
+                            RemoteConnection(
+                                id = existing?.id ?: "",
+                                name = name.ifBlank { host },
+                                protocol = protocol,
+                                host = host.trim(),
+                                port = port.toIntOrNull() ?: protocol.defaultPort,
+                                username = username.trim(),
+                                password = password,
+                                anonymous = anonymous,
+                                savePassword = savePassword,
+                                initialPath = RemotePaths.normalize(folder.ifBlank { "/" }),
+                                hostKey = existing?.hostKey?.takeIf { existing.host == host.trim() && existing.port == (port.toIntOrNull() ?: protocol.defaultPort) && existing.protocol == protocol }.orEmpty(),
+                            )
+                        },
                     )
                 },
             ) { Text(stringResource(R.string.common_save)) }
