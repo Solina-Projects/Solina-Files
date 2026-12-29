@@ -24,7 +24,15 @@ class DexIndex private constructor(
     private val defs: Map<String, ClassDef>,
 ) {
 
-    val classes: List<DexClass> = DexOrder.sorted(defs.keys.map { DexClass(it) }) { it.fqcn }
+    val classes: List<DexClass> = run {
+        val types = defs.keys.toList()
+        val names = DexLogicNative.descriptors(types)
+        if (names != null) {
+            DexOrder.sorted(types.indices.toList()) { names[it].fqcn }.map { DexClass(types[it]) }
+        } else {
+            DexOrder.sorted(types.map { DexClass(it) }) { it.fqcn }
+        }
+    }
 
     val size: Int get() = defs.size
 
