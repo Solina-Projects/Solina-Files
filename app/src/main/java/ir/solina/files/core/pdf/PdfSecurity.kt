@@ -2,6 +2,7 @@ package ir.solina.files.core.pdf
 
 import ir.solina.files.R
 import ir.solina.files.core.i18n.tr
+import ir.solina.files.core.nativebridge.NativeTooling
 import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
@@ -184,6 +185,16 @@ class PdfSecurity private constructor(
         }
 
         fun rc4(key: ByteArray, data: ByteArray): ByteArray {
+            // Native RC4 (hex-formats engine, toolBytes op 100, mode 20):
+            // packet is key || data with the key length as the second arg.
+            // Null falls back to the Kotlin loop below (also for empty keys,
+            // where the Kotlin code divides by key.size).
+            if (data.size >= 4096 && key.size in 1..1024) {
+                val packet = ByteArray(key.size + data.size)
+                System.arraycopy(key, 0, packet, 0, key.size)
+                System.arraycopy(data, 0, packet, key.size, data.size)
+                NativeTooling.bytes(NativeTooling.HEX_FORMATS, packet, 20, key.size)?.let { return it }
+            }
             val s = IntArray(256) { it }
             var j = 0
             for (i in 0 until 256) {
