@@ -2,6 +2,8 @@ package ir.solina.files.core.dex
 
 import com.android.tools.smali.dexlib2.DexFileFactory
 import com.android.tools.smali.dexlib2.Opcodes
+import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
+import com.android.tools.smali.dexlib2.iface.ClassDef
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
@@ -45,47 +47,60 @@ object DexBatch {
         workDir.mkdirs()
         log.step(tr(R.string.b2_batch_step_scan))
         val bareDex = input.name.lowercase().endsWith(".dex")
-        val rewritten = ArrayList<String>()
-        val deleted = ArrayList<DexClass>()
+        // Load every entry first so the hit/kept/deleted decision is one
+        // batch (op 106); the Kotlin computation below is the fallback.
+        val entries = ArrayList<Triple<String, DexBackedDexFile, List<ClassDef>>>()
         if (bareDex) {
             val dex = DexFileFactory.loadDexFile(input, null)
-            val present = dex.classes.map { it.type }.toSet()
-            val hit = types.intersect(present)
-            if (hit.isEmpty()) throw IOException(tr(R.string.b2_batch_none_found))
-            log.step(tr(R.string.b2_batch_step_delete))
-            val kept = dex.classes.filter { it.type !in hit }
-            log.info(tr(R.string.b2_batch_deleted, BuildRun.number(hit.size)))
-            log.step(tr(R.string.b2_batch_step_fixup))
-            val out = File(workDir, "out.dex")
-            DexFileFactory.writeDexFile(out.absolutePath, ImmutableDexFile(Opcodes.forApi(DexIndex.apiOf(dex)), kept))
-            log.step(tr(R.string.b2_batch_step_write))
-            out.copyTo(input, overwrite = true)
-            out.delete()
-            log.info(tr(R.string.b2_batch_checksum))
-            rewritten += input.name
-            deleted += hit.map { DexClass(it) }.sortedBy { it.fqcn }
+            entries += Triple(input.name, dex, dex.classes.toList())
         } else {
             val container = DexFileFactory.loadDexContainer(input, null)
             for (entryName in container.dexEntryNames) {
                 val dex = container.getEntry(entryName)?.dexFile ?: continue
-                val present = dex.classes.map { it.type }.toSet()
-                val hit = types.intersect(present)
-                if (hit.isEmpty()) continue
-                log.step(tr(R.string.b2_batch_step_delete))
-                val kept = dex.classes.filter { it.type !in hit }
-                log.info("$entryName · ${tr(R.string.b2_batch_deleted, BuildRun.number(hit.size))}")
-                log.step(tr(R.string.b2_batch_step_fixup))
-                val out = File(workDir, "entry-${rewritten.size}.dex")
-                DexFileFactory.writeDexFile(out.absolutePath, ImmutableDexFile(Opcodes.forApi(DexIndex.apiOf(dex)), kept))
-                log.step(tr(R.string.b2_batch_step_write))
-                ZipEditor.put(input, entryName, out)
-                out.delete()
-                log.info(tr(R.string.b2_batch_checksum))
-                rewritten += entryName
-                deleted += hit.map { DexClass(it) }.sortedBy { it.fqcn }
+                entries += Triple(entryName, dex, dex.classes.toList())
             }
-            if (rewritten.isEmpty()) throw IOException(tr(R.string.b2_batch_none_found))
         }
+        val present = entries.map { (_, _, classes) -> classes.map { it.type } }
+        val partition = DexLogicNative.partition(types, present) ?: run {
+            val hits = present.map { entry -> entry.indices.filter { entry[it] in types } }
+            val kept = present.map { entry -> entry.indices.filter { entry[it] !in types } }
+            val deleted = ArrayList<String>()
+            for (entry in present) {
+                deleted += types.intersect(entry.toSet())
+                    .sortedBy { DexClass(it).fqcn }
+            }
+            DexLogicNative.Partition(
+                hits, kept,
+                deleted.sortedBy { DexClass(it).fqcn },
+                hits.indices.filter { hits[it].isNotEmpty() },
+            )
+        }
+        if (partition.rewritten.isEmpty()) throw IOException(tr(R.string.b2_batch_none_found))
+        val rewritten = ArrayList<String>()
+        for (e in partition.rewritten) {
+            val (entryName, dex, classes) = entries[e]
+            val hitCount = partition.hits[e].map { classes[it].type }.distinct().size
+            log.step(tr(R.string.b2_batch_step_delete))
+            val kept = partition.kept[e].map { classes[it] }
+            if (bareDex) {
+                log.info(tr(R.string.b2_batch_deleted, BuildRun.number(hitCount)))
+            } else {
+                log.info("$entryName · ${tr(R.string.b2_batch_deleted, BuildRun.number(hitCount))}")
+            }
+            log.step(tr(R.string.b2_batch_step_fixup))
+            val out = File(workDir, if (bareDex) "out.dex" else "entry-${rewritten.size}.dex")
+            DexFileFactory.writeDexFile(out.absolutePath, ImmutableDexFile(Opcodes.forApi(DexIndex.apiOf(dex)), kept))
+            log.step(tr(R.string.b2_batch_step_write))
+            if (bareDex) {
+                out.copyTo(input, overwrite = true)
+            } else {
+                ZipEditor.put(input, entryName, out)
+            }
+            out.delete()
+            log.info(tr(R.string.b2_batch_checksum))
+            rewritten += entryName
+        }
+        val deleted = partition.deleted.map { DexClass(it) }
         val index = DexIndex.load(input)
         val deletedTypes = deleted.map { it.type }.toSet()
         for (t in deletedTypes) {
@@ -93,7 +108,7 @@ object DexBatch {
         }
         val dangling = scanDangling(index, deletedTypes)
         return DexBatchReport(
-            deleted = deleted.sortedBy { it.fqcn },
+            deleted = deleted,
             remainingCount = index.size,
             dangling = dangling.take(MAX_DANGLING),
             danglingTotal = dangling.size,
@@ -102,9 +117,9 @@ object DexBatch {
     }
 
     private fun scanDangling(index: DexIndex, deletedTypes: Set<String>): List<DexDanglingRef> {
-        val out = ArrayList<DexDanglingRef>()
+        val refs = ArrayList<Triple<String, String, String>>()
         fun add(deleted: String, by: String, kind: String) {
-            if (deleted in deletedTypes) out += DexDanglingRef(DexClass(deleted).fqcn, DexClass(by).fqcn, kind)
+            refs += Triple(deleted, by, kind)
         }
         for (cls in index.classes) {
             val def = index.def(cls.type) ?: continue
@@ -125,6 +140,10 @@ object DexBatch {
                 }
             }
         }
-        return out.distinct()
+        DexLogicNative.dangling(deletedTypes, refs)?.let { return it }
+        return refs
+            .filter { it.first in deletedTypes }
+            .map { DexDanglingRef(DexClass(it.first).fqcn, DexClass(it.second).fqcn, it.third) }
+            .distinct()
     }
 }
