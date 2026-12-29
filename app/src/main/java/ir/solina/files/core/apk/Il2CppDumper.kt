@@ -1,9 +1,12 @@
 package ir.solina.files.core.apk
 
+import ir.solina.files.BuildConfig
 import ir.solina.files.R
 import ir.solina.files.core.build.BuildListener
 import ir.solina.files.core.fs.FsUtil
 import ir.solina.files.core.i18n.tr
+import ir.solina.files.core.nativebridge.NativeBridge
+import ir.solina.files.core.nativebridge.NativeTooling
 import ir.solina.files.core.util.Formatters
 import java.io.File
 import java.io.IOException
@@ -79,10 +82,21 @@ object Il2CppDumper {
             zip.getInputStream(entry).use { it.readBytes() }
         }
         log.info("${apk.name} · ${Formatters.size(bytes.size.toLong())}")
-        val metadata = try {
-            Il2CppMetadataParser.parse(bytes)
-        } catch (e: Il2CppMetadataException) {
-            throw IOException(tr(R.string.b1_il2cpp_failed, e.message ?: e.javaClass.simpleName), e)
+        // One-shot native parse+render when available; any null/exception
+        // falls back to the Kotlin parser, which reproduces exact errors.
+        val native = nativeDump(bytes, apk.name)
+        val metadata: Il2CppMetadata
+        val text: String
+        if (native != null) {
+            metadata = native.first
+            text = native.second
+        } else {
+            metadata = try {
+                Il2CppMetadataParser.parse(bytes)
+            } catch (e: Il2CppMetadataException) {
+                throw IOException(tr(R.string.b1_il2cpp_failed, e.message ?: e.javaClass.simpleName), e)
+            }
+            text = render(apk.name, metadata)
         }
         log.info(
             tr(
@@ -95,9 +109,57 @@ object Il2CppDumper {
         )
         outDir.mkdirs()
         val output = FsUtil.uniqueSibling(File(outDir, apk.nameWithoutExtension + "-il2cpp-dump.txt"), false)
-        output.writeText(render(apk.name, metadata), Charsets.UTF_8)
+        output.writeText(text, Charsets.UTF_8)
         log.info(tr(R.string.b1_il2cpp_output, output.name) + " · " + Formatters.size(output.length()))
         return DumpResult(output, metadata)
+    }
+
+    /**
+     * Native one-shot dump (native/src/il2cpp_dump.rs). Packet, little-endian:
+     * version code (240="24", 241="24.1", else 27/28/29), image/type/method/
+     * field/string-literal counts, text length in UTF-16 code units, then the
+     * rendered dump as UTF-16LE. Returns counts-only metadata (image entries
+     * are placeholders; only `images.size` is consumed by the UI) plus the
+     * rendered text, or null to use the Kotlin path.
+     */
+    private fun nativeDump(bytes: ByteArray, apkName: String): Pair<Il2CppMetadata, String>? {
+        if (!BuildConfig.NATIVE_TOOLING || bytes.size > 32 * 1024 * 1024) return null
+        val packet = try {
+            NativeBridge.tryIl2CppDump(bytes, apkName.toCharArray())
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        return try {
+            if (packet.size < 28 || packet.size > 64 * 1024 * 1024) return null
+            val p = NativeTooling.packet(packet)
+            val version = when (val code = p.int) {
+                240 -> "24"
+                241 -> "24.1"
+                27, 28, 29 -> code.toString()
+                else -> return null
+            }
+            val imageCount = p.int
+            val typeCount = p.int
+            val methodCount = p.int
+            val fieldCount = p.int
+            val stringLiteralCount = p.int
+            val textLength = p.int
+            val counts = intArrayOf(imageCount, typeCount, methodCount, fieldCount, stringLiteralCount)
+            if (counts.any { it < 0 || it > 500_000 }) return null
+            if (textLength < 0 || packet.size.toLong() != 28L + 2L * textLength) return null
+            val chars = CharArray(textLength) { p.char }
+            val metadata = Il2CppMetadata(
+                version = version,
+                images = List(imageCount) { Il2CppImageInfo("", "", emptyList()) },
+                typeCount = typeCount,
+                methodCount = methodCount,
+                fieldCount = fieldCount,
+                stringLiteralCount = stringLiteralCount,
+            )
+            metadata to String(chars)
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     fun render(apkName: String, metadata: Il2CppMetadata): String = buildString {
