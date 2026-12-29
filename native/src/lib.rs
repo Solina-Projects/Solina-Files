@@ -83,6 +83,13 @@ mod image_geometry;
 mod json_tool;
 mod il2cpp;
 mod payload;
+mod bookmarks;
+mod mounts;
+mod rename_expand;
+mod action_layout;
+mod hex_formats;
+mod smali_patch;
+mod il2cpp_dump;
 
 use jni::objects::{JByteArray, JFloatArray, JIntArray, JLongArray, JMethodID, JObject, JObjectArray, JString, JValue};
 use jni::signature::{Primitive, ReturnType};
@@ -176,6 +183,22 @@ pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_toolT
         Some(result.into_raw())
     };
     run().unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_solina_files_core_nativebridge_NativeBridge_il2cppDump(
+    mut env: JNIEnv, _this: JObject, metadata: JByteArray, apk_name: jni::objects::JCharArray,
+) -> jbyteArray {
+    if !matches!(env.get_array_length(&metadata), Ok(0..=33_554_432)) { return null_bytes(); }
+    let Ok(metadata) = env.convert_byte_array(&metadata) else { return null_bytes(); };
+    let Ok(n) = env.get_array_length(&apk_name) else { return null_bytes(); };
+    if !(0..=65_535).contains(&n) { return null_bytes(); }
+    let mut name = vec![0u16; n as usize];
+    if n > 0 && env.get_char_array_region(&apk_name, 0, &mut name).is_err() { return null_bytes(); }
+    match il2cpp_dump::dump(&metadata, &name) {
+        Some(out) => to_java(&mut env, &out),
+        None => null_bytes(),
+    }
 }
 
 #[no_mangle]
