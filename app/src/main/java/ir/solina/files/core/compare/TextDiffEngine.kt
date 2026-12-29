@@ -24,7 +24,66 @@ internal object TextDiffEngine {
         return (if (unix.endsWith("\n")) unix.dropLast(1) else unix).split("\n")
     }
 
+    private class IndexedLines(private val source: String, private val ends: IntArray) {
+        var index = 0
+            private set
+        fun next(): String? {
+            if (index >= ends.size) return null
+            val start = if (index == 0) 0 else ends[index - 1]
+            var end = ends[index++]
+            if (source[end - 1] == '\n') {
+                end--
+                if (end > start && source[end - 1] == '\r') end--
+            }
+            return source.substring(start, end)
+        }
+    }
+
+    internal fun nativeLines(left: String, right: String): List<DiffLine>? {
+        val units = left.length.toLong() + right.length
+        if (units > 8 * 1024 * 1024) return null
+        val input = ByteBuffer.allocate(units.toInt() * 2).order(ByteOrder.LITTLE_ENDIAN)
+        input.asCharBuffer().put(left).put(right)
+        val raw = NativeTooling.bytes(94, input.array(), left.length) ?: return null
+        if (raw.size < 8) return null
+        val data = NativeTooling.packet(raw)
+        val n = data.int
+        val m = data.int
+        if (n !in 0..MAX_LINES || m !in 0..(MAX_LINES - n) ||
+            data.remaining() !in (4 * (n + m) + maxOf(n, m))..(5 * (n + m))) return null
+        fun read(text: String, count: Int): IndexedLines? {
+            var previous = 0
+            val ends = IntArray(count) {
+                val end = data.int
+                if (end <= previous || end > text.length || (end < text.length && text[end-1] != '\n')) return null
+                previous = end
+                end
+            }
+            if (previous != text.length) return null
+            return IndexedLines(text, ends)
+        }
+        val a = read(left, n) ?: return null
+        val b = read(right, m) ?: return null
+        val rows = ArrayList<DiffLine>(data.remaining())
+        while (data.hasRemaining()) {
+            rows += when (data.get().toInt()) {
+                0 -> {
+                    val line = a.next() ?: return null
+                    if (line != b.next()) return null
+                    DiffLine(DiffOp.SAME, line, a.index, b.index)
+                }
+                1 -> DiffLine(DiffOp.ADDED, b.next() ?: return null, null, b.index)
+                2 -> DiffLine(DiffOp.REMOVED, a.next() ?: return null, a.index, null)
+                else -> return null
+            }
+        }
+        return rows.takeIf { a.index == n && b.index == m }
+    }
+
     fun diff(left: String, right: String, native: Boolean = true): List<DiffLine> {
+        if (native && NativeTooling.enabled && left.length.toLong() + right.length >= 1024) {
+            nativeLines(left, right)?.let { return it }
+        }
         fun count(text: String): Long = if (text.isEmpty()) 0 else
             text.count { it == '\n' }.toLong() + if (text.endsWith("\n")) 0 else 1
         require(count(left) + count(right) <= MAX_LINES) { tr(R.string.compare_text_limit) }

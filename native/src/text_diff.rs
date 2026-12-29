@@ -1,5 +1,5 @@
 //! Exact line diff with the existing JVM deletion-first tie break.
-//! Java interns the lines, preserving UTF-16 equality (including lone surrogates).
+//! Both interned IDs and raw UTF-16 preserve JVM equality including lone surrogates.
 //! Two rolling rows and one decision bit per cell replace the quadratic Int table.
 const MAX_LINES: usize = 200_000;
 const MAX_CELLS: usize = 64_000_000;
@@ -141,5 +141,96 @@ mod tests {
         );
         assert!(diff(&[0; 7]).is_none());
         assert!(diff(&[255; 8]).is_none());
+    }
+}
+
+// Operation 94 accepts two UTF-16LE buffers split at a JVM character
+// offset. Borrow line contents from the packet instead of cloning strings.
+#[derive(Default)]
+struct Lines {
+    ids: Vec<u32>,
+    ends: Vec<u32>,
+}
+
+fn index_lines<'a>(
+    text: &'a [u8],
+    ids: &mut std::collections::HashMap<&'a [u8], u32>,
+    limit: usize,
+) -> Option<Lines> {
+    let mut lines = Lines::default();
+    let mut start = 0;
+    for (i, unit) in text.chunks_exact(2).enumerate() {
+        let newline = unit == [10, 0];
+        let next = (i + 1) * 2;
+        if !newline && next != text.len() {
+            continue;
+        }
+        if lines.ids.len() >= limit {
+            return None;
+        }
+        let mut end = if newline { next - 2 } else { next };
+        if newline && end > start && text[end - 2..end] == [13, 0] {
+            end -= 2;
+        }
+        let key = &text[start..end];
+        let id = ids.len() as u32;
+        lines.ids.push(*ids.entry(key).or_insert(id));
+        lines.ends.push((next / 2) as u32);
+        start = next;
+    }
+    Some(lines)
+}
+
+pub fn raw_diff(data: &[u8], split: i32) -> Option<Vec<u8>> {
+    if data.len() > 16 * 1024 * 1024 || data.len() % 2 != 0 {
+        return None;
+    }
+    let offset = usize::try_from(split).ok()?.checked_mul(2)?;
+    let mut ids = std::collections::HashMap::new();
+    let a = index_lines(data.get(..offset)?, &mut ids, MAX_LINES)?;
+    let b = index_lines(data.get(offset..)?, &mut ids, MAX_LINES - a.ids.len())?;
+    drop(ids);
+    let ops = exact(&a.ids, &b.ids)?;
+    let mut packet = Vec::with_capacity(8 + 4 * (a.ends.len() + b.ends.len()) + ops.len());
+    for lines in [&a, &b] {
+        packet.extend_from_slice(&(lines.ends.len() as u32).to_le_bytes());
+    }
+    for pos in a.ends.iter().chain(&b.ends) {
+        packet.extend_from_slice(&pos.to_le_bytes());
+    }
+    packet.extend_from_slice(&ops);
+    Some(packet)
+}
+
+#[cfg(test)]
+mod raw_tests {
+    use super::*;
+    fn bytes(s: &str) -> Vec<u8> {
+        s.encode_utf16().flat_map(u16::to_le_bytes).collect()
+    }
+    #[test]
+    fn endings_are_relative_to_each_side() {
+        let a = "a\r\n\nب\r";
+        let b = "a\n\r\nب\r";
+        let packet = raw_diff(&bytes(&format!("{a}{b}")), 6).unwrap();
+        let mut expected = [3u32, 3, 3, 4, 6, 2, 4, 6].map(u32::to_le_bytes).concat();
+        expected.extend([SAME; 3]);
+        assert_eq!(packet, expected);
+    }
+    #[test]
+    fn empty_lines_and_unpaired_surrogates() {
+        assert_eq!(raw_diff(&[], 0).unwrap(), [0; 8]);
+        assert_eq!(raw_diff(&bytes("\n"), 0).unwrap()[12..], [ADDED]);
+        let raw = [0, 216, 1, 216];
+        assert_eq!(raw_diff(&raw, 1).unwrap()[16..], [REMOVED, ADDED]);
+        assert_eq!(raw_diff(&[0, 216, 0, 216], 1).unwrap()[16..], [SAME]);
+    }
+    #[test]
+    fn invalid_or_excessive_input() {
+        assert!(raw_diff(&[0], 0).is_none());
+        assert!(raw_diff(&[], 1).is_none());
+        assert!(raw_diff(&[], -1).is_none());
+        assert!(raw_diff(&bytes(&"\n".repeat(MAX_LINES + 1)), 1).is_none());
+        assert!(raw_diff(&bytes(&("a\n".repeat(9000) + &"b\n".repeat(9000))), 18000).is_none());
     }
 }

@@ -326,6 +326,23 @@ class NativeToolingTest {
         assertTrue(runCatching {ir.solina.files.core.compare.TextDiffEngine.diff("a\n".repeat(9000),"b\n".repeat(9000))}.isFailure)
     }
 
+    @Test fun rawLineDiffMatchesJvm() {
+        val engine = ir.solina.files.core.compare.TextDiffEngine
+        val random = kotlin.random.Random(94)
+        val fragments = listOf("", "\r", "\n", "\r\n", "سلام", "😀", "\uD800", "A", "A\n")
+        fun sample() = buildString { repeat(random.nextInt(150)) { append(fragments.random(random)) } }
+        repeat(250) {
+            val a = sample()
+            val b = sample()
+            assertEquals(engine.diff(a, b, false), requireNotNull(engine.nativeLines(a, b)))
+        }
+        val prefix = "الف\r\n".repeat(2000)
+        val a = prefix + "الف\nب\nالف"
+        val b = prefix + "ب\nالف\nالف"
+        assertEquals(engine.diff(a, b, false), engine.diff(a, b, true))
+        assertNull(engine.nativeLines("\n".repeat(200001), ""))
+    }
+
     @Test fun archiveMetadataComparisonMatchesJvm() {
         fun zip(vararg entries:Pair<String,String>):java.io.File = temp.newFile().also { f ->
             ZipOutputStream(f.outputStream()).use { out ->
