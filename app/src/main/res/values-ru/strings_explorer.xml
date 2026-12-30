@@ -280,4 +280,5 @@
     <string name="explorer_density_selected">Выбрано: %1$s</string>
     <string name="explorer_view_grid">Вид сетки</string>
     <string name="explorer_view_list">Вид списка</string>
+    <string name="explorer_free_space">Свободно %1$s</string>
 </resources>

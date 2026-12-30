@@ -553,9 +553,8 @@ fun ExplorerScreen(
             if (searchActive) {
                 FilterBar(query = query, onQuery = vm::setQuery, onClose = { vm.setSearchActive(false) })
             } else {
-                Row(
-                    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 4.dp),
-                ) {
+                Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 4.dp)) {
+                Row(Modifier.fillMaxWidth()) {
                     // Hamburger: a 48dp square (the standard touch target)
                     // centred in the 68dp header. It used to stretch to the
                     // full header height as a 53x68dp slab that dwarfed the
@@ -576,29 +575,23 @@ fun ExplorerScreen(
                         }
                     }
                     Spacer(Modifier.width(4.dp))
-                    ExplorerTitle(activePane, activeVisible, Modifier.weight(1f).height(68.dp).padding(top = 4.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Column(Modifier.width(160.dp).height(68.dp)) {
-                        // End-aligned so the last icon and the pane-mode pill
-                        // below share the same right edge.
-                        Row(
-                            Modifier.fillMaxWidth().height(36.dp),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            IconButton(onClick = { vm.setSearchActive(true) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.explorer_filter)) }
+                    ExplorerTitle(activePane, activeVisible, Modifier.weight(1f).padding(top = 4.dp, start = 8.dp))
+                }
+                // Full-width action row: 48dp touch targets, pane switch at the end.
+                Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { vm.setSearchActive(true) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.explorer_filter)) }
                             IconButton(onClick = {
                                 if (RemoteUri.isRemote(activePane.path)) {
                                     scope.launch { snackbar.showSnackbar(tr(R.string.explorer_search_local_only)) }
                                 } else {
                                     onOpenSearch(activePane.path)
                                 }
-                            }, modifier = Modifier.size(36.dp)) {
+                            }, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.AutoMirrored.Rounded.ManageSearch, contentDescription = stringResource(R.string.explorer_advanced_search))
                             }
-                            IconButton(onClick = { dialog = Dialog.Sort }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.SortByAlpha, contentDescription = stringResource(R.string.common_sort)) }
+                            IconButton(onClick = { dialog = Dialog.Sort }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.SortByAlpha, contentDescription = stringResource(R.string.common_sort)) }
                             Box {
-                                IconButton(onClick = { overflow = true }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.explorer_options)) }
+                                IconButton(onClick = { overflow = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.explorer_options)) }
                                 DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
                                     if (dual) {
                                         DropdownMenuItem(text = { Text(stringResource(R.string.panes_title)) },
@@ -632,7 +625,10 @@ fun ExplorerScreen(
                                     }
                                 }
                             }
-                        }
+                            if (tabs.size <= 1) {
+                                IconButton(onClick = { vm.newTab() }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.tabs_new)) }
+                            }
+                            Spacer(Modifier.weight(1f))
                         PaneModeMiniBar(
                             dual = dual,
                             onSelectDual = {
@@ -651,7 +647,7 @@ fun ExplorerScreen(
                                 }
                             },
                         )
-                    }
+                }
                 }
             }
                 val waiting by vm.waitingTransfers.collectAsStateWithLifecycle()
@@ -707,7 +703,7 @@ fun ExplorerScreen(
         // not call stringResource (a @Composable) inside.
         val internalStorageLabel = stringResource(R.string.explorer_internal_storage)
         val rootLabel = stringResource(R.string.explorer_root)
-        ExplorerTabsBar(
+        if (tabs.size > 1) ExplorerTabsBar(
             tabs = barTabs,
             activeTab = if (tabs.isEmpty()) 0 else activeTab,
             canClose = tabs.isNotEmpty(),
@@ -1327,7 +1323,7 @@ private fun ExplorerTitle(pane: PaneState, visible: List<FileItem>, modifier: Mo
                 val selected = remember(pane.items, pane.selected) { pane.items.filter { it.path in pane.selected } }
                 val bytes = remember(selected, pane.folderStats) { knownSelectionSize(selected, pane.folderStats) }
                 if (bytes != null) ir.solina.files.core.util.Formatters.size(bytes) else countsLine(selected)
-            } else countsLine(visible),
+            } else countsLine(visible) + freeSpaceSuffix(pane),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -1335,6 +1331,14 @@ private fun ExplorerTitle(pane: PaneState, visible: List<FileItem>, modifier: Mo
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+@Composable
+private fun freeSpaceSuffix(pane: PaneState): String {
+    if (!pane.path.startsWith("/")) return ""
+    val free = remember(pane.path, pane.items) { runCatching { android.os.StatFs(pane.path).availableBytes }.getOrNull() }
+    if (free == null || free <= 0L) return ""
+    return separator() + stringResource(R.string.explorer_free_space, ir.solina.files.core.util.Formatters.size(free))
 }
 
 @Composable
@@ -1421,11 +1425,7 @@ private fun PaneModeMiniBar(
     val spacingPx = with(density) { 4.dp.roundToPx() }
     val pillOffset = rememberPillOffset(pillOffsetX(if (dual) 0 else 1, segmentWidthPx + spacingPx, rtl))
     Row(
-        // The pill is 120dp wide (2 x 57dp segments + 4dp gap + 2dp frame) and
-        // inset 16dp from the end: its left edge sits under the search icon
-        // and its right edge under the overflow dots of the 4 x 36dp icon row.
-        Modifier.fillMaxWidth().padding(end = 16.dp),
-        horizontalArrangement = Arrangement.End,
+        Modifier.padding(end = 8.dp),
     ) {
         Surface(
             color = colors.surfaceContainerHigh,

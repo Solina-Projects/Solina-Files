@@ -255,4 +255,5 @@
     <string name="explorer_density_selected">Selected: %1$s</string>
     <string name="explorer_view_grid">Grid view</string>
     <string name="explorer_view_list">List view</string>
+    <string name="explorer_free_space">%1$s free</string>
 </resources>

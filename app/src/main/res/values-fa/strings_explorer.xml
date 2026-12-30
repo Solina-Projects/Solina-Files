@@ -255,4 +255,5 @@
     <string name="explorer_density_selected">انتخاب شده: %1$s</string>
     <string name="explorer_view_grid">نمای شبکه‌ای</string>
     <string name="explorer_view_list">نمای فهرستی</string>
+    <string name="explorer_free_space">%1$s آزاد</string>
 </resources>

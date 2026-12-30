@@ -61,6 +61,7 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -271,8 +272,6 @@ fun FileRow(
                             )
                             if (info.second != null) {
                                 Spacer(Modifier.width(10.dp))
-                                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(13.dp), tint = colors.onSurfaceVariant)
-                                Spacer(Modifier.width(3.dp))
                                 Text(
                                     info.second.orEmpty(),
                                     style = MaterialTheme.typography.labelSmall,
@@ -280,10 +279,10 @@ fun FileRow(
                                     color = colors.onSurfaceVariant,
                                     maxLines = 1,
                                     textAlign = TextAlign.Start,
-                                    modifier = Modifier.widthIn(min = 32.dp),
+                                    modifier = Modifier.widthIn(min = 56.dp),
                                 )
                             } else if (singlePane) {
-                                Spacer(Modifier.width(10.dp + 13.dp + 3.dp + 32.dp))
+                                Spacer(Modifier.width(10.dp + 56.dp))
                             }
                         }
                     }
@@ -516,7 +515,7 @@ private fun trailingInfo(item: FileItem, list: ListPrefs, singlePane: Boolean, f
     item.isSymlink -> stringResource(R.string.explorer_link) to null
     // Dual pane: no size/count meta at all (user order 2026-12-30).
     !singlePane -> null
-    item.isDirectory -> folderStats?.let { Formatters.size(it.first, list.sizeUnits) to Formatters.number(it.second.toLong()) }
+    item.isDirectory -> folderStats?.let { Formatters.size(it.first, list.sizeUnits) to pluralStringResource(R.plurals.common_files, it.second, it.second) }
     else -> Formatters.size(item.size, list.sizeUnits) to null
 }
 

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.North
 import androidx.compose.material.icons.rounded.South
 import androidx.compose.material.icons.rounded.East
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.West
@@ -347,7 +348,7 @@ private fun BrowseActions(
             }
         }
         Box {
-            BarButton(Icons.Rounded.MoreVert, stringResource(R.string.common_more)) { more = true }
+            BarButton(Icons.Rounded.Apps, stringResource(R.string.common_more)) { more = true }
             // Perf item 14: the overflow entries are only built while the
             // overflow menu is open.
             val entries: List<MenuEntry> = if (more) buildList {

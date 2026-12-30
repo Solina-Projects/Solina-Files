@@ -250,6 +250,11 @@ class ExplorerViewModel(
     private fun folderStatsApplicable(settings: SolinaSettings): Boolean =
         !settings.dualPanePreferred && settings.list.viewMode == ViewMode.LIST
 
+    /** Last known folder stats per directory: shown at once, then refreshed. */
+    private val statsCache = object : LinkedHashMap<String, Map<String, Pair<Long, Int>>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, Pair<Long, Int>>>?) = size > 64
+    }
+
     private fun startFolderStats(pane: Pane, dirPath: String, items: List<FileItem>) {
         statsJobs[pane]?.cancel()
         if (!folderStatsApplicable(_state.value.settings)) return
@@ -264,7 +269,10 @@ class ExplorerViewModel(
                     val current = _state.value.pane(pane).path == dirPath
                     if (current) {
                         updatePane(pane) { state ->
-                            if (state.path != dirPath) state else state.copy(folderStats = state.folderStats + batch)
+                            if (state.path != dirPath) return@updatePane state
+                            val stats = state.folderStats + batch
+                            statsCache[dirPath] = stats
+                            state.copy(folderStats = stats)
                         }
                     }
                     current
@@ -505,6 +513,7 @@ class ExplorerViewModel(
         navJobs[pane]?.cancel()
         statsJobs[pane]?.cancel()
         updatePane(pane) { it.copy(loading = true, folderStats = emptyMap()) }
+        val cachedStats = statsCache[path].orEmpty()
         navJobs[pane] = viewModelScope.launch {
             var opened = path
             val listing = try {
@@ -560,6 +569,7 @@ class ExplorerViewModel(
                 )
             }
             refreshMountState(pane, opened, listing.viaRoot)
+            if (opened == path && folderStatsApplicable(_state.value.settings)) updatePane(pane) { it.copy(folderStats = cachedStats) }
             startFolderStats(pane, opened, items)
         }
     }

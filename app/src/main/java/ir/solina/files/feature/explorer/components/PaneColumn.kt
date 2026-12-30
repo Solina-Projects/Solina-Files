@@ -785,9 +785,13 @@ private fun PathHeader(
     // No bold folder name: it duplicated the last path segment
     // ("Download • /sdcard/Download"). The bar shows only the path;
     // "/" stays "/".
-    val rawShownPath = display ?: if (path.startsWith(rootPath)) "/sdcard" + path.removePrefix(rootPath) else path
+    val internalStorage = stringResource(R.string.explorer_internal_storage)
+    val rawShownPath = display ?: if (path == rootPath || path.startsWith("$rootPath/")) internalStorage + path.removePrefix(rootPath) else path
     val maxSegments = if (singlePane) 3 else 2
-    val shownPath = summarizePath(rawShownPath, maxSegments)
+    // A localized storage root does not start with "/": summarize it as if it did.
+    val shownPath = if (rawShownPath.startsWith(internalStorage)) {
+        summarizePath("/$rawShownPath", maxSegments).removePrefix("/")
+    } else summarizePath(rawShownPath, maxSegments)
 
     // Header redesign fix: the address bar is FULL width again (the 40%
     // width truncated the folder name) but SLIM — about half its old
