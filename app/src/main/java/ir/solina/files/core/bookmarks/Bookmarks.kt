@@ -23,7 +23,7 @@ object Bookmarks {
 
     // toolBytes op 96 (native/src/bookmarks.rs). Coordinator may move this
     // constant into NativeTooling alongside the dispatch entry.
-    private const val OP_BOOKMARKS = 96
+    private const val OP_BOOKMARKS = ir.solina.files.core.nativebridge.NativeTooling.BOOKMARKS
 
     // Below this many rows the packet copy + JNI crossing costs more than
     // the Kotlin list work it replaces (bookmarks are normally a handful);

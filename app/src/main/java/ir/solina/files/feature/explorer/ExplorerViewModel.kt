@@ -1838,7 +1838,7 @@ class ExplorerViewModel(
  * history stacks, whose entries are whole paths.
  */
 private object ExplorerLogicNative {
-    private const val OP = 102
+    private const val OP = ir.solina.files.core.nativebridge.NativeTooling.EXPLORER_LOGIC
     private const val MIN_ROWS = 512
     private const val MIN_HISTORY = 32
     private const val MAX_ROWS = 250_000

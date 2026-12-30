@@ -417,7 +417,7 @@ data class ActionLayout(
  */
 internal object ActionLayoutNative {
 
-    private const val OP = 99
+    private const val OP = ir.solina.files.core.nativebridge.NativeTooling.ACTION_LAYOUT
     private const val MAX_PACKET = 4 * 1024 * 1024
     private const val MAX_TEXT = 262_144
 

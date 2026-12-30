@@ -3,7 +3,6 @@ package ir.solina.files.core.sync
 import ir.solina.files.BuildConfig
 import ir.solina.files.core.nativebridge.NativeBridge
 import ir.solina.files.core.nativebridge.NativeTooling
-import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.text.Normalizer
@@ -136,9 +135,9 @@ internal object SyncPlanner {
     // Native path only for large plans: below this the packet packing
     // costs more than the Kotlin classification it replaces.
     private const val NATIVE_MIN_ROWS = 512
-    private const val OP_SYNC_ARCHIVE = 103
+    private const val OP_SYNC_ARCHIVE = ir.solina.files.core.nativebridge.NativeTooling.SYNC_ARCHIVE_LOGIC
 
-    private fun nativeCalculate(
+    internal fun nativeCalculate(
         local: Map<String, SyncEntry>, remote: Map<String, SyncEntry>,
         direction: SyncDirection, mirror: Boolean, history: Map<String, SyncEntry>,
     ): List<SyncDiffItem>? {
@@ -153,21 +152,32 @@ internal object SyncPlanner {
         // decision/totals. Cache so shared paths fold only once.
         val foldedCache = HashMap<String, String>()
         fun foldedKey(path: String) = foldedCache.getOrPut(path) { folded(path) }
-        val out = ByteArrayOutputStream()
-        fun u32(v: Int) { out.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(v).array()) }
-        fun i64(v: Long) { out.write(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(v).array()) }
+        // Bound the complete wire representation before allocating it.
+        var bytes = 12L
+        fun measure(rows: List<Map.Entry<String, SyncEntry>>, includeFolded: Boolean): Boolean {
+            for ((path, entry) in rows) {
+                if (path.length > MAX_NAME) return false
+                val keyLength = if (includeFolded) foldedKey(path).length else 0
+                bytes += 28L + 2L * (path.length + keyLength)
+                if (entry.kind == SyncKind.FILE) entry.sha256?.let { bytes += 4L + 2L * it.length }
+                if (bytes > 32L * 1024 * 1024) return false
+            }
+            return true
+        }
+        if (!measure(localRows, true) || !measure(remoteRows, true) || !measure(historyRows, false)) return null
+        val out = ByteBuffer.allocate(bytes.toInt()).order(ByteOrder.LITTLE_ENDIAN)
+        fun u32(v: Int) { out.putInt(v) }
+        fun i64(v: Long) { out.putLong(v) }
         fun units(text: String) {
             u32(text.length)
-            val buf = ByteBuffer.allocate(text.length * 2).order(ByteOrder.LITTLE_ENDIAN)
-            for (c in text) buf.putChar(c)
-            out.write(buf.array())
+            for (c in text) out.putChar(c)
         }
         fun row(path: String, entry: SyncEntry, withFolded: Boolean) {
             units(path)
             units(if (withFolded) foldedKey(path) else "")
             val sha = if (entry.kind == SyncKind.FILE) entry.sha256 else null
-            out.write(entry.kind.ordinal); out.write(if (sha != null) 1 else 0)
-            out.write(0); out.write(0)
+            out.put(entry.kind.ordinal.toByte()); out.put((if (sha != null) 1 else 0).toByte())
+            out.putShort(0)
             i64(entry.size); i64(entry.modified)
             if (sha != null) units(sha)
         }
@@ -175,8 +185,8 @@ internal object SyncPlanner {
         for ((path, entry) in localRows) row(path, entry, true)
         for ((path, entry) in remoteRows) row(path, entry, true)
         for ((path, entry) in historyRows) row(path, entry, false)
-        val packet = out.toByteArray()
-        if (packet.size > 32 * 1024 * 1024) return null
+        if (out.hasRemaining()) return null
+        val packet = out.array()
         val b = direction.ordinal or (if (mirror) 0x100 else 0)
         val raw = NativeTooling.bytes(OP_SYNC_ARCHIVE, packet, 0, b) ?: return null
         return runCatching { unpackNative(raw, localRows, remoteRows, historyRows) }.getOrNull()
@@ -194,7 +204,7 @@ internal object SyncPlanner {
         val conflicts = buf.int; val blocked = buf.int
         val byteTotals = LongArray(4) { buf.long }
         val counts = IntArray(10) { buf.int }
-        if (rows < 0 || raw.size != 92 + rows * 32 || counts.any { it < 0 } ||
+        if (rows < 0 || raw.size.toLong() != 92L + rows * 36L || counts.any { it < 0 } ||
             counts.sum() != rows || matched != counts[SyncAction.SKIP.ordinal] ||
             conflicts != counts[SyncAction.CONFLICT.ordinal] ||
             blocked != counts[SyncAction.BLOCKED.ordinal] ||

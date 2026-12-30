@@ -325,7 +325,7 @@ fn backup_import(rows: Vec<Record>) -> Option<Vec<u8>> {
                 4 => f64::from_bits(row.fbits as u64),
                 _ => continue,
             };
-            if !value.is_finite() {
+            if !(value as f32).is_finite() {
                 continue;
             }
             out.kind = 3;
@@ -1311,7 +1311,7 @@ mod tests {
         let mut float_from_int = rec("text_scale", 2);
         float_from_int.i = 2;
         let mut float_huge = rec("editor_text_size", 4);
-        float_huge.fbits = 1e300f64.to_bits() as i64; // narrows to +inf, as Kotlin
+        float_huge.fbits = 1e300f64.to_bits() as i64; // finite double, invalid float
         let mut string_ok = text_rec("start_path", "/حافظه/گزارش‌ها");
         string_ok.flags = 1;
         let mut string_wrong = rec("theme_mode", 2);
@@ -1330,22 +1330,23 @@ mod tests {
         assert_eq!(
             names,
             vec![
-                u("editor_text_size"), u("show_hidden"), u("start_path"),
+                u("show_hidden"), u("start_path"),
                 u("text_scale"), u("trash_auto_clean_days"),
             ]
         );
         assert_eq!(find_rec(&out, "show_hidden").i, 1);
         assert_eq!(find_rec(&out, "trash_auto_clean_days").kind, 1);
         assert_eq!(find_rec(&out, "text_scale").fbits, i64::from(2.0f32.to_bits() as i32));
-        assert_eq!(
-            f32::from_bits(find_rec(&out, "editor_text_size").fbits as u32),
-            f32::INFINITY
-        );
         assert_eq!(find_rec(&out, "start_path").s, u("/حافظه/گزارش‌ها"));
     }
 
     #[test]
     fn import_rejects_non_finite_and_string_numbers() {
+        for value in [f64::INFINITY, f64::NEG_INFINITY, -1e300, 1e300] {
+            let mut item = rec("editor_text_size", 4);
+            item.fbits = value.to_bits() as i64;
+            assert!(unpack_records(&process(&pack_records(&[item]), 1, 0).unwrap()).is_empty());
+        }
         let mut nan = rec("text_scale", 4);
         nan.fbits = f64::NAN.to_bits() as i64;
         assert!(unpack_records(&process(&pack_records(&[nan]), 1, 0).unwrap()).is_empty());

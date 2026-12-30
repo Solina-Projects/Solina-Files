@@ -144,7 +144,7 @@ fn put_units(out: &mut Vec<u8>, s: &[u16]) {
 //   u32 rows, u32 matched, u32 writes, u32 conflicts, u32 blocked,
 //   i64 uploadBytes, i64 downloadBytes, i64 deleteLocalBytes,
 //   i64 deleteRemoteBytes, u32 actionCounts[10]
-//   then rows in Java String (UTF-16 unit) sorted path order, each 32 B:
+//   then rows in Java String (UTF-16 unit) sorted path order, each 36 B:
 //     i32 localIndex, i32 remoteIndex, i32 historyIndex (-1 = absent),
 //     u8 action, u8 historyState, u16 flags, u16 depth, u16 reserved,
 //     i64 transferBytes, i64 reserved
@@ -414,7 +414,7 @@ fn sync_plan(data: &[u8], b: i32) -> Option<Vec<u8>> {
     let mut download_bytes = 0i64;
     let mut delete_local_bytes = 0i64;
     let mut delete_remote_bytes = 0i64;
-    let mut rows_out: Vec<u8> = Vec::with_capacity(paths.len() * 32);
+    let mut rows_out: Vec<u8> = Vec::with_capacity(paths.len() * 36);
 
     for &path in &paths {
         let li = local_at.get(path).copied();
@@ -898,6 +898,7 @@ mod tests {
     fn decode_sync(out: &[u8]) -> DecodedSync {
         let mut r = Reader::new(out);
         let n = r.u32().unwrap() as usize;
+        assert_eq!(out.len(), 92 + n * 36);
         let matched = r.u32().unwrap();
         let writes = r.u32().unwrap();
         let conflicts = r.u32().unwrap();

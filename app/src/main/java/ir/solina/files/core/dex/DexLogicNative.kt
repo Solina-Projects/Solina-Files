@@ -17,7 +17,7 @@ import java.nio.ByteOrder
 internal object DexLogicNative {
 
     // Coordinator: add `const val DEX_LOGIC = 106` to NativeTooling and use it here.
-    private const val OP = 106
+    private const val OP = ir.solina.files.core.nativebridge.NativeTooling.DEX_LOGIC
     private const val MAX_BYTES = 32 * 1024 * 1024
     private const val MAX_RECORDS = 250_000
 

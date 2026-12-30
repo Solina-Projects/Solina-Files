@@ -194,29 +194,21 @@ class EditorController {
             stopSearch()
             return null
         }
-        lastQuery = query
+        matchCount = 0
         val type = when {
             query.regex -> EditorSearcher.SearchOptions.TYPE_REGULAR_EXPRESSION
             query.wholeWord -> EditorSearcher.SearchOptions.TYPE_WHOLE_WORD
             else -> EditorSearcher.SearchOptions.TYPE_NORMAL
         }
         if (query.regex) {
-            runCatching { Regex(query.text) }.exceptionOrNull()?.let { return it.message ?: tr(R.string.editor_invalid_regex) }
+            runCatching { Regex(query.text) }.exceptionOrNull()?.let { stopSearch(); return it.message ?: tr(R.string.editor_invalid_regex) }
         }
         return try {
             e.searcher.search(query.text, EditorSearcher.SearchOptions(type, !query.matchCase))
-            // Sora searches asynchronously; for a large document, plan the
-            // matches natively (op 105) so the count shows immediately.
-            // PublishSearchResultEvent then overwrites it with Sora's own
-            // count, so any semantic difference is only transient. Whole-word
-            // is excluded: its boundary definition is Sora's to own.
-            if (!query.regex && !query.wholeWord && length() >= EditorLogic.NATIVE_MIN_UNITS) {
-                matchCount = EditorLogic.find(
-                    text(), query.text, query.matchCase, wholeWord = false,
-                ).size
-            }
+            lastQuery = query
             null
         } catch (ex: Exception) {
+            stopSearch()
             ex.message ?: tr(R.string.editor_invalid_search)
         }
     }
@@ -236,47 +228,17 @@ class EditorController {
         if (s.isMatchedPositionSelected) s.replaceCurrentMatch(replacement) else s.gotoNext()
     }
 
-    fun replaceAll(replacement: String, onDone: () -> Unit = {}) {
-        val e = editor ?: return
-        val s = e.searcher.takeIf { it.hasQuery() } ?: return
-        // Fast path for large documents: build the replaced document with
-        // EditorLogic (native op 105) and apply it as a single content
-        // replacement, but only when the plan's match count agrees with
-        // Sora's own count and neither side involves CR or a multi-line
-        // pattern/replacement, whose separator handling is Sora's. Any
-        // disagreement falls through to Sora's replaceAll unchanged.
-        val query = lastQuery
-        if (e.isEditable && query != null && !query.regex &&
-            length() >= EditorLogic.NATIVE_MIN_UNITS &&
-            '\r' !in replacement && '\n' !in replacement &&
-            '\r' !in query.text && '\n' !in query.text
-        ) {
-            val current = text()
-            val plan = if ('\r' !in current) {
-                EditorLogic.replaceAll(
-                    current, query.text, replacement, query.matchCase, query.wholeWord,
-                )
-            } else {
-                null
-            }
-            val soraCount = runCatching { s.matchedPositionCount }.getOrDefault(-1)
-            if (plan != null && plan.count > 0 && plan.count == soraCount) {
-                val content = e.text
-                val lastLine = content.lineCount - 1
-                content.replace(
-                    0, 0, lastLine, content.getColumnCount(lastLine), plan.text,
-                )
-                val (from, to) = EditorLogic.mapOffsets(
-                    plan.text, intArrayOf(plan.firstStart, plan.lastEnd),
-                )
-                e.setSelectionRegion(from.first, from.second, to.first, to.second, true)
-                search(query) // refresh highlights/count on the new text
-                refreshUndo()
-                onDone()
-                return
-            }
+    fun replaceAll(replacement: String, onDone: () -> Unit = {}): String? {
+        val s = editor?.searcher?.takeIf { it.hasQuery() } ?: return null
+        val query = lastQuery ?: return null
+        val count = runCatching { s.matchedPositionCount }.getOrNull() ?: return null
+        if (count <= 0) return null
+        // Only Sora owns the live match positions. Equal counts cannot prove equal ranges.
+        if (!query.regex && !EditorLogic.fitsReplacement(length(), query.text.length, replacement.length, count)) {
+            return tr(R.string.editor_replace_limit)
         }
         s.replaceAll(replacement) { onDone() }
+        return null
     }
 
     fun setLanguage(language: Language) {

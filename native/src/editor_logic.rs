@@ -5,9 +5,7 @@
 //! owns the planning arithmetic around it: mode 0 FIND (every
 //! non-overlapping literal match with UTF-16 range and 0-based
 //! line/column, normal/whole-word, case-sensitive or folded), mode 1
-//! REPLACE_ALL (the exact resulting document plus first/last replaced
-//! range; Kotlin applies it as one Sora replacement only after checking
-//! the count against Sora's own matched-position count), mode 2 MAP
+//! REPLACE_ALL (offline plan; Sora owns live replacements), mode 2 MAP
 //! (batch offset <-> line/column with controller clamping), mode 3 WORD
 //! (word range at offsets, ZWNJ/ZWJ word-internal so "می‌شود" is one
 //! word), mode 4 HISTORY (undo/redo stack model: push with typing
@@ -404,7 +402,7 @@ fn replace_all_packet(data: &[u8], b: i32) -> Option<Vec<u8>> {
     }
     let matches = find_matches(&text, &pattern, &flags)?;
     let removed: usize = matches.iter().map(|(s, e)| (e - s) as usize).sum();
-    let new_len = text.len() - removed + matches.len() * replacement.len();
+    let new_len = text.len().checked_sub(removed)?.checked_add(matches.len().checked_mul(replacement.len())?)?;
     if new_len > MAX_TEXT_UNITS {
         return None;
     }

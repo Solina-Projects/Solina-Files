@@ -17,7 +17,7 @@ object Mounts {
 
     // toolBytes op 97 (native/src/mounts.rs). Coordinator may move this
     // constant into NativeTooling alongside the dispatch entry.
-    private const val OP_MOUNTS = 97
+    private const val OP_MOUNTS = ir.solina.files.core.nativebridge.NativeTooling.MOUNTS
 
     // /proc/self/mounts is typically tens of KB / hundreds of entries:
     // parse goes native at 16K chars, entry scans at 64 entries. The O(1)

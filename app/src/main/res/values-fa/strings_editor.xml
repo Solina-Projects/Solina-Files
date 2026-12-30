@@ -189,4 +189,5 @@
     <string name="compare_size_change">\u200F\u2068%1$s\u2069 ← \u2068%2$s\u2069</string>
     <string name="compare_failed">مقایسه فایل‌ها ممکن نشد</string>
     <string name="compare_text_limit">متن برای مقایسهٔ دقیق خط‌به‌خط بیش از حد بزرگ است.</string>
+    <string name="editor_replace_limit">تعداد جایگزینی‌ها یا حجم متن خروجی بیش از حد مجاز است. عبارت جایگزین را کوتاه‌تر کنید یا تعداد تطبیق‌ها را کاهش دهید.</string>
 </resources>

@@ -70,7 +70,7 @@ object SettingsBackup {
         }
         keys.FLOATS.firstOrNull { it.name == name }?.let { key ->
             val v = primitive.takeUnless { it.isString }?.doubleOrNull?.takeIf { it.isFinite() } ?: return false
-            p[key] = v.toFloat()
+            p[key] = v.toFloat().takeIf { it.isFinite() } ?: return false
             return true
         }
         keys.STRINGS.firstOrNull { it.name == name }?.let { key ->
@@ -149,6 +149,7 @@ object SettingsBackup {
                 1 -> keys.INTS.firstOrNull { it.name == row.name }
                     ?.also { p[it] = row.long.toInt() } != null
                 3 -> keys.FLOATS.firstOrNull { it.name == row.name }
+                    ?.takeIf { Float.fromBits(row.fbits.toInt()).isFinite() }
                     ?.also { p[it] = Float.fromBits(row.fbits.toInt()) } != null
                 5 -> keys.STRINGS.firstOrNull { it.name == row.name }
                     ?.also { p[it] = row.string } != null

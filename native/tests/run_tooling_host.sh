@@ -11,6 +11,7 @@ trap 'rm -rf "$work"' EXIT
 core="$root/app/src/main/java/ir/solina/files/core"
 sources=(
     "$core"/nativebridge/*.kt
+    "$core"/../feature/editor/EditorLogic.kt
     "$core"/hex/{HexCodec,ChunkedSearch,HexDocument,HexEditNative}.kt
     "$core"/markdown/MarkdownLinks.kt
     "$core"/tools/FileSplitter.kt
@@ -25,7 +26,7 @@ sources=(
     "$core"/docs/{OfficePreview,DocxWriter,SvgPathCodec,JsonTool,JsonNative}.kt
     "$core"/fs/{DuplicateFiles,FileAccess,StagedWrite,TransferQueue,QueueCodec,DropRules,TransferControl,VerifiedCopy,MoveInventory}.kt
     "$core"/compare/{FileCompare,FolderCompare,TextDiffEngine,ArchiveDiffEngine,PanelComparison,ApkInventory}.kt
-    "$core"/dex/{SmaliFlow,SmaliFlowNative,NativeSmaliMembers,SmaliOutline,SmaliRefs,SmaliText,DexTree,DexOrder,NativeDexIndex}.kt
+    "$core"/dex/{DexLogicNative,SmaliFlow,SmaliFlowNative,NativeSmaliMembers,SmaliOutline,SmaliRefs,SmaliText,DexTree,DexOrder,NativeDexIndex}.kt
     "$core"/res/{AxmlDecoder,AxmlLiteralText,NativeArscIndex,NativeTranslationPlan}.kt
     "$core"/sys/BootImage.kt
     "$core"/text/{TextEncoding,TextPager,TextLiteral,TextBatch}.kt
@@ -35,7 +36,7 @@ sources=(
     "$core"/download/{DownloadJournal,ResumePolicy,NativeDownload,PublicationIntegrity}.kt
     "$core"/remote/{NativeDavListing,RemoteModel,RemoteStreamPump,NativeRemoteInventory,RemoteMoveInventory,RemoteTransfers,RemoteSessions,RemoteUri}.kt
     "$core"/sync/{SyncPlanner,SyncModels,NativeSyncSnapshot,SyncStateStore,FolderSyncEngine}.kt
-    "$core"/vault/{VaultModel,VaultCipher,NativeVaultStream,NativeVaultIndex,VaultIndexPublication,VaultStore}.kt
+    "$core"/vault/{NativeVaultLogic,VaultModel,VaultCipher,NativeVaultStream,NativeVaultIndex,VaultIndexPublication,VaultStore}.kt
     "$core"/crypto/FileCipher.kt
 )
 python3 - "$work/R.kt" "${sources[@]}" "$core/fs/FileOperations.kt" "$core/hex/ByteSource.kt" "$core/remote/RemoteFileSystem.kt" <<'PY'
@@ -92,6 +93,7 @@ arsc=(core/"res/ArscDocument.kt").read_text()
 (out/"ArscResource.kt").write_text("package ir.solina.files.core.res\nimport java.util.Locale\n"+arsc[arsc.index("data class ArscValue"):arsc.index("class ArscDocument")])
 dex=(core/"dex/DexTools.kt").read_text()
 (out/"DexClass.kt").write_text("package ir.solina.files.core.dex\n"+dex[dex.index("data class DexClass"):dex.index("object DexTools")])
+(out/"DexDanglingRef.kt").write_text("package ir.solina.files.core.dex\n"+next(line for line in (core/"dex/DexBatch.kt").read_text().splitlines() if line.startswith("data class DexDanglingRef(")))
 import re
 limit = re.search(r"const val MAX_TOTAL = [^\n]+", (core / "archive/ArchiveWalk.kt").read_text()).group(0)
 (out/"ArchiveWalk.kt").write_text("package ir.solina.files.core.archive\nobject ArchiveWalk { " + limit + " }\n")

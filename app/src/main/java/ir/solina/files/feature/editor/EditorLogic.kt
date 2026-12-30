@@ -23,7 +23,7 @@ import java.nio.ByteOrder
  */
 internal object EditorLogic {
 
-    private const val OP = 105
+    private const val OP = ir.solina.files.core.nativebridge.NativeTooling.EDITOR_LOGIC
     private const val MODE_FIND = 0
     private const val MODE_REPLACE_ALL = 1
     private const val MODE_MAP = 2
@@ -82,7 +82,7 @@ internal object EditorLogic {
             for (i in value.indices) buffer.putChar(value[i])
         }
 
-        fun bytes(): ByteArray = buffer.array().copyOf(buffer.position())
+        fun bytes(): ByteArray = if (buffer.hasRemaining()) buffer.array().copyOf(buffer.position()) else buffer.array()
     }
 
     private fun packetSize(vararg texts: CharSequence): Int =
@@ -96,7 +96,7 @@ internal object EditorLogic {
     /** Every non-overlapping match of [pattern], left to right. */
     fun find(text: String, pattern: String, matchCase: Boolean, wholeWord: Boolean): List<Match> {
         if (pattern.isEmpty() || pattern.length > text.length) return emptyList()
-        if (text.length >= NATIVE_MIN_UNITS && pattern.length <= MAX_PATTERN_UNITS &&
+        if (text.length in NATIVE_MIN_UNITS..8_000_000 && pattern.length <= MAX_PATTERN_UNITS &&
             NativeTooling.enabled
         ) {
             val data = Packet(packetSize(text, pattern)).text(text).text(pattern).bytes()
@@ -166,7 +166,12 @@ internal object EditorLogic {
 
     // -- replace-all -----------------------------------------------------------
 
-    /** The document produced by replacing every match, without applying it. */
+    internal fun fitsReplacement(length: Int, pattern: Int, replacement: Int, count: Int): Boolean {
+        if (count !in 0..1_000_000 || replacement !in 0..1_000_000 || pattern <= 0) return false
+        val result = length.toLong() + count.toLong() * (replacement.toLong() - pattern)
+        return result in 0L..8_000_000L
+    }
+
     fun replaceAll(
         text: String,
         pattern: String,
@@ -174,8 +179,8 @@ internal object EditorLogic {
         matchCase: Boolean,
         wholeWord: Boolean,
     ): ReplacePlan? {
-        if (pattern.isEmpty()) return null
-        if (text.length >= NATIVE_MIN_UNITS && pattern.length <= MAX_PATTERN_UNITS &&
+        if (pattern.isEmpty() || text.length > 8_000_000 || replacement.length > 1_000_000) return null
+        if (text.length in NATIVE_MIN_UNITS..8_000_000 && pattern.length <= MAX_PATTERN_UNITS &&
             NativeTooling.enabled
         ) {
             val data = Packet(packetSize(text, pattern, replacement))
@@ -183,21 +188,32 @@ internal object EditorLogic {
             NativeTooling.bytes(OP, data, MODE_REPLACE_ALL, flags(matchCase, wholeWord))
                 ?.let { raw -> parseReplacePlan(raw)?.let { return it } }
         }
-        val matches = findKotlin(text, pattern, matchCase, wholeWord)
-        if (matches.isEmpty()) return ReplacePlan(0, -1, -1, text)
-        val out = StringBuilder(text.length + matches.size * replacement.length)
+        val out = StringBuilder(text.length)
         var cursor = 0
+        var from = 0
+        var count = 0
         var firstStart = -1
         var lastEnd = -1
-        for (match in matches) {
-            out.append(text, cursor, match.start)
+        while (from <= text.length - pattern.length) {
+            val at = indexOf(text, pattern, from, matchCase)
+            if (at < 0) break
+            val end = at + pattern.length
+            if (wholeWord && !wholeWordAt(text, at, end)) {
+                from = at + 1
+                continue
+            }
+            count++
+            if (!fitsReplacement(text.length, pattern.length, replacement.length, count)) return null
+            out.append(text, cursor, at)
             if (firstStart < 0) firstStart = out.length
             out.append(replacement)
             lastEnd = out.length
-            cursor = match.end
+            cursor = end
+            from = end
         }
+        if (count == 0) return ReplacePlan(0, -1, -1, text)
         out.append(text, cursor, text.length)
-        return ReplacePlan(matches.size, firstStart, lastEnd, out.toString())
+        return ReplacePlan(count, firstStart, lastEnd, out.toString())
     }
 
     private fun parseReplacePlan(raw: ByteArray): ReplacePlan? {
@@ -220,7 +236,7 @@ internal object EditorLogic {
     /** (line, column) for each offset, clamped to the document. */
     fun mapOffsets(text: String, offsets: IntArray): List<Pair<Int, Int>> {
         if (offsets.isEmpty()) return emptyList()
-        if (offsets.size <= MAX_QUERIES &&
+        if (text.length <= 8_000_000 && offsets.size <= MAX_QUERIES &&
             (text.length >= NATIVE_MIN_UNITS || offsets.size >= 64) && NativeTooling.enabled
         ) {
             val data = Packet(packetSize(text) + 4 + offsets.size * 12).text(text)
@@ -300,7 +316,7 @@ internal object EditorLogic {
 
     /** Word range (start, end) at [offset]; empty at the offset if none. */
     fun wordRange(text: String, offset: Int): Pair<Int, Int> {
-        if (text.length >= NATIVE_MIN_WORD_UNITS && NativeTooling.enabled) {
+        if (text.length in NATIVE_MIN_WORD_UNITS..8_000_000 && NativeTooling.enabled) {
             val data = Packet(packetSize(text) + 8).text(text).int(1).int(offset).bytes()
             NativeTooling.bytes(OP, data, MODE_WORD, 0)?.let { raw ->
                 if (raw.size == 12) {
@@ -379,10 +395,10 @@ internal object EditorLogic {
      * the retained entry limit (0 = 200).
      */
     fun history(initial: String, ops: List<HistoryOp>, cap: Int = 0): HistoryResult? {
-        val payload = initial.length + ops.sumOf {
-            if (it is HistoryOp.Push) it.removed.length + it.inserted.length else 0
+        val payload = initial.length.toLong() + ops.sumOf {
+            if (it is HistoryOp.Push) it.removed.length.toLong() + it.inserted.length else 0L
         }
-        if (payload >= NATIVE_MIN_UNITS && ops.size <= MAX_QUERIES && NativeTooling.enabled) {
+        if (payload in NATIVE_MIN_UNITS.toLong()..8_000_000L && ops.size <= MAX_QUERIES && NativeTooling.enabled) {
             var size = packetSize(initial) + 4
             for (op in ops) {
                 size += if (op is HistoryOp.Push) {

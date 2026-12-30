@@ -634,7 +634,7 @@ fun FindBar(controller: EditorController, readOnly: Boolean, onClose: () -> Unit
                     TextButton(onClick = { controller.replace(replacement) }, enabled = controller.matchCount > 0) {
                         Text(stringResource(R.string.common_replace))
                     }
-                    TextButton(onClick = { controller.replaceAll(replacement) }, enabled = controller.matchCount > 0) {
+                    TextButton(onClick = { error = controller.replaceAll(replacement) }, enabled = controller.matchCount > 0) {
                         Text(stringResource(R.string.editor_replace_all))
                     }
                 }

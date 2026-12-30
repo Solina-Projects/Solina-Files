@@ -19,7 +19,7 @@ import java.nio.ByteOrder
  * key may be kept.
  */
 internal object NativeSettingsRemote {
-    private const val OP = 108
+    private const val OP = ir.solina.files.core.nativebridge.NativeTooling.SETTINGS_REMOTE_LOGIC
     private const val MAX_PACKET = 8 * 1024 * 1024
     private const val MAX_RECORDS = 100_000
     private const val MAX_STRING = 2_000_000
@@ -65,7 +65,7 @@ internal object NativeSettingsRemote {
             buffer.putInt(s.length)
             for (c in s) buffer.putChar(c)
         }
-        fun bytes(): ByteArray = buffer.array().copyOf(buffer.position())
+        fun bytes(): ByteArray = if (buffer.hasRemaining()) buffer.array().copyOf(buffer.position()) else buffer.array()
     }
 
     private class In(private val buffer: ByteBuffer) {

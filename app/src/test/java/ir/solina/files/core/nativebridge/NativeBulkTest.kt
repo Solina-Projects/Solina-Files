@@ -5,6 +5,11 @@ import ir.solina.files.core.archive.NativeArchiveTree
 import ir.solina.files.core.pdf.*
 import ir.solina.files.core.fs.*
 import ir.solina.files.core.model.FileItem
+import ir.solina.files.core.sync.*
+import ir.solina.files.feature.editor.EditorLogic
+import ir.solina.files.core.vault.NativeVaultLogic
+import ir.solina.files.core.vault.VaultEntry
+import ir.solina.files.core.dex.DexLogicNative
 import ir.solina.files.core.rename.BatchRename
 import ir.solina.files.core.rename.RenamePreview
 import ir.solina.files.core.rename.RenameStatus
@@ -28,6 +33,51 @@ import org.junit.Before
 import org.junit.Test
 
 class NativeBulkTest {
+    @Test fun replacementBoundsAndUnicode() {
+        assertFalse(EditorLogic.fitsReplacement(100000, 1, 100000, 100000))
+        assertTrue(EditorLogic.fitsReplacement(8000000, 1, 1, 1))
+        assertFalse(EditorLogic.fitsReplacement(8000000, 1, 2, 1))
+        assertNull(EditorLogic.replaceAll("x".repeat(8192), "x", "z".repeat(1024), true, false))
+        for (n in listOf(10, 20000)) {
+            val text = "سلام ".repeat(n)
+            val plan = requireNotNull(EditorLogic.replaceAll(text, "سلام", "درود", true, false))
+            assertEquals(n, plan.count)
+            assertEquals("درود ".repeat(n), plan.text)
+        }
+    }
+
+    @Test fun settingsImportRejectsFloatOverflow() {
+        val values = List(16) { NativeSettingsRemote.Value("unknown$it", 0) }
+        fun imported(x: Double) = requireNotNull(NativeSettingsRemote.backupImport(
+            values + NativeSettingsRemote.Value("editor_text_size", 4, fbits = x.toRawBits())
+        ))
+        for (bad in listOf(1e300, -1e300, Double.NaN, Double.POSITIVE_INFINITY)) assertTrue(imported(bad).isEmpty())
+        assertEquals(14f, Float.fromBits(imported(14.0).single().fbits.toInt()))
+    }
+
+    @Test fun syncBatchThresholdParity() {
+        val entry = SyncEntry(SyncKind.FILE, 5, 6, "a".repeat(64))
+        val local = (0 until 256).associate { "فایل$it" to entry }
+        val remote = local.toMutableMap()
+        remote["فایل5"] = entry.copy(sha256 = "b".repeat(64))
+        for (direction in SyncDirection.values()) for (mirror in listOf(false, true)) {
+            val expected = SyncPlanner.calculate(local, remote, direction, mirror, local, false)
+            assertEquals(expected, requireNotNull(SyncPlanner.nativeCalculate(local, remote, direction, mirror, local)))
+        }
+        assertNull(SyncPlanner.nativeCalculate(local, remote - "فایل1", SyncDirection.UPLOAD, false, local))
+        val largeEntry = entry.copy(sha256 = "x".repeat(70000))
+        val oversized = local.mapValues { largeEntry }
+        assertNull(SyncPlanner.nativeCalculate(oversized, remote, SyncDirection.UPLOAD, false, emptyMap()))
+    }
+
+    @Test fun vaultAndDexBridgesReturnRealPlans() {
+        val dirs = List(32) { VaultEntry("/dir$it", dir = true) }
+        assertEquals(32, requireNotNull(NativeVaultLogic.summary(dirs, null)).folders)
+        val types = List(256) { "Lpkg/Name$it;" }
+        val names = requireNotNull(DexLogicNative.descriptors(types))
+        assertEquals(types.map { DexClass(it).fqcn }, names.map { it.fqcn })
+    }
+
     @Test fun textPairParityAcrossEncodingsAndLimits() = kotlinx.coroutines.runBlocking {
         val root = Files.createTempDirectory("solina-pair").toFile()
         try {

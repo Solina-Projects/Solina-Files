@@ -1,7 +1,6 @@
 package ir.solina.files.core.vault
 
 import ir.solina.files.core.nativebridge.NativeTooling
-import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -22,7 +21,7 @@ import java.nio.ByteOrder
 internal object NativeVaultLogic {
     // Coordinator: add VAULT_LOGIC = 107 to NativeTooling and dispatch
     // 107 => crate::vault_logic::process(data, a, b) in tooling.rs.
-    private const val OP_VAULT_LOGIC = 107
+    private const val OP_VAULT_LOGIC = ir.solina.files.core.nativebridge.NativeTooling.VAULT_LOGIC
     const val MIN_NATIVE_ROWS = 32
     const val MIN_NATIVE_NAMES = 32
     const val MIN_NATIVE_OPENED = 16
@@ -50,8 +49,35 @@ internal object NativeVaultLogic {
         val totalBytes: Long, val totalFiles: Int, val deleteDirs: List<Int>)
     data class ImportPlan(val status: Int, val dir: String, val target: String?)
 
+    private class PacketLimit : Exception()
+
+    // Wipe the previous backing array on growth, including failed builds.
+    private class Scratch {
+        private var buf = ByteArray(256)
+        private var used = 0
+        private fun reserve(count: Int) {
+            if (count > 32 * 1024 * 1024 - used) throw PacketLimit()
+            if (used + count <= buf.size) return
+            val previous = buf
+            buf = previous.copyOf(maxOf(used + count, (previous.size * 2).coerceAtMost(32 * 1024 * 1024)))
+            previous.fill(0)
+        }
+        fun write(value: Int) {
+            reserve(1)
+            buf[used++] = value.toByte()
+        }
+        fun write(value: ByteArray) {
+            reserve(value.size)
+            value.copyInto(buf, used)
+            used += value.size
+        }
+        fun toByteArray() = buf.copyOf(used)
+        fun clear() = buf.fill(0)
+    }
+
     private class Packet {
-        private val out = ByteArrayOutputStream()
+        private val out = Scratch()
+        fun clear() = out.clear()
         fun u8(v: Int) = out.write(v)
         fun u32(v: Int) { for (i in 0..3) out.write(v ushr (8 * i)) }
         fun i32(v: Int) = u32(v)
@@ -114,7 +140,15 @@ internal object NativeVaultLogic {
 
     private fun <T> call(subOp: Int, b: Int = 0, build: Packet.() -> Unit,
         parse: Cursor.() -> T): T? {
-        val packet = Packet().apply(build).bytes()
+        if (!NativeTooling.enabled) return null
+        val builder = Packet()
+        val packet = try {
+            builder.apply(build).bytes()
+        } catch (_: PacketLimit) {
+            return null
+        } finally {
+            builder.clear()
+        }
         val output = try {
             NativeTooling.bytes(OP_VAULT_LOGIC, packet, subOp, b)
         } finally {

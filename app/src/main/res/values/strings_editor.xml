@@ -192,4 +192,5 @@
     <string name="compare_size_change">%1$s → %2$s</string>
     <string name="compare_failed">Couldn\'t compare the files</string>
     <string name="compare_text_limit">The text comparison is too large for an exact line diff.</string>
+    <string name="editor_replace_limit">Too many replacements or too much output. Use a smaller selection or shorter replacement.</string>
 </resources>
