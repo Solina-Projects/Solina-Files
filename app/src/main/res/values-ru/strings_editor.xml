@@ -199,4 +199,5 @@
     <string name="compare_size_change">%1$s → %2$s</string>
     <string name="compare_failed">Не удалось сравнить файлы</string>
     <string name="compare_text_limit">Текст слишком большой для точного построчного сравнения.</string>
+    <string name="editor_replace_limit">Слишком много замен или слишком большой объём текста. Сократите текст замены или уточните поиск.</string>
 </resources>

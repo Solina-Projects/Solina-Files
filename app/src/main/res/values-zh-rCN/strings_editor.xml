@@ -184,4 +184,5 @@
     <string name="compare_size_change">%1$s → %2$s</string>
     <string name="compare_failed">无法比较文件</string>
     <string name="compare_text_limit">文本过大，无法进行精确逐行比较。</string>
+    <string name="editor_replace_limit">替换次数过多或生成的文本过长。请缩短替换文本或缩小搜索范围。</string>
 </resources>
