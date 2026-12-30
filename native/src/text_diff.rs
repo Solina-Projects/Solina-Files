@@ -13,6 +13,37 @@ fn get_u32(bytes: &[u8], at: usize) -> Option<u32> {
     ))
 }
 
+// If every line of the shorter side is matched, the optimal walk cannot
+// skip any of those lines. Taking each earliest match preserves ties even
+// with repeated lines. Roll back partial output before the general case.
+fn one_sided(a: &[u32], b: &[u32], out: &mut Vec<u8>) -> bool {
+    let (short, long, skip) = if a.len() < b.len() {
+        (a, b, ADDED)
+    } else {
+        (b, a, REMOVED)
+    };
+    let start = out.len();
+    let mut matched = 0;
+    for (i, line) in long.iter().enumerate() {
+        if long.len() - i < short.len() - matched {
+            out.truncate(start);
+            return false;
+        }
+        if short.get(matched) == Some(line) {
+            matched += 1;
+            out.push(SAME);
+        } else {
+            out.push(skip);
+        }
+    }
+    if matched == short.len() {
+        true
+    } else {
+        out.truncate(start);
+        false
+    }
+}
+
 fn exact(a: &[u32], b: &[u32]) -> Option<Vec<u8>> {
     let len = a.len().checked_add(b.len())?;
     if len > MAX_LINES {
@@ -22,16 +53,14 @@ fn exact(a: &[u32], b: &[u32]) -> Option<Vec<u8>> {
     // must not be stripped: duplicate lines can change its deletion-first path.
     let prefix = a.iter().zip(b).take_while(|(l, r)| l == r).count();
     let (a, b) = (&a[prefix..], &b[prefix..]);
+    let mut out = Vec::with_capacity(len);
+    out.resize(prefix, SAME);
+    if a.len() != b.len() && one_sided(a, b, &mut out) {
+        return Some(out);
+    }
     let cells = a.len().checked_mul(b.len())?;
     if cells > MAX_CELLS {
         return None;
-    }
-    let mut out = Vec::with_capacity(len);
-    out.resize(prefix, SAME);
-    if a.is_empty() || b.is_empty() {
-        out.resize(prefix + a.len(), REMOVED);
-        out.resize(prefix + a.len() + b.len(), ADDED);
-        return Some(out);
     }
     let mut bits = vec![0u8; cells.div_ceil(8)];
     let mut next = vec![0u32; b.len() + 1];
@@ -133,6 +162,17 @@ mod tests {
         }
     }
     #[test]
+    fn scattered_changes_above_cell_budget() {
+        let short = vec![1; 9000];
+        let long = [2, 1, 1].repeat(4500);
+        for (a, b, skip) in [(&short, &long, ADDED), (&long, &short, REMOVED)] {
+            assert_eq!(exact(a, b).unwrap(), [skip, SAME, SAME].repeat(4500));
+        }
+        let mut mixed = long;
+        *mixed.last_mut().unwrap() = 3;
+        assert!(exact(&short, &mixed).is_none());
+    }
+    #[test]
     fn limits_and_identical_large_prefix() {
         assert!(exact(&vec![1; 9000], &vec![2; 9000]).is_none());
         assert_eq!(
@@ -224,6 +264,15 @@ mod raw_tests {
         let raw = [0, 216, 1, 216];
         assert_eq!(raw_diff(&raw, 1).unwrap()[16..], [REMOVED, ADDED]);
         assert_eq!(raw_diff(&[0, 216, 0, 216], 1).unwrap()[16..], [SAME]);
+    }
+    #[test]
+    fn large_insertion_through_utf16_packet() {
+        let left = "x\n".repeat(9000);
+        let right = format!("new\r\n{left}");
+        let packet = raw_diff(&bytes(&format!("{left}{right}")), 18000).unwrap();
+        let ops = &packet[8 + 4 * 18001..];
+        assert_eq!(ops[0], ADDED);
+        assert_eq!(&ops[1..], &[SAME; 9000]);
     }
     #[test]
     fn invalid_or_excessive_input() {
