@@ -256,17 +256,17 @@ fun FileRow(
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = startPad)) {
                             Icon(Icons.Rounded.Storage, contentDescription = null, modifier = Modifier.size(13.dp), tint = colors.onSurfaceVariant)
                             Spacer(Modifier.width(3.dp))
-                            // Single pane: size and count sit in fixed-width columns, so
-                            // the icons and numbers line up from row to row (folders
-                            // and files share the size column; files leave the count
-                            // column empty).
+                            // Single pane: size and count sit in fixed-width columns so
+                            // the icons line up from row to row, but each value is
+                            // start-aligned inside its column so it stays attached
+                            // to its icon instead of floating at the column's end.
                             Text(
                                 info.first,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = (metaSp * fontScale).sp,
                                 color = colors.onSurfaceVariant,
                                 maxLines = 1,
-                                textAlign = if (singlePane) TextAlign.End else TextAlign.Start,
+                                textAlign = TextAlign.Start,
                                 modifier = if (singlePane) Modifier.widthIn(min = 52.dp) else Modifier,
                             )
                             if (info.second != null) {
@@ -279,7 +279,7 @@ fun FileRow(
                                     fontSize = (metaSp * fontScale).sp,
                                     color = colors.onSurfaceVariant,
                                     maxLines = 1,
-                                    textAlign = TextAlign.End,
+                                    textAlign = TextAlign.Start,
                                     modifier = Modifier.widthIn(min = 32.dp),
                                 )
                             } else if (singlePane) {
@@ -514,10 +514,9 @@ fun flashDurationMs(pulses: Int): Long = (pulses * (FLASH_IN_MS + FLASH_OUT_MS) 
 @Composable
 private fun trailingInfo(item: FileItem, list: ListPrefs, singlePane: Boolean, folderStats: Pair<Long, Int>?): Pair<String, String?>? = when {
     item.isSymlink -> stringResource(R.string.explorer_link) to null
-    singlePane && item.isDirectory -> folderStats?.let { Formatters.size(it.first, list.sizeUnits) to Formatters.number(it.second.toLong()) }
-    singlePane -> Formatters.size(item.size, list.sizeUnits) to null
-    item.isDirectory -> null
-    !list.showSize -> null
+    // Dual pane: no size/count meta at all (user order 2026-12-30).
+    !singlePane -> null
+    item.isDirectory -> folderStats?.let { Formatters.size(it.first, list.sizeUnits) to Formatters.number(it.second.toLong()) }
     else -> Formatters.size(item.size, list.sizeUnits) to null
 }
 
