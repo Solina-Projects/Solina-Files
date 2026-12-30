@@ -2,6 +2,8 @@ package ir.solina.files.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.materialkolor.blend.Blend
 import com.materialkolor.palettes.TonalPalette
 import ir.solina.files.core.util.FileKind
 
@@ -38,11 +40,15 @@ object KindPalette {
     fun glyph(kind: FileKind, colorful: Boolean, scheme: ColorScheme, dark: Boolean): Color {
         val hue = hue(kind)
         if (!colorful || hue == null) return scheme.onSurfaceVariant
-        return synchronized(glyphCache) {
+        // Folders take the theme's primary; other kinds keep their own hue,
+        // nudged towards it so they stay distinct but match the theme.
+        if (kind == FileKind.FOLDER) return scheme.primary
+        val own = synchronized(glyphCache) {
             glyphCache.getOrPut(kind to dark) {
                 Color(TonalPalette.fromHueAndChroma(hue, 48.0).tone(if (dark) 80 else 50))
             }
         }
+        return Color(Blend.harmonize(own.toArgb(), scheme.primary.toArgb()))
     }
 
     private val cache = HashMap<Pair<FileKind, Boolean>, KindColors>()
@@ -50,6 +56,7 @@ object KindPalette {
     fun colors(kind: FileKind, colorful: Boolean, scheme: ColorScheme, dark: Boolean): KindColors {
         val hue = hue(kind)
         if (!colorful || hue == null) return KindColors(scheme.surfaceContainerHighest, scheme.onSurfaceVariant)
+        if (kind == FileKind.FOLDER) return KindColors(scheme.primaryContainer, scheme.onPrimaryContainer)
         return synchronized(cache) {
             cache.getOrPut(kind to dark) {
                 val palette = TonalPalette.fromHueAndChroma(hue, 40.0)
