@@ -111,9 +111,30 @@ internal class ArchiveWalk private constructor(
     private fun reject(): Nothing = throw IOException(tr(R.string.archive_unsafe_or_damaged))
     private fun limit(): Nothing = throw IOException(tr(R.string.archive_unpack_limit))
 
+    /**
+     * True when [out] stays inside [root] after resolving symlinks, with no
+     * symlink component below [root]. Ancestors of [root] itself may be
+     * symlinks — Android's cacheDir (/data/user/0/…) and /sdcard both are —
+     * so canonical/absolute equality must not be required; that rejected
+     * every archive entry opened into the app cache.
+     */
+    private fun contained(root: File, out: File): Boolean {
+        val rootCanon = root.canonicalPath.trimEnd('/').ifEmpty { "/" }
+        val outCanon = out.canonicalPath
+        if (outCanon != rootCanon && !outCanon.startsWith(if (rootCanon == "/") "/" else "$rootCanon/")) return false
+        var cur = out.absoluteFile
+        val rootAbs = root.absolutePath.trimEnd('/').ifEmpty { "/" }
+        while (cur.absolutePath != rootAbs) {
+            if (to.isSymlink(cur)) return false
+            cur = cur.parentFile ?: return false
+            if (!cur.absolutePath.startsWith(rootAbs)) return false
+        }
+        return true
+    }
+
     private fun read(from: FileAccess, password: CharArray?, native: Boolean) {
         try {
-            if (dest != null && (!dest.isDirectory || to.isSymlink(dest) || dest.canonicalPath != dest.absolutePath)) reject()
+            if (dest != null && (!dest.isDirectory || to.isSymlink(dest))) reject()
             val name = source.name.lowercase()
             val supportedCodec = listOf(".gz", ".tgz", ".xz", ".txz", ".zst", ".zstd").any { name.endsWith(it) }
             if (native && splitZip.isEmpty() && from === LocalFileAccess && when {
@@ -139,7 +160,7 @@ internal class ArchiveWalk private constructor(
 
     private fun readExtended(volume: ArchiveVolumes.Resolved, password: CharArray?, native: Boolean) {
         try {
-            if (dest != null && (!dest.isDirectory || to.isSymlink(dest) || dest.canonicalPath != dest.absolutePath)) reject()
+            if (dest != null && (!dest.isDirectory || to.isSymlink(dest))) reject()
             volume.check()
             val mode = if (verify) 2 else if (dest != null) 1 else 0
             val pw = password?.takeIf { it.isNotEmpty() }?.let(::String)
@@ -414,8 +435,7 @@ internal class ArchiveWalk private constructor(
         val mapped = plannedMapped ?: if (selection == null) clean else selection.target(clean) ?: return false
         val root = requireNotNull(dest)
         val out = to.child(root, mapped)
-        if (out.canonicalPath != out.absolutePath || to.isSymlink(out) ||
-            !out.absolutePath.startsWith(root.absolutePath.trimEnd('/') + "/") ||
+        if (!contained(root, out) || to.isSymlink(out) ||
             out.canonicalPath in protectedPaths) reject()
         progress(OpProgress.Running(clean, 0, 0, completed, 0))
         if (entry.isDirectory) {
@@ -425,7 +445,7 @@ internal class ArchiveWalk private constructor(
         }
         startSize(entry.size)
         val parent = out.parentFile ?: reject()
-        if (out.isDirectory || (!parent.isDirectory && !parent.mkdirs()) || parent.canonicalPath != parent.absolutePath) reject()
+        if (out.isDirectory || (!parent.isDirectory && !parent.mkdirs()) || !contained(root, parent)) reject()
         if (to === LocalFileAccess && entry.size >= 0 && parent.usableSpace < entry.size) limit()
         val temp = to.child(parent, ".solina-${UUID.randomUUID()}.part")
         if (!temp.createNewFile()) reject()
@@ -472,7 +492,8 @@ internal class ArchiveWalk private constructor(
         output.close()
         stream = null
         val actual = if (out.exists()) out.lastModified() to out.length() else null
-        if (previous != actual || temp.length() != written || out.canonicalPath != out.absolutePath ||
+        if (previous != actual || temp.length() != written ||
+            (dest != null && !contained(dest, out)) ||
             to.isSymlink(out) || to.isSymlink(temp) ||
             out.isDirectory || !temp.renameTo(out)) reject()
         part = null
