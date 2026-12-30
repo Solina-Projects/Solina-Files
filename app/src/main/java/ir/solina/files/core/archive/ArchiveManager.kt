@@ -58,7 +58,10 @@ object ArchiveManager {
         selection: ArchiveSelection? = null,
     ): Flow<OpProgress> = flow {
         val dest = to.file(destDir)
-        if (to.isSymlink(dest) || dest.canonicalPath != dest.absolutePath) throw IOException(tr(R.string.archive_path_traversal, dest.name))
+        // Ancestors may be symlinks (Android cacheDir is under /data/user/0,
+        // storage under /sdcard); only the destination itself must not be one.
+        // Entry-level containment is enforced in ArchiveWalk.
+        if (to.isSymlink(dest)) throw IOException(tr(R.string.archive_path_traversal, dest.name))
         val createdDest = !FsUtil.exists(dest, to)
         if (!dest.isDirectory && !dest.mkdirs()) throw IOException(tr(R.string.archive_cannot_create, dest.name))
         val pw = password?.takeIf { it.isNotEmpty() }
