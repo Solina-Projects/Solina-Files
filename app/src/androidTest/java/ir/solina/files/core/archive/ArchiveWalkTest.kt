@@ -1,5 +1,6 @@
 package ir.solina.files.core.archive
 
+import android.system.Os
 import ir.solina.files.core.fs.LocalFileAccess
 import ir.solina.files.core.fs.OpProgress
 import ir.solina.files.core.nativebridge.ArchiveSink
@@ -77,6 +78,24 @@ class ArchiveWalkTest {
                 LocalFileAccess, null, selection, null, false) {})
             assertArrayEquals(payload, fallback.resolve("داده").readBytes())
         }
+    }
+
+    // Android cacheDir lives under the /data/user/0 symlink, so an archive
+    // entry opened into the cache has a symlinked ancestor. That must not
+    // be rejected as traversal (it broke install-from-zip on device).
+    @Test fun symlinkedAncestorDestExtracts() = runBlocking {
+        val zip = temp.newFile("artifact.zip")
+        ZipOutputStream(zip.outputStream()).use { out ->
+            out.putNextEntry(ZipEntry("app.apk")); out.write(payload); out.closeEntry()
+        }
+        val real = temp.newFolder("real")
+        val link = temp.root.resolve("link")
+        Os.symlink(real.path, link.path)
+        val dest = link.resolve("cache").apply { mkdirs() }
+        val result = ArchiveManager.extract(zip.path, dest.path,
+            selection = ArchiveSelection(setOf("app.apk"))).last() as OpProgress.Finished
+        assertEquals(1, result.okCount)
+        assertArrayEquals(payload, dest.resolve("app.apk").readBytes())
     }
 
     @Test fun unsafeAndDuplicatePathsAreRejected() {
