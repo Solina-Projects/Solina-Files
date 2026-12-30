@@ -121,6 +121,7 @@ class SettingsRepository(private val context: Context) {
         val SHOW_HIDDEN = booleanPreferencesKey("show_hidden")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC = booleanPreferencesKey("dynamic_color")
+        val THEME_SYNC = booleanPreferencesKey("theme_sync_applied")
         val SEED = intPreferencesKey("seed_color")
         val THEME_STYLE = stringPreferencesKey("theme_style")
         val CONTRAST = stringPreferencesKey("contrast")
@@ -619,7 +620,7 @@ suspend fun setDhizukuAccess(value: Boolean) = context.dataStore.edit { it[Keys.
         // were why the UI stayed washed-out pale pink after Phase 1.
         internal fun readAppearance(p: Preferences) = AppearancePrefs(
             themeMode = enumOf(p[Keys.THEME_MODE], ThemeMode.SYSTEM),
-            wallpaperColors = p[Keys.DYNAMIC] ?: false,
+            wallpaperColors = if (p[Keys.THEME_SYNC] == true) p[Keys.DYNAMIC] ?: true else true,
             seed = p[Keys.SEED] ?: ThemeSeeds.SOLINA_EXPRESSIVE,
             style = enumOf(p[Keys.THEME_STYLE], ThemeStyle.TONAL_SPOT),
             contrast = enumOf(p[Keys.CONTRAST], ContrastLevel.MEDIUM),
@@ -637,6 +638,7 @@ suspend fun setDhizukuAccess(value: Boolean) = context.dataStore.edit { it[Keys.
         private fun writeAppearance(p: MutablePreferences, a: AppearancePrefs) {
             p[Keys.THEME_MODE] = a.themeMode.name
             p[Keys.DYNAMIC] = a.wallpaperColors
+            p[Keys.THEME_SYNC] = true
             p[Keys.SEED] = a.seed
             p[Keys.THEME_STYLE] = a.style.name
             p[Keys.CONTRAST] = a.contrast.name

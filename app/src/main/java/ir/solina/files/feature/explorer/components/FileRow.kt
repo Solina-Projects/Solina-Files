@@ -165,7 +165,7 @@ fun FileRow(
     // A recursive walk per visible row, re-run every time the row scrolled
     // back into view, is what made single-pane scrolling stutter. The
     // ViewModel computes it once per directory visit and passes it in.
-    val layoutScale = if (!singlePane) 1f else when (density) { UiDensity.COMPACT -> 1.5f; UiDensity.COMFORTABLE -> 2.5f; UiDensity.LARGE -> 3.5f }
+    val padScale = if (singlePane && density == UiDensity.COMPACT) 1.5f else 1f
     val geo = rowGeometry(singlePane, density)
     val fontScale = if (singlePane) when (density) { UiDensity.COMPACT -> 1f; UiDensity.COMFORTABLE -> 1.05f; UiDensity.LARGE -> 1.1f } else 1f
     // Redesign v2: in dual-pane the font is fixed at the normal size too
@@ -219,7 +219,7 @@ fun FileRow(
                 if (a > 0f) drawRect(flashColor, alpha = a)
             }
             .fileGestures(interaction, onClick, onLongClick, onDragStart)
-            .padding(horizontal = 6.dp, vertical = density.rowPadDp.dp * layoutScale),
+            .padding(horizontal = 6.dp, vertical = density.rowPadDp.dp * padScale),
     ) {
     Row(
         Modifier.fillMaxWidth(),
@@ -291,7 +291,18 @@ fun FileRow(
                 // gives way (it used to be cut to "Nov 23, 2…" next to the
                 // size). Single pane keeps date left, size right.
                 val sizeFirst = !singlePane && info != null
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                val stacked = singlePane && density == UiDensity.LARGE
+                if (stacked) {
+                    Text(
+                        date.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = (metaSp * fontScale).sp,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    infoRow(0.dp)
+                } else Row(verticalAlignment = Alignment.CenterVertically) {
                     if (sizeFirst) infoRow(0.dp)
                     Text(
                         date.orEmpty(),

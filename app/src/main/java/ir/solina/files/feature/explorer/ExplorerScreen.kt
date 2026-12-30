@@ -42,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Tab
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Description
@@ -626,7 +627,7 @@ fun ExplorerScreen(
                                 }
                             }
                             if (tabs.size <= 1) {
-                                IconButton(onClick = { vm.newTab() }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.tabs_new)) }
+                                IconButton(onClick = { vm.newTab() }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Tab, contentDescription = stringResource(R.string.tabs_new)) }
                             }
                             Spacer(Modifier.weight(1f))
                         PaneModeMiniBar(

@@ -78,9 +78,8 @@ object ThemeSeeds {
 
 data class AppearancePrefs(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    // Redesign v2: wallpaper colours off by default — they were the reason the
-    // UI came out washed-out pale pink on most phones. The Solina seed owns the palette now.
-    val wallpaperColors: Boolean = false,
+    // Colours follow the phone's palette (Android 12+); can be turned off in settings.
+    val wallpaperColors: Boolean = true,
     val seed: Int = ThemeSeeds.SOLINA_EXPRESSIVE,
     // TONAL_SPOT keeps the primary colour on the seed's own hue. EXPRESSIVE
     // rotates the primary hue by 240 degrees, so the purple seed produced a
