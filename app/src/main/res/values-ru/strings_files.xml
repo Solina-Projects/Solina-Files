@@ -76,7 +76,6 @@
     <string name="trash_done_removed">Удалено: %1$d</string>
     <string name="trash_done_failed">с ошибкой: %1$d (%2$s)</string>
     <string name="trash_done_skipped">пропущено: %1$d</string>
-    <string name="trash_into_itself">%1$s: нельзя переместить корзину в саму себя</string>
     <string name="trash_gone">%1$s: больше не существует</string>
     <string name="trash_no_metadata">%1$s: не удалось сохранить сведения</string>
     <string name="open_with">Открыть с помощью</string>

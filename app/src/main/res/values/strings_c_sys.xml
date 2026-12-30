@@ -24,7 +24,6 @@
     <string name="c_sys_sqlite_no_rows">No rows</string>
     <string name="c_sys_sqlite_value">Value</string>
     <string name="c_sys_sqlite_null_hint">Empty means NULL</string>
-    <string name="c_sys_sqlite_browse">Browse</string>
     <string name="c_sys_sqlite_no_rowid">This table has no row id, so rows cannot be edited here</string>
 
     <string name="c_sys_logcat_title">Logcat</string>
@@ -44,7 +43,6 @@
     <string name="c_sys_proc_force_stop">Force stop</string>
     <string name="c_sys_proc_killed">Background process ended</string>
     <string name="c_sys_proc_force_stopped">App force-stopped</string>
-    <string name="c_sys_proc_needs_root">Force stop and killing other apps’ processes need root.</string>
     <string name="c_sys_proc_limit">Only the app’s own processes can be ended freely. Other apps need root, and system processes are protected.</string>
     <string name="c_sys_proc_failed">Could not stop: %1$s</string>
     <string name="c_sys_proc_importance_foreground">Foreground</string>
@@ -65,13 +63,9 @@
     <string name="c_sys_batch_needs_root">Freeze, unfreeze, silent uninstall, data backup/restore and clear data need root. Without root, uninstall opens the system dialog for each app.</string>
     <string name="c_sys_batch_confirm_uninstall">Uninstall selected apps?</string>
     <string name="c_sys_batch_confirm_uninstall_body">%1$d apps will be uninstalled.</string>
-    <string name="c_sys_batch_backup_done">Data backed up for %1$d apps</string>
-    <string name="c_sys_batch_restore_done">Data restored for %1$d apps</string>
-    <string name="c_sys_batch_no_backup">No backup found for %1$s</string>
     <string name="c_sys_batch_select_apps">Select apps first</string>
     <string name="c_sys_batch_has_backup">Backup ready</string>
     <string name="c_sys_batch_root_note">Root: %1$s</string>
     <string name="c_sys_batch_root_on">available</string>
     <string name="c_sys_batch_root_off">not available</string>
-    <string name="c_sys_batch_op_failed">%1$s: %2$s</string>
 </resources>

@@ -32,7 +32,7 @@ object BuildConfig { const val NATIVE_TOOLING = true }
 KT
 java -cp "$KOTLIN_CLASSPATH" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   -no-stdlib -no-reflect -jvm-target 17 -classpath "$KOTLIN_CLASSPATH" -d "$work/soak.jar" \
-  "$work/R.kt" "$work/tr.kt" "$work/BuildConfig.kt" "$core"/nativebridge/*.kt \
+  "$work/R.kt" "$work/tr.kt" "$work/BuildConfig.kt" "$core"/nativebridge/{NativeBridge,NativeScan,ScanBatches,ArchiveSink,RarSink}.kt \
   "$root/app/src/diagnostics/java/ir/solina/files/core/nativebridge/NativeSoak.kt"
 java -Xms32m "-Xmx${SOLINA_SOAK_HEAP:-128m}" -Djava.library.path="$root/native/target/release" \
     -cp "$work/soak.jar:$KOTLIN_CLASSPATH" ir.solina.files.core.nativebridge.NativeSoak "$@"

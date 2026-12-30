@@ -48,8 +48,6 @@
     <string name="cmedia_transcode">Сжать видео</string>
     <string name="cmedia_transcode_720">Качество 720p</string>
     <string name="cmedia_transcode_480">Качество 480p</string>
-    <string name="cmedia_working">Выполнение…</string>
-    <string name="cmedia_done_to">Готово: %1$s</string>
     <string name="cmedia_cast_unavailable">Трансляция на ТВ (Cast) недоступна: нужен сервис Cast, которого нет в приложении.</string>
     <string name="cmedia_transcode_note">При сжатии видео перекодируется в H.264. Это занимает время и немного снижает качество. Звук копируется без изменений.</string>
     <string name="cmedia_measure_title">Измерительные инструменты</string>

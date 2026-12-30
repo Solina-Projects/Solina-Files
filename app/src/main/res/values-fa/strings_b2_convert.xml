@@ -22,7 +22,6 @@
     <string name="b2_translate_source_text">متن اصلی</string>
     <string name="b2_translate_target_text">ترجمه</string>
     <string name="b2_translate_saving">ذخیره ترجمه‌ها</string>
-    <string name="b2_translate_saved">%1$d ترجمه ذخیره شد</string>
     <string name="b2_translate_axml">رشته‌های XML</string>
     <string name="b2_translate_arsc">رشته‌های ARSC</string>
     <string name="b2_translate_axml_hint">متن‌های ثابتی که مستقیم در فایل‌های چیدمان و منو نوشته شده‌اند (نه در جدول رشته‌ها). با تغییر هر کدام، همان فایل XML دوباره کدگذاری و در APK نوشته می‌شود.</string>

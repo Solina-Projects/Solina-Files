@@ -69,6 +69,5 @@ class TerminalViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         session.stop()
-        super.onCleared()
     }
 }

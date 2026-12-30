@@ -76,7 +76,6 @@
     <string name="trash_done_removed">\u200F%1$d مورد پاک شد</string>
     <string name="trash_done_failed">\u200F%1$d مورد ناموفق: \u2068%2$s\u2069</string>
     <string name="trash_done_skipped">\u200F%1$d مورد رد شد</string>
-    <string name="trash_into_itself">\u200F\u2068%1$s\u2069: نمی‌توان سطل بازیافت را به درون خودش منتقل کرد</string>
     <string name="trash_gone">\u200F\u2068%1$s\u2069: دیگر وجود ندارد</string>
     <string name="trash_no_metadata">\u200F\u2068%1$s\u2069: ثبت اطلاعات آن ممکن نشد</string>
     <string name="open_with">باز کردن با</string>

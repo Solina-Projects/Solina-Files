@@ -16,4 +16,8 @@
     <string name="d_ocr_failed">Не удалось распознать текст.</string>
     <string name="d_ocr_needs_play">Для распознавания текста на этом устройстве нужны сервисы Google Play. Установите или обновите их и попробуйте снова.</string>
     <string name="d_ocr_latin_note">Распознавание на устройстве читает только латиницу; персидский и арабский скрипты не поддерживаются.</string>
+    <string name="d_copy_up">Копировать в верхнюю панель</string>
+    <string name="d_copy_down">Копировать в нижнюю панель</string>
+    <string name="d_move_up">Переместить в верхнюю панель</string>
+    <string name="d_move_down">Переместить в нижнюю панель</string>
 </resources>

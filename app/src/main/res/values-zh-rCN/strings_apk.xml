@@ -245,7 +245,6 @@
     <string name="keys_error_wrong_store_password">密钥库密码错误（或文件已被修改）</string>
     <string name="keys_error_not_jks">不是 JKS 密钥库</string>
     <string name="keys_error_jks_version">不支持的 JKS 版本：%1$d</string>
-    <string name="keys_error_jks_entry_type">未知的 JKS 条目类型：%1$d</string>
     <string name="keys_error_alias_no_key">%1$s 不包含密钥</string>
     <string name="keys_error_key_protection">密钥“%1$s”使用了不支持的保护方式（%2$s）</string>
     <string name="keys_error_key_damaged">密钥“%1$s”已损坏</string>

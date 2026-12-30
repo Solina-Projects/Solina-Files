@@ -60,7 +60,6 @@ import kotlinx.coroutines.launch
 
 class DiscoveryViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = RemoteConnectionRepository(app)
-    private val context = app.applicationContext
 
     private val _servers = MutableStateFlow<List<DiscoveredServer>>(emptyList())
     val servers: StateFlow<List<DiscoveredServer>> = _servers.asStateFlow()
@@ -87,7 +86,7 @@ class DiscoveryViewModel(app: Application) : AndroidViewModel(app) {
         _scanning.value = true
         scanJob = viewModelScope.launch {
             runCatching {
-                LanDiscovery.discover(context) { server ->
+                LanDiscovery.discover(getApplication<Application>()) { server ->
                     _servers.update { list ->
                         if (list.any { it.key == server.key }) list else (list + server).sortedWith(compareByDescending<DiscoveredServer> { it.announced }.thenBy { it.host })
                     }

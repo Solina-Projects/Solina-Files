@@ -71,7 +71,6 @@
     <string name="b1_jiagu_skip_class">Нечитаемый класс в %1$s: %2$s</string>
     <string name="b1_jiagu_patched_dex">Вызовы хуков исправлены в %1$s</string>
     <string name="b1_jiagu_no_dump">Сначала выберите папку дампа с файлами .dex</string>
-    <string name="b1_jiagu_use_dump">Использовать этот дамп</string>
     <string name="b1_jiagu_dumper_title">Дамп памяти Jiagu</string>
     <string name="b1_jiagu_unpacker_title">Распаковщик Jiagu</string>
     <string name="b1_jiagu_failed">Ошибка: %1$s</string>

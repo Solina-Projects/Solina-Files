@@ -13,7 +13,6 @@
     <string name="c_docs_pdf_long_image_failed">无法保存长图</string>
     <string name="c_docs_pdf_no_text_docx">此 PDF 没有可导出的文本</string>
 
-    <string name="c_docs_office_title">Office 预览</string>
     <string name="c_docs_office_hint">仅预览：文本和文件信息。本设备没有 Office 渲染器，无法完整渲染 Office 文档。</string>
     <string name="c_docs_office_kind_word">Word 文档</string>
     <string name="c_docs_office_kind_excel">Excel 电子表格</string>

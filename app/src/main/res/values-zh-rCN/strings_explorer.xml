@@ -99,10 +99,6 @@
     <string name="explorer_clear_clipboard">清空剪贴板</string>
     <string name="explorer_customize_bar">自定义工具栏…</string>
     <string name="explorer_cut">剪切</string>
-    <string name="explorer_copy_to_right_pane">复制到另一窗格</string>
-    <string name="explorer_copy_to_left_pane">复制到另一窗格</string>
-    <string name="explorer_move_to_right_pane">移动到另一窗格</string>
-    <string name="explorer_move_to_left_pane">移动到另一窗格</string>
     <string name="explorer_action_asks">%1$s…</string>
     <string name="explorer_more_actions">更多操作</string>
     <string name="explorer_selected">已选择</string>
@@ -216,7 +212,6 @@
     <string name="explorer_bookmark_cd">书签 %1$s</string>
     <string name="explorer_edit_bookmark">编辑书签</string>
     <string name="explorer_bookmark_group">分组</string>
-    <string name="explorer_name_conflict">名称冲突</string>
     <string name="explorer_conflict_one">目标位置已存在“%1$s”。</string>
     <string name="explorer_conflict_many">%2$d 项中有 %1$d 项已存在于目标位置：</string>
     <string name="explorer_conflict_question">要如何处理？</string>

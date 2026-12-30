@@ -48,8 +48,6 @@
     <string name="cmedia_transcode">Convert quality</string>
     <string name="cmedia_transcode_720">Quality 720p</string>
     <string name="cmedia_transcode_480">Quality 480p</string>
-    <string name="cmedia_working">Working…</string>
-    <string name="cmedia_done_to">Done: %1$s</string>
     <string name="cmedia_cast_unavailable">Cast to TV is not in the app: it needs the Cast service, which the app does not include.</string>
     <string name="cmedia_transcode_note">Converting re-encodes the video to H.264. It takes a while and loses a little quality. Audio is copied unchanged.</string>
     <string name="cmedia_measure_title">Measure tools</string>

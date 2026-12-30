@@ -71,7 +71,6 @@
     <string name="b1_jiagu_skip_class">Skipping unreadable class in %1$s: %2$s</string>
     <string name="b1_jiagu_patched_dex">Patched hook calls in %1$s</string>
     <string name="b1_jiagu_no_dump">Pick a dump folder with .dex files first</string>
-    <string name="b1_jiagu_use_dump">Use this dump</string>
     <string name="b1_jiagu_dumper_title">Jiagu memory dump</string>
     <string name="b1_jiagu_unpacker_title">Jiagu unpacker</string>
     <string name="b1_jiagu_failed">Failed: %1$s</string>

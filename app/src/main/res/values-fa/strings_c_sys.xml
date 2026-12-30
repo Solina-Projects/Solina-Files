@@ -24,7 +24,6 @@
     <string name="c_sys_sqlite_no_rows">ردیفی نیست</string>
     <string name="c_sys_sqlite_value">مقدار</string>
     <string name="c_sys_sqlite_null_hint">خالی یعنی NULL</string>
-    <string name="c_sys_sqlite_browse">مرور</string>
     <string name="c_sys_sqlite_no_rowid">این جدول شناسه ردیف ندارد، پس ردیف‌هایش اینجا قابل ویرایش نیست</string>
 
     <string name="c_sys_logcat_title">لاگ‌کت</string>
@@ -44,7 +43,6 @@
     <string name="c_sys_proc_force_stop">توقف اجباری</string>
     <string name="c_sys_proc_killed">پردازش پس‌زمینه تمام شد</string>
     <string name="c_sys_proc_force_stopped">برنامه به اجبار متوقف شد</string>
-    <string name="c_sys_proc_needs_root">توقف اجباری و بستن پردازش برنامه‌های دیگر به روت نیاز دارد.</string>
     <string name="c_sys_proc_limit">فقط پردازش‌های خود برنامه را می‌توان آزادانه بست. بقیه برنامه‌ها به روت نیاز دارند و پردازش‌های سیستمی محافظت‌شده‌اند.</string>
     <string name="c_sys_proc_failed">متوقف نشد: %1$s</string>
     <string name="c_sys_proc_importance_foreground">پیش‌زمینه</string>
@@ -65,13 +63,9 @@
     <string name="c_sys_batch_needs_root">فریز، آزاد کردن، حذف بی‌صدا، پشتیبان و بازگردانی داده و پاک کردن داده به روت نیاز دارند. بدون روت، حذف نصب برای هر برنامه پنجره سیستمی باز می‌کند.</string>
     <string name="c_sys_batch_confirm_uninstall">برنامه‌های انتخاب‌شده حذف شوند؟</string>
     <string name="c_sys_batch_confirm_uninstall_body">%1$d برنامه حذف می‌شود.</string>
-    <string name="c_sys_batch_backup_done">داده %1$d برنامه پشتیبان گرفته شد</string>
-    <string name="c_sys_batch_restore_done">داده %1$d برنامه بازگردانی شد</string>
-    <string name="c_sys_batch_no_backup">پشتیبانی برای %1$s پیدا نشد</string>
     <string name="c_sys_batch_select_apps">اول برنامه انتخاب کن</string>
     <string name="c_sys_batch_has_backup">پشتیبان آماده است</string>
     <string name="c_sys_batch_root_note">روت: %1$s</string>
     <string name="c_sys_batch_root_on">در دسترس است</string>
     <string name="c_sys_batch_root_off">در دسترس نیست</string>
-    <string name="c_sys_batch_op_failed">%1$s: %2$s</string>
 </resources>

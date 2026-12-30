@@ -36,8 +36,6 @@
     <string name="c2_dl_hint">Up to two downloads at once. Incomplete files stay private until verified and saved in Downloads/SolinaFiles.</string>
     <string name="c2_dl_empty">No downloads yet</string>
     <string name="c2_dl_open">Open</string>
-    <string name="c2_dl_retry">Retry</string>
-    <string name="c2_dl_cancel">Cancel</string>
     <string name="c2_dl_done">Done</string>
     <string name="c2_dl_failed">Failed: %1$s</string>
     <string name="c2_dl_downloading">Downloading… %1$d%%</string>
@@ -46,7 +44,6 @@
     <string name="c2_dl_bad_url">Enter a valid http or https link</string>
     <string name="c2_dl_started">Download started</string>
     <string name="c2_dl_queued">Queued</string>
-    <string name="c2_dl_cancelled">Cancelled</string>
 
     <string name="c2_web_title">Browser</string>
     <string name="c2_web_address">Address or search</string>
@@ -54,7 +51,6 @@
     <string name="c2_web_clear_history">Clear history</string>
     <string name="c2_web_empty_history">No history yet</string>
     <string name="c2_web_open_downloads">Downloads</string>
-    <string name="c2_web_page_error">Page failed to load: %1$s</string>
     <string name="c2_web_download_started">Download started: %1$s</string>
     <string name="c2_web_reload">Reload</string>
     <string name="c2_web_forward">Forward</string>

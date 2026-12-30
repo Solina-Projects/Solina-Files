@@ -32,10 +32,8 @@
     <string name="d_sys_part_os_version">نسخه اندروید: %1$s</string>
     <string name="d_sys_part_cmdline">خط فرمان</string>
     <string name="d_sys_part_name">نام: %1$s</string>
-    <string name="d_sys_part_no_boot">پارتیشن بوت در این گوشی پیدا نشد</string>
     <string name="d_sys_part_repack_note">ایمیج بازسازی‌شده بدون امضا و اطلاعات AVB است. فلش کردن ایمیج اشتباه می‌تواند دستگاه را از کار بیندازد.</string>
     <string name="d_sys_part_unknown_size">حجم نامشخص</string>
-    <string name="d_sys_part_flash_pick">اول یک فایل ایمیج انتخاب کن</string>
     <string name="d_sys_part_err_root">این کار روت می‌خواهد</string>
     <string name="d_sys_part_err_too_large">ایمیج از پارتیشن بزرگ‌تر است</string>
     <string name="d_sys_part_err_size_mismatch">حجم فایل دامپ با پارتیشن نمی‌خواند</string>
@@ -51,7 +49,6 @@
     <string name="d_sys_setedit_limit">خواندن بدون روت هم کار می‌کند. نوشتن مجوز WRITE_SECURE_SETTINGS می‌خواهد (یک بار با ADB داده می‌شود) یا روت. مقدار اشتباه می‌تواند سیستم را خراب کند — فقط کلیدی را عوض کن که می‌دانی چیست.</string>
     <string name="d_sys_setedit_adb_title">دادن مجوز از کامپیوتر (ADB)</string>
     <string name="d_sys_setedit_adb_body">گوشی را به کامپیوتر وصل کن و این دستور را بزن:</string>
-    <string name="d_sys_setedit_copied">دستور کپی شد</string>
     <string name="d_sys_setedit_table_system">سیستم</string>
     <string name="d_sys_setedit_table_secure">امن</string>
     <string name="d_sys_setedit_table_global">عمومی</string>
@@ -83,7 +80,6 @@
     <string name="d_sys_appops_mode_foreground">فقط در پیش‌زمینه</string>
     <string name="d_sys_appops_set_failed">عوض نشد: %1$s</string>
     <string name="d_sys_appops_changed">%1$s به %2$s تغییر کرد</string>
-    <string name="d_sys_appops_pick">یک برنامه انتخاب کن تا دسترسی‌هایش را ببینی</string>
     <string name="d_sys_appops_camera">دوربین</string>
     <string name="d_sys_appops_mic">میکروفون</string>
     <string name="d_sys_appops_location_coarse">موقعیت تقریبی</string>

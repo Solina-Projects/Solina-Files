@@ -23,6 +23,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.North
+import androidx.compose.material.icons.rounded.South
 import androidx.compose.material.icons.rounded.East
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -180,7 +182,7 @@ fun ExplorerBottomBar(
         ) { selecting ->
             if (selecting) {
                 val context = SelectionContext(selectionCount, selectedFiles, dual, remote, smaliFolder, jarFile, vault)
-                SelectionActions(selectionCount, context, activeIsLeft, selection, actions)
+                SelectionActions(selectionCount, context, activeIsLeft, horizontalSplit, selection, actions)
             } else {
                 val context = BrowseContext(clipboard = clipboardCount > 0, termux = !remote, project = projectLabel != null)
                 BrowseActions(canBack, canForward, clipboardCount, clipboardIsMove, context, projectLabel, browse, showHidden, dual, horizontalSplit, onToggleOrientation, activeIsLeft, gridView, onToggleViewLayout, onTogglePaneMode, onSwapPane, actions)
@@ -386,10 +388,11 @@ private fun BrowseActions(
 // is shown there by the arrow badge on the icon, and these arrow labels
 // are what the overflow menu and the accessibility description show.
 @Composable
-private fun SelectionAction.text(dual: Boolean, activeIsLeft: Boolean): String = when (this) {
+private fun SelectionAction.text(dual: Boolean, activeIsLeft: Boolean, stacked: Boolean): String = when (this) {
     SelectionAction.COPY -> stringResource(
         when {
             !dual -> R.string.common_copy
+            stacked -> if (activeIsLeft) R.string.d_copy_down else R.string.d_copy_up
             copyGoesRightOnScreen(activeIsLeft) -> R.string.d_copy_arrow_right
             else -> R.string.d_copy_arrow_left
         },
@@ -397,6 +400,7 @@ private fun SelectionAction.text(dual: Boolean, activeIsLeft: Boolean): String =
     SelectionAction.MOVE -> stringResource(
         when {
             !dual -> R.string.explorer_cut
+            stacked -> if (activeIsLeft) R.string.d_move_down else R.string.d_move_up
             copyGoesRightOnScreen(activeIsLeft) -> R.string.d_move_arrow_right
             else -> R.string.d_move_arrow_left
         },
@@ -440,6 +444,7 @@ private fun SelectionActions(
     count: Int,
     context: SelectionContext,
     activeIsLeft: Boolean,
+    stacked: Boolean,
     selection: Zoned<SelectionAction>,
     a: BottomBarActions,
 ) {
@@ -451,9 +456,9 @@ private fun SelectionActions(
         for (action in selection.zones[0]) {
             if (!action.available(context)) continue
             if (dual && (action == SelectionAction.COPY || action == SelectionAction.MOVE)) {
-                DirectionalAction(action.icon, toRight = activeIsLeft, description = action.text(true, activeIsLeft)) { action.run(a, true) }
+                DirectionalAction(action.icon, toRight = activeIsLeft, stacked = stacked, description = action.text(true, activeIsLeft, stacked)) { action.run(a, true) }
             } else {
-                BarButton(action.icon, action.text(dual, activeIsLeft)) { action.run(a, dual) }
+                BarButton(action.icon, action.text(dual, activeIsLeft, stacked)) { action.run(a, dual) }
             }
         }
         Box {
@@ -461,7 +466,7 @@ private fun SelectionActions(
             // Perf item 14: the selection overflow entries are only built
             // while the overflow menu is open.
             val entries: List<MenuEntry> = if (more) selection.zones[1].filter { it.available(context) }.map { action ->
-                MenuEntry(action.text(dual, activeIsLeft), action.icon) { more = false; action.run(a, dual) }
+                MenuEntry(action.text(dual, activeIsLeft, stacked), action.icon) { more = false; action.run(a, dual) }
             } else emptyList()
             val tools: List<MenuEntry> = if (more) listOf(MenuEntry(stringResource(R.string.explorer_customize_bar), Icons.Rounded.DashboardCustomize) { more = false; a.onCustomize(ToolbarTab.SELECTION) }) else emptyList()
             ExpressiveMenu(expanded = more, onDismiss = { more = false }, groups = listOf(entries, tools))
@@ -471,13 +476,17 @@ private fun SelectionActions(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DirectionalAction(icon: ImageVector, toRight: Boolean, description: String, onClick: () -> Unit) {
+private fun DirectionalAction(icon: ImageVector, toRight: Boolean, stacked: Boolean, description: String, onClick: () -> Unit) {
     val rightOnScreen = toRight != (LocalLayoutDirection.current == LayoutDirection.Rtl)
     IconButton(onClick = onClick, shapes = rememberButtonShapes()) {
         Box {
             Icon(icon, contentDescription = description)
             Icon(
-                if (rightOnScreen) Icons.Rounded.East else Icons.Rounded.West,
+                when {
+                    stacked -> if (toRight) Icons.Rounded.South else Icons.Rounded.North
+                    rightOnScreen -> Icons.Rounded.East
+                    else -> Icons.Rounded.West
+                },
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier

@@ -22,7 +22,6 @@
     <string name="b2_translate_source_text">Оригинал</string>
     <string name="b2_translate_target_text">Перевод</string>
     <string name="b2_translate_saving">Сохранение переводов</string>
-    <string name="b2_translate_saved">Сохранено переводов: %1$d</string>
     <string name="b2_translate_axml">Строки XML</string>
     <string name="b2_translate_arsc">Строки ARSC</string>
     <string name="b2_translate_axml_hint">Тексты, записанные напрямую в файлах разметки и меню (не в таблице строк). При изменении каждого такой XML-файл перекодируется и записывается в APK.</string>

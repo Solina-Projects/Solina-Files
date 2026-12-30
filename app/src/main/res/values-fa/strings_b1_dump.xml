@@ -71,7 +71,6 @@
     <string name="b1_jiagu_skip_class">کلاس خوانا نیست در %1$s: %2$s</string>
     <string name="b1_jiagu_patched_dex">فراخوانی‌های هوک در %1$s اصلاح شد</string>
     <string name="b1_jiagu_no_dump">اول یک پوشه دامپ با فایل‌های .dex انتخاب کنید</string>
-    <string name="b1_jiagu_use_dump">استفاده از این دامپ</string>
     <string name="b1_jiagu_dumper_title">دامپ حافظه Jiagu</string>
     <string name="b1_jiagu_unpacker_title">بازکننده Jiagu</string>
     <string name="b1_jiagu_failed">ناموفق بود: %1$s</string>

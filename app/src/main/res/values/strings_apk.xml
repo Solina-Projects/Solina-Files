@@ -245,7 +245,6 @@
     <string name="keys_error_wrong_store_password">Wrong keystore password (or the file was altered)</string>
     <string name="keys_error_not_jks">Not a JKS keystore</string>
     <string name="keys_error_jks_version">Unsupported JKS version %1$d</string>
-    <string name="keys_error_jks_entry_type">Unknown JKS entry type %1$d</string>
     <string name="keys_error_alias_no_key">%1$s holds no key</string>
     <string name="keys_error_key_protection">Key \"%1$s\" uses an unsupported protection (%2$s)</string>
     <string name="keys_error_key_damaged">Key \"%1$s\" is damaged</string>

@@ -32,10 +32,8 @@
     <string name="d_sys_part_os_version">系统版本：%1$s</string>
     <string name="d_sys_part_cmdline">命令行</string>
     <string name="d_sys_part_name">名称：%1$s</string>
-    <string name="d_sys_part_no_boot">未找到本设备的 boot 分区</string>
     <string name="d_sys_part_repack_note">重建的镜像不含签名和 AVB 元数据。刷入错误的镜像可能导致设备无法启动。</string>
     <string name="d_sys_part_unknown_size">未知大小</string>
-    <string name="d_sys_part_flash_pick">请先选择一个镜像文件</string>
     <string name="d_sys_part_err_root">此操作需要 root</string>
     <string name="d_sys_part_err_too_large">镜像大于分区</string>
     <string name="d_sys_part_err_size_mismatch">转储文件大小与分区不符</string>
@@ -51,7 +49,6 @@
     <string name="d_sys_setedit_limit">无需 root 即可读取。写入需要 WRITE_SECURE_SETTINGS 权限（通过 ADB 授予一次）或 root。错误的值可能损坏系统——只修改你了解的键。</string>
     <string name="d_sys_setedit_adb_title">通过电脑授权（ADB）</string>
     <string name="d_sys_setedit_adb_body">将手机连接到电脑并运行：</string>
-    <string name="d_sys_setedit_copied">命令已复制</string>
     <string name="d_sys_setedit_table_system">System</string>
     <string name="d_sys_setedit_table_secure">Secure</string>
     <string name="d_sys_setedit_table_global">Global</string>
@@ -83,7 +80,6 @@
     <string name="d_sys_appops_mode_foreground">仅前台</string>
     <string name="d_sys_appops_set_failed">修改失败：%1$s</string>
     <string name="d_sys_appops_changed">%1$s 已改为 %2$s</string>
-    <string name="d_sys_appops_pick">选择一个应用以查看其权限</string>
     <string name="d_sys_appops_camera">相机</string>
     <string name="d_sys_appops_mic">麦克风</string>
     <string name="d_sys_appops_location_coarse">大致位置</string>

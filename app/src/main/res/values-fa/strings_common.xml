@@ -29,7 +29,6 @@
     <string name="common_replace">جایگزینی</string>
     <string name="common_skip">رد شدن</string>
     <string name="common_keep_both">نگه داشتن هر دو</string>
-    <string name="common_continue">ادامه</string>
     <string name="common_create">ایجاد</string>
     <string name="common_select">انتخاب</string>
     <string name="common_select_all">انتخاب همه</string>
@@ -52,11 +51,7 @@
     <string name="common_permissions">مجوزها</string>
     <string name="common_view">مشاهده</string>
     <string name="common_details">جزئیات</string>
-    <string name="common_error">خطا</string>
-    <string name="common_unknown">نامشخص</string>
-    <string name="common_none">هیچ‌کدام</string>
     <string name="common_on">روشن</string>
-    <string name="common_off">خاموش</string>
     <string name="common_yes">بله</string>
     <string name="common_no">خیر</string>
     <string name="common_loading">در حال بارگذاری…</string>
@@ -69,11 +64,9 @@
     <string name="common_hide_hidden">پنهان کردن فایل‌های پنهان</string>
     <string name="common_unsaved_changes">تغییرات ذخیره‌نشده</string>
     <string name="common_sign_apk">امضای APK</string>
-    <string name="common_properties">ویژگی‌ها</string>
     <string name="common_bookmarks">نشانک‌ها</string>
     <string name="common_tools">ابزارها</string>
     <string name="common_failed">\u200F\u2068%1$s\u2069 ناموفق بود: \u2068%2$s\u2069</string>
-    <string name="common_not_on_storage">برای حافظه‌های شبکه در دسترس نیست</string>
     <string name="common_already_exists">\u200F\u2068%1$s\u2069 از قبل وجود دارد</string>
     <string name="common_invalid_name">نام نامعتبر است</string>
     <plurals name="common_items">

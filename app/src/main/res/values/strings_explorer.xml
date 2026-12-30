@@ -105,10 +105,6 @@
     <string name="explorer_clear_clipboard">Clear clipboard</string>
     <string name="explorer_customize_bar">Customize bar…</string>
     <string name="explorer_cut">Cut</string>
-    <string name="explorer_copy_to_right_pane">Copy to right pane</string>
-    <string name="explorer_copy_to_left_pane">Copy to left pane</string>
-    <string name="explorer_move_to_right_pane">Move to right pane</string>
-    <string name="explorer_move_to_left_pane">Move to left pane</string>
     <string name="explorer_action_asks">%1$s…</string>
     <string name="explorer_more_actions">More actions</string>
     <string name="explorer_selected">Selected</string>
@@ -228,7 +224,6 @@
     <string name="explorer_bookmark_cd">Bookmark %1$s</string>
     <string name="explorer_edit_bookmark">Edit bookmark</string>
     <string name="explorer_bookmark_group">Group</string>
-    <string name="explorer_name_conflict">Name conflict</string>
     <string name="explorer_conflict_one">\"%1$s\" already exists in the destination.</string>
     <string name="explorer_conflict_many">%1$d of %2$d item(s) already exist in the destination:</string>
     <string name="explorer_conflict_question">What should happen?</string>

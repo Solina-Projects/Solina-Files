@@ -71,7 +71,6 @@
     <string name="b1_jiagu_skip_class">%1$s 中有不可读的类：%2$s</string>
     <string name="b1_jiagu_patched_dex">已修补 %1$s 中的钩子调用</string>
     <string name="b1_jiagu_no_dump">请先选择包含 .dex 文件的转储文件夹</string>
-    <string name="b1_jiagu_use_dump">使用此转储</string>
     <string name="b1_jiagu_dumper_title">Jiagu 内存转储</string>
     <string name="b1_jiagu_unpacker_title">Jiagu 脱壳</string>
     <string name="b1_jiagu_failed">失败：%1$s</string>

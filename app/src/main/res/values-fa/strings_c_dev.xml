@@ -36,8 +36,6 @@
     <string name="c2_dl_hint">حداکثر دو دانلود هم‌زمان. فایل‌های ناتمام تا تأیید و ذخیره در Downloads/SolinaFiles خصوصی می‌مانند.</string>
     <string name="c2_dl_empty">هنوز دانلودی نیست</string>
     <string name="c2_dl_open">باز کردن</string>
-    <string name="c2_dl_retry">تلاش دوباره</string>
-    <string name="c2_dl_cancel">لغو</string>
     <string name="c2_dl_done">تمام شد</string>
     <string name="c2_dl_failed">ناموفق: %1$s</string>
     <string name="c2_dl_downloading">در حال دانلود… %1$d%%</string>
@@ -46,7 +44,6 @@
     <string name="c2_dl_bad_url">یک پیوند http یا https معتبر وارد کنید</string>
     <string name="c2_dl_started">دانلود شروع شد</string>
     <string name="c2_dl_queued">در صف</string>
-    <string name="c2_dl_cancelled">لغو شد</string>
 
     <string name="c2_web_title">مرورگر</string>
     <string name="c2_web_address">نشانی یا جستجو</string>
@@ -54,7 +51,6 @@
     <string name="c2_web_clear_history">پاک کردن تاریخچه</string>
     <string name="c2_web_empty_history">تاریخچه‌ای نیست</string>
     <string name="c2_web_open_downloads">دانلودها</string>
-    <string name="c2_web_page_error">بارگذاری صفحه ناموفق بود: %1$s</string>
     <string name="c2_web_download_started">دانلود شروع شد: %1$s</string>
     <string name="c2_web_reload">بارگذاری دوباره</string>
     <string name="c2_web_forward">جلو</string>

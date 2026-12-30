@@ -24,7 +24,6 @@
     <string name="c_sys_sqlite_no_rows">没有行</string>
     <string name="c_sys_sqlite_value">值</string>
     <string name="c_sys_sqlite_null_hint">留空表示 NULL</string>
-    <string name="c_sys_sqlite_browse">浏览</string>
     <string name="c_sys_sqlite_no_rowid">此表没有行 ID，因此无法在此编辑行</string>
 
     <string name="c_sys_logcat_title">Logcat</string>
@@ -44,7 +43,6 @@
     <string name="c_sys_proc_force_stop">强制停止</string>
     <string name="c_sys_proc_killed">后台进程已结束</string>
     <string name="c_sys_proc_force_stopped">应用已强制停止</string>
-    <string name="c_sys_proc_needs_root">强制停止和结束其他应用的进程需要 root 权限。</string>
     <string name="c_sys_proc_limit">只能自由结束本应用的进程。其他应用需要 root，系统进程受到保护。</string>
     <string name="c_sys_proc_failed">无法停止：%1$s</string>
     <string name="c_sys_proc_importance_foreground">前台</string>
@@ -65,13 +63,9 @@
     <string name="c_sys_batch_needs_root">冻结、解冻、静默卸载、数据备份/恢复和清除数据需要 root。没有 root 时，卸载会为每个应用打开系统对话框。</string>
     <string name="c_sys_batch_confirm_uninstall">卸载所选应用吗？</string>
     <string name="c_sys_batch_confirm_uninstall_body">将卸载 %1$d 个应用。</string>
-    <string name="c_sys_batch_backup_done">已为 %1$d 个应用备份数据</string>
-    <string name="c_sys_batch_restore_done">已为 %1$d 个应用恢复数据</string>
-    <string name="c_sys_batch_no_backup">未找到 %1$s 的备份</string>
     <string name="c_sys_batch_select_apps">请先选择应用</string>
     <string name="c_sys_batch_has_backup">备份就绪</string>
     <string name="c_sys_batch_root_note">Root：%1$s</string>
     <string name="c_sys_batch_root_on">可用</string>
     <string name="c_sys_batch_root_off">不可用</string>
-    <string name="c_sys_batch_op_failed">%1$s：%2$s</string>
 </resources>

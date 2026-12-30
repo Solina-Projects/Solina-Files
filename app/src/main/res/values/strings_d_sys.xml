@@ -32,10 +32,8 @@
     <string name="d_sys_part_os_version">OS version: %1$s</string>
     <string name="d_sys_part_cmdline">Command line</string>
     <string name="d_sys_part_name">Name: %1$s</string>
-    <string name="d_sys_part_no_boot">Boot partition not found on this device</string>
     <string name="d_sys_part_repack_note">Rebuilt images are unsigned and do not include AVB metadata. Flashing a wrong image can brick the device.</string>
     <string name="d_sys_part_unknown_size">Unknown size</string>
-    <string name="d_sys_part_flash_pick">Pick an image file first</string>
     <string name="d_sys_part_err_root">Root is needed for this</string>
     <string name="d_sys_part_err_too_large">Image is bigger than the partition</string>
     <string name="d_sys_part_err_size_mismatch">Dumped file size does not match the partition</string>
@@ -51,7 +49,6 @@
     <string name="d_sys_setedit_limit">Reading works without root. Writing needs the WRITE_SECURE_SETTINGS permission (granted once with ADB) or root. Wrong values can break the system — change only keys you understand.</string>
     <string name="d_sys_setedit_adb_title">Grant from a computer (ADB)</string>
     <string name="d_sys_setedit_adb_body">Connect the phone to a computer and run:</string>
-    <string name="d_sys_setedit_copied">Command copied</string>
     <string name="d_sys_setedit_table_system">System</string>
     <string name="d_sys_setedit_table_secure">Secure</string>
     <string name="d_sys_setedit_table_global">Global</string>
@@ -83,7 +80,6 @@
     <string name="d_sys_appops_mode_foreground">Foreground only</string>
     <string name="d_sys_appops_set_failed">Could not change: %1$s</string>
     <string name="d_sys_appops_changed">Changed %1$s to %2$s</string>
-    <string name="d_sys_appops_pick">Pick an app to see its ops</string>
     <string name="d_sys_appops_camera">Camera</string>
     <string name="d_sys_appops_mic">Microphone</string>
     <string name="d_sys_appops_location_coarse">Approximate location</string>

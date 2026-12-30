@@ -208,7 +208,6 @@ class SqliteViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         db?.close()
-        super.onCleared()
     }
 
     companion object {

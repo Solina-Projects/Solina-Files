@@ -573,7 +573,7 @@ private fun itemActionLabel(item: SyncDiffItem, action: SyncAction): Int = when 
 }
 
 @Composable
-private fun EntryDescription(entry: SyncEntry?): String = when (entry?.kind) {
+private fun entryDescription(entry: SyncEntry?): String = when (entry?.kind) {
     null -> stringResource(R.string.sync_missing)
     SyncKind.DIRECTORY -> stringResource(R.string.sync_directory)
     SyncKind.UNSAFE -> stringResource(R.string.sync_blocked)
@@ -599,8 +599,8 @@ private fun DiffRow(item: SyncDiffItem, resolution: SyncAction?, remotePublicati
             Text(stringResource(itemActionLabel(item, item.action)), style = MaterialTheme.typography.labelMedium,
                 color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(stringResource(R.string.sync_side_local, EntryDescription(item.local)), style = MaterialTheme.typography.bodySmall)
-        Text(stringResource(R.string.sync_side_remote, EntryDescription(item.remote)), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.sync_side_local, entryDescription(item.local)), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.sync_side_remote, entryDescription(item.remote)), style = MaterialTheme.typography.bodySmall)
         if (item.canResolve) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(SyncAction.UPLOAD, SyncAction.DOWNLOAD, SyncAction.SKIP).filter { remotePublication || it != SyncAction.UPLOAD }.forEach { choice ->

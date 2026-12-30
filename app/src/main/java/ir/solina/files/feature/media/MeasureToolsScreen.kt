@@ -77,7 +77,7 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MeasureToolsScreen(onBack: () -> Unit) {
-    var tab by remember { mutableStateOf(0) }
+    var tab by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -120,8 +120,7 @@ private fun ToolTab(index: Int, selected: Int, labelRes: Int, icon: androidx.com
 
 @Composable
 private fun RulerPane() {
-    val context = LocalContext.current
-    val metrics = remember(context) { context.resources.displayMetrics }
+    val metrics = androidx.compose.ui.platform.LocalResources.current.displayMetrics
     val xdpi = metrics.xdpi.takeIf { it > 0 } ?: metrics.densityDpi.toFloat()
     val ydpi = metrics.ydpi.takeIf { it > 0 } ?: metrics.densityDpi.toFloat()
     var useCm by remember { mutableStateOf(true) }
@@ -243,13 +242,16 @@ private fun DecibelPane() {
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            runCatching { recorder?.stop() }
-            runCatching { recorder?.release() }
-            recorder = null
-        }
+    fun stopMeter() {
+        val active = recorder ?: return
+        recorder = null
+        running = false
+        runCatching { active.stop() }
+        runCatching { active.release() }
+        status = needPermission
     }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { stopMeter() }
+    DisposableEffect(Unit) { onDispose { stopMeter() } }
 
     LaunchedEffect(running) {
         while (running) {
@@ -290,13 +292,7 @@ private fun DecibelPane() {
                 enabled = !running,
             ) { Text(stringResource(R.string.cmedia_db_start)) }
             OutlinedButton(
-                onClick = {
-                    runCatching { recorder?.stop() }
-                    runCatching { recorder?.release() }
-                    recorder = null
-                    running = false
-                    status = needPermission
-                },
+                onClick = { stopMeter() },
                 enabled = running,
             ) { Text(stringResource(R.string.cmedia_db_stop)) }
         }
@@ -312,19 +308,30 @@ private fun startMeter(
     onStatus: (String) -> Unit,
     onRunning: (Boolean) -> Unit,
 ) {
+    var pending: MediaRecorder? = null
     try {
-        val outFile = File(context.cacheDir, "decibel.3gp")
         val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else MediaRecorder()
+        pending = rec
         rec.setAudioSource(MediaRecorder.AudioSource.MIC)
         rec.setOutputFormat(MediaRecorder.OutputFormat.THREE_GPP)
         rec.setAudioEncoder(MediaRecorder.AudioEncoder.AMR_NB)
-        rec.setOutputFile(outFile.path)
-        rec.prepare()
+        // Keep only an open descriptor. No recording remains accessible by name.
+        val temp = File.createTempFile("meter-", ".3gp", context.cacheDir)
+        try {
+            temp.outputStream().use { stream ->
+                check(temp.delete())
+                rec.setOutputFile(stream.fd)
+                rec.prepare()
+            }
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
         rec.start()
         onRecorder(rec)
         onRunning(true)
         onStatus("")
     } catch (e: Exception) {
+        runCatching { pending?.release() }
         Log.w("MeasureTools", "decibel meter failed to start", e)
         onRecorder(null)
         onRunning(false)

@@ -111,6 +111,10 @@ jobs:
           cp app/build/outputs/apk/release/app-arm64-v8a-release.apk \
             dist/Solina-Files-standard-arm64-v8a.apk
 
+      - name: Verify release JNI exports, ABI and ELF alignment
+        if: github.event_name != 'pull_request' && steps.signing.outputs.configured == 'true'
+        run: python3 native/tests/audit_apk.py dist/Solina-Files-standard-arm64-v8a.apk --abi arm64-v8a
+
       - name: Upload standard arm64-v8a APK
         if: github.event_name != 'pull_request' && steps.signing.outputs.configured == 'true'
         uses: actions/upload-artifact@v7

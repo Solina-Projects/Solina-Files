@@ -6,14 +6,10 @@
     <string name="discovery_scan">Scan again</string>
     <string name="discovery_empty">No servers found yet</string>
     <string name="discovery_empty_body">Make sure the server is on the same Wi-Fi network and file sharing is turned on.</string>
-    <string name="discovery_found">Found on your network</string>
     <string name="discovery_add">Add</string>
     <string name="discovery_added">Server added: %1$s</string>
     <string name="discovery_add_failed">Could not add the server</string>
-    <string name="discovery_nsd">Announced services</string>
-    <string name="discovery_sweep">Network scan</string>
     <string name="discovery_hint">Tap a server to add it. You can change the name, login and folder afterwards.</string>
-    <string name="discovery_no_network">No local network found</string>
 
     <string name="settings_dhizuku">Dhizuku</string>
     <string name="settings_dhizuku_footer">Dhizuku shares device-owner access with this app — like Shizuku, but through a device owner. Needs the Dhizuku app, activated on this device.</string>
@@ -48,11 +44,8 @@
     <string name="sync_delete_local">Delete here</string>
     <string name="sync_delete_remote">Delete on server</string>
     <string name="sync_skip">Skip</string>
-    <string name="sync_running">Syncing…</string>
-    <string name="sync_done">Sync finished: %1$d copied, %2$d deleted</string>
     <string name="sync_failed">Sync failed: %1$s</string>
     <string name="sync_no_server">Add a server first (Network → Add storage)</string>
-    <string name="sync_pair_saved">Sync pair saved</string>
     <string name="sync_delete_pair">Delete sync pair</string>
     <string name="sync_delete_pair_body">Delete this sync pair? Synced files are not deleted.</string>
     <string name="sync_progress_files">%1$d of %2$d files</string>
@@ -82,7 +75,6 @@
     <string name="sync_snapshot_changed">A file or folder changed during the check: %1$s. Refresh the preview.</string>
     <string name="sync_preview_limit">The folder exceeds the preview limits. Choose a smaller folder.</string>
     <string name="sync_preview_unreadable">Could not read the entire folder: %1$s.</string>
-    <string name="sync_done_detail">Finished: %1$d copied, %2$d folders created, %3$d deleted, %4$d failed. Refresh to check again.</string>
     <string name="sync_replace_remote">Replace on server</string>
     <string name="sync_replace_local">Replace on device</string>
     <string name="sync_replace_count">%1$d existing files will be replaced.</string>

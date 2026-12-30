@@ -3,18 +3,22 @@ package ir.solina.files.core.fs
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** Used only by the blocking local IO worker. A cancelled job leaves the wait within 80 ms. */
+/** Used only by the blocking local IO worker. A paused worker wakes on resume or cancellation. */
 internal class TransferControl : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<TransferControl>
     val paused = MutableStateFlow(false)
     var beforeItem: ((Int) -> Unit)? = null
 
     fun checkpoint(context: CoroutineContext) {
-        while (paused.value) {
-            context.ensureActive()
-            Thread.sleep(80)
+        if (paused.value) {
+            // Inherit cancellation, never the dispatcher of the blocked IO worker.
+            runBlocking(context[Job] ?: EmptyCoroutineContext) { paused.first { !it } }
         }
         context.ensureActive()
     }

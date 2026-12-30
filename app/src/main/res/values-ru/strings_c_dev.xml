@@ -36,8 +36,6 @@
     <string name="c2_dl_hint">До двух загрузок одновременно. Неполные файлы остаются приватными до проверки и сохранения в Downloads/SolinaFiles.</string>
     <string name="c2_dl_empty">Загрузок пока нет</string>
     <string name="c2_dl_open">Открыть</string>
-    <string name="c2_dl_retry">Повторить</string>
-    <string name="c2_dl_cancel">Отмена</string>
     <string name="c2_dl_done">Готово</string>
     <string name="c2_dl_failed">Ошибка: %1$s</string>
     <string name="c2_dl_downloading">Загрузка… %1$d%%</string>
@@ -46,7 +44,6 @@
     <string name="c2_dl_bad_url">Введите действительную ссылку http или https</string>
     <string name="c2_dl_started">Загрузка началась</string>
     <string name="c2_dl_queued">В очереди</string>
-    <string name="c2_dl_cancelled">Отменено</string>
 
     <string name="c2_web_title">Браузер</string>
     <string name="c2_web_address">Адрес или поиск</string>
@@ -54,7 +51,6 @@
     <string name="c2_web_clear_history">Очистить историю</string>
     <string name="c2_web_empty_history">История пуста</string>
     <string name="c2_web_open_downloads">Загрузки</string>
-    <string name="c2_web_page_error">Не удалось загрузить страницу: %1$s</string>
     <string name="c2_web_download_started">Загрузка началась: %1$s</string>
     <string name="c2_web_reload">Обновить</string>
     <string name="c2_web_forward">Вперёд</string>

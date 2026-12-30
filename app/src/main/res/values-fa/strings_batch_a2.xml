@@ -6,14 +6,10 @@
     <string name="discovery_scan">جستجوی دوباره</string>
     <string name="discovery_empty">هنوز سروری پیدا نشد</string>
     <string name="discovery_empty_body">مطمئن شوید سرور روی همان وای‌فای است و اشتراک‌گذاری فایل آن روشن است.</string>
-    <string name="discovery_found">در شبکه شما پیدا شد</string>
     <string name="discovery_add">افزودن</string>
     <string name="discovery_added">سرور اضافه شد: %1$s</string>
     <string name="discovery_add_failed">افزودن سرور ممکن نشد</string>
-    <string name="discovery_nsd">سرویس‌های اعلام‌شده</string>
-    <string name="discovery_sweep">اسکن شبکه</string>
     <string name="discovery_hint">برای افزودن روی یک سرور بزنید. نام، ورود و پوشه را بعداً می‌توانید عوض کنید.</string>
-    <string name="discovery_no_network">شبکه محلی پیدا نشد</string>
 
     <string name="settings_dhizuku">دیزوکو</string>
     <string name="settings_dhizuku_footer">دیزوکو دسترسی مالک دستگاه را با این برنامه به اشتراک می‌گذارد؛ مثل شیزوکو اما از راه مالک دستگاه. به برنامه دیزوکو نیاز دارد که روی دستگاه فعال شده باشد.</string>
@@ -48,11 +44,8 @@
     <string name="sync_delete_local">حذف در اینجا</string>
     <string name="sync_delete_remote">حذف روی سرور</string>
     <string name="sync_skip">رد کردن</string>
-    <string name="sync_running">در حال همگام‌سازی…</string>
-    <string name="sync_done">همگام‌سازی تمام شد: %1$d کپی، %2$d حذف</string>
     <string name="sync_failed">همگام‌سازی نشد: %1$s</string>
     <string name="sync_no_server">اول یک سرور اضافه کنید (شبکه ← افزودن حافظه)</string>
-    <string name="sync_pair_saved">جفت همگام‌سازی ذخیره شد</string>
     <string name="sync_delete_pair">حذف جفت همگام‌سازی</string>
     <string name="sync_delete_pair_body">این جفت همگام‌سازی حذف شود؟ فایل‌های همگام‌شده حذف نمی‌شوند.</string>
     <string name="sync_progress_files">%1$d از %2$d فایل</string>
@@ -82,7 +75,6 @@
     <string name="sync_snapshot_changed">فایل یا پوشه هنگام بررسی تغییر کرد: %1$s. پیش‌نمایش را تازه‌سازی کنید.</string>
     <string name="sync_preview_limit">پوشه از محدودیت پیش‌نمایش فراتر است. پوشهٔ کوچک‌تری انتخاب کنید.</string>
     <string name="sync_preview_unreadable">خواندن کامل پوشه ممکن نبود: %1$s.</string>
-    <string name="sync_done_detail">پایان: %1$d کپی، %2$d پوشهٔ ساخته‌شده، %3$d حذف و %4$d ناموفق. برای بررسی دوباره تازه‌سازی کنید.</string>
     <string name="sync_replace_remote">جایگزینی در سرور</string>
     <string name="sync_replace_local">جایگزینی در دستگاه</string>
     <string name="sync_replace_count">%1$d فایل موجود جایگزین می‌شوند.</string>

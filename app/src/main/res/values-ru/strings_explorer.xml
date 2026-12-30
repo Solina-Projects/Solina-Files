@@ -117,10 +117,6 @@
     <string name="explorer_clear_clipboard">Очистить буфер обмена</string>
     <string name="explorer_customize_bar">Настроить панель…</string>
     <string name="explorer_cut">Вырезать</string>
-    <string name="explorer_copy_to_right_pane">Копировать в другую панель</string>
-    <string name="explorer_copy_to_left_pane">Копировать в другую панель</string>
-    <string name="explorer_move_to_right_pane">Переместить в другую панель</string>
-    <string name="explorer_move_to_left_pane">Переместить в другую панель</string>
     <string name="explorer_action_asks">%1$s…</string>
     <string name="explorer_more_actions">Другие действия</string>
     <string name="explorer_selected">Выбрано</string>
@@ -252,7 +248,6 @@
     <string name="explorer_bookmark_cd">Закладка %1$s</string>
     <string name="explorer_edit_bookmark">Изменить закладку</string>
     <string name="explorer_bookmark_group">Группа</string>
-    <string name="explorer_name_conflict">Конфликт имён</string>
     <string name="explorer_conflict_one">«%1$s» уже есть в папке назначения.</string>
     <string name="explorer_conflict_many">%1$d из %2$d уже есть в папке назначения:</string>
     <string name="explorer_conflict_question">Что сделать?</string>

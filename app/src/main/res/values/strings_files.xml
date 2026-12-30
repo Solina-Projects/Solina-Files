@@ -76,7 +76,6 @@
     <string name="trash_done_removed">Removed %1$d</string>
     <string name="trash_done_failed">failed %1$d: %2$s</string>
     <string name="trash_done_skipped">skipped %1$d</string>
-    <string name="trash_into_itself">%1$s: cannot move the recycle bin into itself</string>
     <string name="trash_gone">%1$s: no longer exists</string>
     <string name="trash_no_metadata">%1$s: could not record metadata</string>
     <string name="open_with">Open with</string>

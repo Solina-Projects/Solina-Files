@@ -16,4 +16,8 @@
     <string name="d_ocr_failed">تشخیص متن ناموفق بود.</string>
     <string name="d_ocr_needs_play">تشخیص متن به سرویس‌های گوگل‌پلی روی این دستگاه نیاز دارد. آن را نصب یا به‌روز کنید و دوباره تلاش کنید.</string>
     <string name="d_ocr_latin_note">تشخیص روی دستگاه فقط متن لاتین را می‌خواند؛ متن فارسی و عربی پشتیبانی نمی‌شود.</string>
+    <string name="d_copy_up">کپی به پنل بالا</string>
+    <string name="d_copy_down">کپی به پنل پایین</string>
+    <string name="d_move_up">انتقال به پنل بالا</string>
+    <string name="d_move_down">انتقال به پنل پایین</string>
 </resources>

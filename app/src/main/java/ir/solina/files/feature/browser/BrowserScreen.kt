@@ -74,7 +74,7 @@ fun BrowserScreen(
     var currentUrl by remember { mutableStateOf(HOME_URL) }
     var urlText by remember { mutableStateOf(HOME_URL) }
     var pageTitle by remember { mutableStateOf("") }
-    var progress by remember { mutableStateOf(0) }
+    var progress by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
     var historyVisible by remember { mutableStateOf(false) }

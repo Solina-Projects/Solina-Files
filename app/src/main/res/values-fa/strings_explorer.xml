@@ -105,10 +105,6 @@
     <string name="explorer_clear_clipboard">پاک کردن کلیپ‌بورد</string>
     <string name="explorer_customize_bar">سفارشی‌سازی نوار…</string>
     <string name="explorer_cut">برش</string>
-    <string name="explorer_copy_to_right_pane">کپی در پنل دیگر</string>
-    <string name="explorer_copy_to_left_pane">کپی در پنل دیگر</string>
-    <string name="explorer_move_to_right_pane">انتقال به پنل دیگر</string>
-    <string name="explorer_move_to_left_pane">انتقال به پنل دیگر</string>
     <string name="explorer_action_asks">\u200F\u2068%1$s\u2069…</string>
     <string name="explorer_more_actions">گزینه‌های بیشتر</string>
     <string name="explorer_selected">انتخاب‌شده</string>
@@ -228,7 +224,6 @@
     <string name="explorer_bookmark_cd">نشانک \u2068%1$s\u2069</string>
     <string name="explorer_edit_bookmark">ویرایش نشانک</string>
     <string name="explorer_bookmark_group">گروه</string>
-    <string name="explorer_name_conflict">تداخل نام</string>
     <string name="explorer_conflict_one">\u200F«\u2068%1$s\u2069» از قبل در مقصد وجود دارد.</string>
     <string name="explorer_conflict_many">\u200F%1$d مورد از %2$d مورد از قبل در مقصد وجود دارد:</string>
     <string name="explorer_conflict_question">چه کاری انجام شود؟</string>

@@ -13,7 +13,6 @@
     <string name="c_docs_pdf_long_image_failed">Couldn’t save the long image</string>
     <string name="c_docs_pdf_no_text_docx">This PDF has no text to export</string>
 
-    <string name="c_docs_office_title">Office preview</string>
     <string name="c_docs_office_hint">Preview only: text and file info. Full Office rendering is not possible on this device without an Office renderer.</string>
     <string name="c_docs_office_kind_word">Word document</string>
     <string name="c_docs_office_kind_excel">Excel spreadsheet</string>

@@ -16,4 +16,8 @@
     <string name="d_ocr_failed">Text recognition failed.</string>
     <string name="d_ocr_needs_play">Text recognition needs Google Play Services on this device. Install or update it, then try again.</string>
     <string name="d_ocr_latin_note">On-device recognition reads Latin-script text only; Persian and Arabic script are not supported.</string>
+    <string name="d_copy_up">Copy to upper pane</string>
+    <string name="d_copy_down">Copy to lower pane</string>
+    <string name="d_move_up">Move to upper pane</string>
+    <string name="d_move_down">Move to lower pane</string>
 </resources>

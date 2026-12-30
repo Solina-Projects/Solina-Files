@@ -27,7 +27,7 @@ internal inline fun FileAccess.stagedWrite(
         }
         verify?.invoke(part)
         if (isSymlink(target) || target.isDirectory || (!replace && target.exists()) ||
-            (expected != null && expected != (target.lastModified() to target.length()))
+            (expected != null && (!target.exists() || expected != (target.lastModified() to target.length())))
         ) throw IOException(target.path)
         val published = if (!replace && this === LocalFileAccess && BuildConfig.NATIVE_COPY)
             NativeBridge.tryPublishNewFile(part.absolutePath, target.absolutePath) else null

@@ -13,7 +13,6 @@
     <string name="c_docs_pdf_long_image_failed">تصویر بلند ذخیره نشد</string>
     <string name="c_docs_pdf_no_text_docx">این PDF متنی برای خروجی ندارد</string>
 
-    <string name="c_docs_office_title">پیش‌نمایش آفیس</string>
     <string name="c_docs_office_hint">فقط پیش‌نمایش: متن و اطلاعات فایل. نمایش کامل آفیس بدون رندر آفیس روی این دستگاه ممکن نیست.</string>
     <string name="c_docs_office_kind_word">سند Word</string>
     <string name="c_docs_office_kind_excel">صفحه گسترده Excel</string>

@@ -29,7 +29,6 @@
     <string name="common_replace">Replace</string>
     <string name="common_skip">Skip</string>
     <string name="common_keep_both">Keep both</string>
-    <string name="common_continue">Continue</string>
     <string name="common_create">Create</string>
     <string name="common_select">Select</string>
     <string name="common_select_all">Select all</string>
@@ -52,11 +51,7 @@
     <string name="common_permissions">Permissions</string>
     <string name="common_view">View</string>
     <string name="common_details">Details</string>
-    <string name="common_error">Error</string>
-    <string name="common_unknown">Unknown</string>
-    <string name="common_none">None</string>
     <string name="common_on">On</string>
-    <string name="common_off">Off</string>
     <string name="common_yes">Yes</string>
     <string name="common_no">No</string>
     <string name="common_loading">Loading…</string>
@@ -69,11 +64,9 @@
     <string name="common_hide_hidden">Hide hidden files</string>
     <string name="common_unsaved_changes">Unsaved changes</string>
     <string name="common_sign_apk">Sign APK</string>
-    <string name="common_properties">Properties</string>
     <string name="common_bookmarks">Bookmarks</string>
     <string name="common_tools">Tools</string>
     <string name="common_failed">%1$s failed: %2$s</string>
-    <string name="common_not_on_storage">Not available for network storages</string>
     <string name="common_already_exists">%1$s already exists</string>
     <string name="common_invalid_name">Invalid name</string>
     <plurals name="common_items">

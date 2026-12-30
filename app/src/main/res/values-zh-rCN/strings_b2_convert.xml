@@ -22,7 +22,6 @@
     <string name="b2_translate_source_text">原文</string>
     <string name="b2_translate_target_text">译文</string>
     <string name="b2_translate_saving">正在保存翻译</string>
-    <string name="b2_translate_saved">已保存 %1$d 条翻译</string>
     <string name="b2_translate_axml">XML 字符串</string>
     <string name="b2_translate_arsc">ARSC 字符串</string>
     <string name="b2_translate_axml_hint">直接写在布局和菜单文件中的固定文本（不在字符串表中）。修改后，该 XML 文件将重新编码并写入 APK。</string>

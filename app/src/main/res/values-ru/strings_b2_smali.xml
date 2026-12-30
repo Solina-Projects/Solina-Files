@@ -2,10 +2,8 @@
 <resources>
     <!-- Batch B2: блок-схема smali / IR / CodeOffset, пакетное удаление классов DEX -->
     <string name="b2_flow_tab">Схема</string>
-    <string name="b2_flow_title">Блок-схема</string>
     <string name="b2_flow_ir_tab">IR</string>
     <string name="b2_flow_chart_tab">Схема</string>
-    <string name="b2_flow_method">Метод</string>
     <string name="b2_flow_no_methods">В этом классе нет методов</string>
     <string name="b2_flow_no_instructions">В этом методе нет инструкций</string>
     <string name="b2_flow_blocks">Блоков: %1$d · инструкций: %2$d</string>
@@ -13,11 +11,9 @@
     <string name="b2_flow_entry">Вход</string>
     <string name="b2_flow_goes_to">Переход к</string>
     <string name="b2_flow_returns">Возврат</string>
-    <string name="b2_flow_offset">Смещение</string>
     <string name="b2_flow_goto_offset">Перейти к смещению</string>
     <string name="b2_flow_go">Перейти</string>
     <string name="b2_flow_offset_hint">CodeOffset — номер инструкции в методе, начиная с 0.</string>
-    <string name="b2_flow_show_in_editor">Показать в редакторе</string>
     <string name="b2_flow_offset_not_found">Смещение %1$s вне диапазона</string>
     <string name="b2_flow_source_line">Строка %1$s</string>
     <string name="b2_batch_select">Выбрать классы</string>
@@ -25,7 +21,6 @@
     <string name="b2_batch_selected">Выбрано: %1$d</string>
     <string name="b2_batch_delete_title">Удалить классы?</string>
     <string name="b2_batch_delete_text">%1$d классов будет удалено из DEX-файла. Это нельзя отменить. Классы, которые их используют, сломаются.</string>
-    <string name="b2_batch_empty">Класс не выбран</string>
     <string name="b2_batch_title">Пакетное удаление классов</string>
     <string name="b2_batch_deleted">Удалено классов: %1$s</string>
     <string name="b2_batch_remaining">Осталось классов: %1$d</string>

@@ -73,9 +73,16 @@ object RootManager {
 
                         override fun onServiceDisconnected(name: ComponentName?) {
                             remoteFs = null
+                            _state.value = RootState.UNKNOWN
+                            if (cont.isActive) cont.resume(null)
                         }
                     }
                     RootService.bind(Intent(ctx, SolinaRootService::class.java), connection)
+                    cont.invokeOnCancellation {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            runCatching { RootService.unbind(connection) }
+                        }
+                    }
                 }
             }
         }

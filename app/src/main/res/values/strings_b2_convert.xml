@@ -22,7 +22,6 @@
     <string name="b2_translate_source_text">Source text</string>
     <string name="b2_translate_target_text">Translation</string>
     <string name="b2_translate_saving">Saving translations</string>
-    <string name="b2_translate_saved">Saved %1$d translations</string>
     <string name="b2_translate_axml">XML strings</string>
     <string name="b2_translate_arsc">ARSC strings</string>
     <string name="b2_translate_axml_hint">These labels are stored directly in layout and menu files. Editing a label rewrites the corresponding XML in the APK.</string>

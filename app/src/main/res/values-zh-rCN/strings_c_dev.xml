@@ -36,8 +36,6 @@
     <string name="c2_dl_hint">最多同时下载两个文件。未完成的文件在验证并保存到 Downloads/SolinaFiles 前保持私有。</string>
     <string name="c2_dl_empty">暂无下载</string>
     <string name="c2_dl_open">打开</string>
-    <string name="c2_dl_retry">重试</string>
-    <string name="c2_dl_cancel">取消</string>
     <string name="c2_dl_done">已完成</string>
     <string name="c2_dl_failed">失败：%1$s</string>
     <string name="c2_dl_downloading">下载中…%1$d%%</string>
@@ -46,7 +44,6 @@
     <string name="c2_dl_bad_url">请输入有效的 http 或 https 链接</string>
     <string name="c2_dl_started">下载已开始</string>
     <string name="c2_dl_queued">排队中</string>
-    <string name="c2_dl_cancelled">已取消</string>
 
     <string name="c2_web_title">浏览器</string>
     <string name="c2_web_address">地址或搜索</string>
@@ -54,7 +51,6 @@
     <string name="c2_web_clear_history">清除历史记录</string>
     <string name="c2_web_empty_history">暂无历史记录</string>
     <string name="c2_web_open_downloads">下载</string>
-    <string name="c2_web_page_error">页面加载失败：%1$s</string>
     <string name="c2_web_download_started">下载已开始：%1$s</string>
     <string name="c2_web_reload">刷新</string>
     <string name="c2_web_forward">前进</string>

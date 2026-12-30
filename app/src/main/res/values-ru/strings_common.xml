@@ -29,7 +29,6 @@
     <string name="common_replace">Заменить</string>
     <string name="common_skip">Пропустить</string>
     <string name="common_keep_both">Оставить оба</string>
-    <string name="common_continue">Продолжить</string>
     <string name="common_create">Создать</string>
     <string name="common_select">Выбрать</string>
     <string name="common_select_all">Выбрать всё</string>
@@ -52,11 +51,7 @@
     <string name="common_permissions">Разрешения</string>
     <string name="common_view">Просмотр</string>
     <string name="common_details">Подробности</string>
-    <string name="common_error">Ошибка</string>
-    <string name="common_unknown">Неизвестно</string>
-    <string name="common_none">Нет</string>
     <string name="common_on">Вкл.</string>
-    <string name="common_off">Выкл.</string>
     <string name="common_yes">Да</string>
     <string name="common_no">Нет</string>
     <string name="common_loading">Загрузка…</string>
@@ -69,11 +64,9 @@
     <string name="common_hide_hidden">Не показывать скрытые файлы</string>
     <string name="common_unsaved_changes">Несохранённые изменения</string>
     <string name="common_sign_apk">Подписать APK</string>
-    <string name="common_properties">Свойства</string>
     <string name="common_bookmarks">Закладки</string>
     <string name="common_tools">Инструменты</string>
     <string name="common_failed">%1$s — ошибка: %2$s</string>
-    <string name="common_not_on_storage">Недоступно для сетевых хранилищ</string>
     <string name="common_already_exists">%1$s уже существует</string>
     <string name="common_invalid_name">Недопустимое имя</string>
     <plurals name="common_items">

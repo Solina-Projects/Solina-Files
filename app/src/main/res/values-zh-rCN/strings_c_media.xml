@@ -48,8 +48,6 @@
     <string name="cmedia_transcode">转换画质</string>
     <string name="cmedia_transcode_720">720p 画质</string>
     <string name="cmedia_transcode_480">480p 画质</string>
-    <string name="cmedia_working">处理中…</string>
-    <string name="cmedia_done_to">已完成：%1$s</string>
     <string name="cmedia_cast_unavailable">不支持投屏到电视（Cast），需要应用未包含的 Cast 服务。</string>
     <string name="cmedia_transcode_note">转换会将视频重新编码为 H.264，需要一些时间，画质会略有下降。音频直接复制。</string>
     <string name="cmedia_measure_title">测量工具</string>

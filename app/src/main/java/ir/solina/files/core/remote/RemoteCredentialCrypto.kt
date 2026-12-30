@@ -79,7 +79,7 @@ object RemoteCredentialCrypto {
                 stored.startsWith("v1:") -> {
                     val blob = Base64.decode(stored.removePrefix("v1:"), Base64.NO_WRAP)
                     VaultCipher.open(dek, blob, connectionId.toByteArray(Charsets.UTF_8))
-                        ?.toString(Charsets.UTF_8)
+                        ?.decodeAndClear()
                 }
                 else -> {
                     val blob = Base64.decode(stored.removePrefix("v2:"), Base64.NO_WRAP)
@@ -90,12 +90,18 @@ object RemoteCredentialCrypto {
                         SecretKeySpec(dek, "AES"),
                         GCMParameterSpec(GCM_TAG_BITS, blob, 0, GCM_IV_BYTES),
                     )
-                    cipher.doFinal(blob, GCM_IV_BYTES, blob.size - GCM_IV_BYTES).toString(Charsets.UTF_8)
+                    cipher.doFinal(blob, GCM_IV_BYTES, blob.size - GCM_IV_BYTES).decodeAndClear()
                 }
             }
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun ByteArray.decodeAndClear(): String = try {
+        toString(Charsets.UTF_8)
+    } finally {
+        fill(0)
     }
 
     private fun dek(): ByteArray {

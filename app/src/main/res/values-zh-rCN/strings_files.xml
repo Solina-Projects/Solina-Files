@@ -76,7 +76,6 @@
     <string name="trash_done_removed">已清除 %1$d 项</string>
     <string name="trash_done_failed">失败 %1$d 项：%2$s</string>
     <string name="trash_done_skipped">跳过 %1$d 项</string>
-    <string name="trash_into_itself">%1$s：无法将回收站移入其自身</string>
     <string name="trash_gone">%1$s：已不存在</string>
     <string name="trash_no_metadata">%1$s：无法记录元数据</string>
     <string name="open_with">打开方式</string>

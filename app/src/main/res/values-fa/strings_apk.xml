@@ -245,7 +245,6 @@
     <string name="keys_error_wrong_store_password">رمز مخزن کلید اشتباه است (یا فایل تغییر کرده است)</string>
     <string name="keys_error_not_jks">مخزن کلید JKS نیست</string>
     <string name="keys_error_jks_version">نسخه JKS پشتیبانی نمی‌شود: %1$d</string>
-    <string name="keys_error_jks_entry_type">نوع ورودی JKS ناشناخته است: %1$d</string>
     <string name="keys_error_alias_no_key">\u200F\u2068%1$s\u2069 کلیدی ندارد</string>
     <string name="keys_error_key_protection">کلید «\u2068%1$s\u2069» از روش محافظتی پشتیبانی‌نشده‌ای استفاده می‌کند (\u2068%2$s\u2069)</string>
     <string name="keys_error_key_damaged">کلید «\u2068%1$s\u2069» خراب است</string>

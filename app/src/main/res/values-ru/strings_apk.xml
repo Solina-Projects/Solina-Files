@@ -245,7 +245,6 @@
     <string name="keys_error_wrong_store_password">Неверный пароль хранилища ключей (или файл был изменён)</string>
     <string name="keys_error_not_jks">Это не хранилище JKS</string>
     <string name="keys_error_jks_version">Неподдерживаемая версия JKS: %1$d</string>
-    <string name="keys_error_jks_entry_type">Неизвестный тип записи JKS: %1$d</string>
     <string name="keys_error_alias_no_key">%1$s не содержит ключа</string>
     <string name="keys_error_key_protection">Ключ «%1$s» защищён неподдерживаемым способом (%2$s)</string>
     <string name="keys_error_key_damaged">Ключ «%1$s» повреждён</string>

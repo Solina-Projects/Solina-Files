@@ -48,8 +48,6 @@
     <string name="cmedia_transcode">تبدیل کیفیت</string>
     <string name="cmedia_transcode_720">کیفیت 720p</string>
     <string name="cmedia_transcode_480">کیفیت 480p</string>
-    <string name="cmedia_working">در حال انجام…</string>
-    <string name="cmedia_done_to">انجام شد: %1$s</string>
     <string name="cmedia_cast_unavailable">پخش روی تلویزیون (Cast) در برنامه نیست؛ نیاز به سرویس Cast دارد.</string>
     <string name="cmedia_transcode_note">تبدیل، ویدیو را دوباره با H.264 کدگذاری می‌کند؛ کمی طول می‌کشد و کمی کیفیت کم می‌شود. صدا بدون تغییر کپی می‌شود.</string>
     <string name="cmedia_measure_title">ابزار اندازه‌گیری</string>

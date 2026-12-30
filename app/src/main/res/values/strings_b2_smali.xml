@@ -2,10 +2,8 @@
 <resources>
     <!-- Batch B2: smali flow chart / IR view / CodeOffset, DEX batch class delete -->
     <string name="b2_flow_tab">Flow</string>
-    <string name="b2_flow_title">Flow chart</string>
     <string name="b2_flow_ir_tab">IR</string>
     <string name="b2_flow_chart_tab">Chart</string>
-    <string name="b2_flow_method">Method</string>
     <string name="b2_flow_no_methods">No methods in this class</string>
     <string name="b2_flow_no_instructions">No instructions in this method</string>
     <string name="b2_flow_blocks">%1$d blocks · %2$d instructions</string>
@@ -13,11 +11,9 @@
     <string name="b2_flow_entry">Entry</string>
     <string name="b2_flow_goes_to">Goes to</string>
     <string name="b2_flow_returns">Returns</string>
-    <string name="b2_flow_offset">Offset</string>
     <string name="b2_flow_goto_offset">Jump to offset</string>
     <string name="b2_flow_go">Jump</string>
     <string name="b2_flow_offset_hint">CodeOffset is the instruction number inside the method, starting at 0.</string>
-    <string name="b2_flow_show_in_editor">Show in editor</string>
     <string name="b2_flow_offset_not_found">Offset %1$s is out of range</string>
     <string name="b2_flow_source_line">Line %1$s</string>
     <string name="b2_batch_select">Select classes</string>
@@ -25,7 +21,6 @@
     <string name="b2_batch_selected">%1$d selected</string>
     <string name="b2_batch_delete_title">Delete classes?</string>
     <string name="b2_batch_delete_text">%1$d classes will be deleted from the DEX file. This cannot be undone. Classes that still use them will break.</string>
-    <string name="b2_batch_empty">No class selected</string>
     <string name="b2_batch_title">Batch class delete</string>
     <string name="b2_batch_deleted">%1$s classes deleted</string>
     <string name="b2_batch_remaining">%1$d classes left</string>

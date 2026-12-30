@@ -159,6 +159,7 @@ KT
 java -cp "$KOTLIN_CLASSPATH" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   -no-stdlib -no-reflect -jvm-target 17 -classpath "$KOTLIN_CLASSPATH" -d "$work/tooling.jar" \
   "$work/"*.kt "${sources[@]}" \
+  "$root/app/src/test/java/ir/solina/files/core/fs/StagedWriteTest.kt" \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeToolingTest.kt" \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeTransferBatchTest.kt" \
   "$root/app/src/test/java/ir/solina/files/core/nativebridge/NativeArchiveDexResourceTest.kt" \
@@ -169,6 +170,7 @@ java -cp "$KOTLIN_CLASSPATH" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   "$root/app/src/androidTest/java/ir/solina/files/core/sync/FolderSyncTest.kt"
 java -Xmx512m -Dsolina.requireNative=true -Djava.library.path="$(dirname "$lib")" \
   -cp "$work/tooling.jar:$KOTLIN_CLASSPATH" org.junit.runner.JUnitCore \
+  ir.solina.files.core.fs.StagedWriteTest \
   ir.solina.files.core.nativebridge.NativeToolingTest \
   ir.solina.files.core.nativebridge.NativeTransferBatchTest \
   ir.solina.files.core.nativebridge.NativeArchiveDexResourceTest \

@@ -1001,8 +1001,8 @@ fun ExplorerScreen(
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
                     Icon(
-                        imageVector = if (horizontalSplit) Icons.Rounded.ViewAgenda else Icons.Rounded.ViewColumn,
-                        contentDescription = if (horizontalSplit) "چیدن پنل‌ها روی هم" else "چیدن پنل‌ها کنار هم",
+                        imageVector = if (horizontalSplit) Icons.Rounded.ViewColumn else Icons.Rounded.ViewAgenda,
+                        contentDescription = stringResource(if (horizontalSplit) R.string.explorer_orient_side_by_side else R.string.explorer_orient_stacked),
                     )
                 }
             
@@ -1023,8 +1023,8 @@ fun ExplorerScreen(
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
                     Icon(
-                        imageVector = if (dual) Icons.Rounded.ViewColumn else Icons.Rounded.ViewAgenda,
-                        contentDescription = if (dual) "تبدیل به تک‌پنجره" else "تبدیل به دوپنجره",
+                        imageVector = if (dual) Icons.Rounded.ViewAgenda else Icons.Rounded.ViewColumn,
+                        contentDescription = stringResource(if (dual) R.string.explorer_pane_single else R.string.explorer_pane_dual),
                     )
                 }
             
