@@ -621,24 +621,24 @@ fun ExplorerScreen(
                 // Full-width action row: 48dp touch targets, pane switch at the end.
                 Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                             Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                modifier = Modifier.weight(1f).padding(start = 8.dp, end = 8.dp),
+                                shape = RoundedCornerShape(22.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.weight(1f).padding(start = 8.dp, end = 8.dp).height(43.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { vm.setSearchActive(true) }, modifier = Modifier.weight(1f).height(48.dp)) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.explorer_filter)) }
+                            IconButton(onClick = { vm.setSearchActive(true) }, modifier = Modifier.weight(1f).height(43.dp)) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.explorer_filter)) }
                             IconButton(onClick = {
                                 if (RemoteUri.isRemote(activePane.path)) {
                                     scope.launch { snackbar.showSnackbar(tr(R.string.explorer_search_local_only)) }
                                 } else {
                                     onOpenSearch(activePane.path)
                                 }
-                            }, modifier = Modifier.weight(1f).height(48.dp)) {
+                            }, modifier = Modifier.weight(1f).height(43.dp)) {
                                 Icon(Icons.AutoMirrored.Rounded.ManageSearch, contentDescription = stringResource(R.string.explorer_advanced_search))
                             }
-                            IconButton(onClick = { dialog = Dialog.Sort }, modifier = Modifier.weight(1f).height(48.dp)) { Icon(Icons.Rounded.SortByAlpha, contentDescription = stringResource(R.string.common_sort)) }
+                            IconButton(onClick = { dialog = Dialog.Sort }, modifier = Modifier.weight(1f).height(43.dp)) { Icon(Icons.Rounded.SortByAlpha, contentDescription = stringResource(R.string.common_sort)) }
                             if (tabs.size <= 1) {
-                                IconButton(onClick = { vm.newTab() }, modifier = Modifier.weight(1f).height(48.dp)) { Icon(Icons.Rounded.Tab, contentDescription = stringResource(R.string.tabs_new)) }
+                                IconButton(onClick = { vm.newTab() }, modifier = Modifier.weight(1f).height(43.dp)) { Icon(Icons.Rounded.Tab, contentDescription = stringResource(R.string.tabs_new)) }
                             }
                                 }
                             }
@@ -850,6 +850,7 @@ fun ExplorerScreen(
             Modifier.fillMaxSize().dismissMenuOnOutsideGesture(dismissLayoutMenu),
         )
     }
+    BackHandler(enabled = layoutMenuExpanded && !drawerOpen) { layoutMenuExpanded = false }
     // Composed only while opening, open or closing.
     androidx.compose.animation.AnimatedVisibility(
         visible = layoutMenuExpanded && !searchActive,
@@ -863,7 +864,6 @@ fun ExplorerScreen(
                 onToggleViewMode = { vm.toggleViewMode() },
                 density = settings.uiDensity,
                 onDensity = { vm.setItemDensity(it) },
-                onClose = { layoutMenuExpanded = false },
             )
     }
     if (!searchActive && !activePane.hasSelection) {
@@ -1441,15 +1441,15 @@ private fun PaneModeMiniBar(
     ) {
         Surface(
             color = colors.surfaceContainerHigh,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(22.dp),
         ) {
             Box(Modifier.padding(1.dp)) {
                 GlidingPill(
                     offset = pillOffset,
                     width = 57.dp,
-                    height = 30.dp,
+                    height = 41.dp,
                     color = colors.primaryContainer,
-                    shape = RoundedCornerShape(13.dp),
+                    shape = RoundedCornerShape(21.dp),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     PaneModeMiniSegment(
@@ -1479,18 +1479,18 @@ private fun PaneModeMiniSegment(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val pop by animateFloatAsState(if (selected) 1.18f else 0.92f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "paneIconPop")
+    val pop by animateFloatAsState(if (selected) 1.1f else 1f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "paneIconPop")
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(13.dp),
+        shape = RoundedCornerShape(21.dp),
         // The gliding pill behind the segments carries the selected
         // background; the segment itself stays transparent.
         color = androidx.compose.ui.graphics.Color.Transparent,
         contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-        modifier = modifier.size(width = 57.dp, height = 30.dp),
+        modifier = modifier.size(width = 57.dp, height = 41.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(painter = icon, contentDescription = contentDescription, modifier = Modifier.size(20.dp).graphicsLayer { scaleX = pop; scaleY = pop })
+            Icon(painter = icon, contentDescription = contentDescription, modifier = Modifier.size(24.dp).graphicsLayer { scaleX = pop; scaleY = pop })
         }
     }
 }
@@ -1513,61 +1513,58 @@ private fun LayoutMenuPanel(
     onToggleViewMode: () -> Unit,
     density: ir.solina.files.core.model.UiDensity,
     onDensity: (ir.solina.files.core.model.UiDensity) -> Unit,
-    onClose: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.width(300.dp),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(26.dp),
         color = colors.surfaceContainerHigh,
         contentColor = colors.onSurface,
-        shadowElevation = 10.dp,
+        shadowElevation = 8.dp,
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.settings_entry_view_mode), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 4.dp))
-                IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.common_close), modifier = Modifier.size(20.dp))
-                }
-            }
-            if (!dual) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf(
-                        Triple(ir.solina.files.core.model.ViewMode.LIST, Icons.Rounded.ViewList, R.string.explorer_layout_list),
-                        Triple(ir.solina.files.core.model.ViewMode.GRID, Icons.Rounded.GridView, R.string.explorer_layout_grid),
-                    ).forEach { (mode, icon, label) ->
-                        val selected = viewMode == mode
-                        val corner by androidx.compose.animation.core.animateDpAsState(if (selected) 28.dp else 16.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "viewTile")
-                        Surface(
-                            onClick = { if (!selected) onToggleViewMode() },
-                            shape = RoundedCornerShape(corner),
-                            color = if (selected) colors.primary else colors.surfaceContainerLowest,
-                            contentColor = if (selected) colors.onPrimary else colors.onSurfaceVariant,
-                            modifier = Modifier.weight(1f).height(76.dp),
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                Icon(icon, contentDescription = stringResource(label), modifier = Modifier.size(30.dp))
+        // Size bar on the left, list above grid on its right, in every language.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainerLowest) {
+                    Column(Modifier.padding(2.dp)) {
+                        ir.solina.files.core.model.UiDensity.entries.forEach { option ->
+                            val selected = density == option
+                            val label = stringResource(option.label)
+                            val description = if (selected) stringResource(R.string.explorer_density_selected, label) else label
+                            val dot = when (option) {
+                                ir.solina.files.core.model.UiDensity.COMPACT -> 8.dp
+                                ir.solina.files.core.model.UiDensity.COMFORTABLE -> 14.dp
+                                ir.solina.files.core.model.UiDensity.LARGE -> 20.dp
+                            }
+                            Box(
+                                Modifier.size(36.dp).clip(CircleShape)
+                                    .background(if (selected) colors.primaryContainer else colors.surfaceContainerLowest)
+                                    .clickable { onDensity(option) }
+                                    .semantics { contentDescription = description },
+                                contentAlignment = androidx.compose.ui.Alignment.Center,
+                            ) {
+                                Box(Modifier.size(dot).clip(CircleShape).background(if (selected) colors.onPrimaryContainer else colors.outline))
                             }
                         }
                     }
                 }
-            }
-            Surface(shape = RoundedCornerShape(22.dp), color = colors.surfaceContainerLowest) {
-                Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    ir.solina.files.core.model.UiDensity.entries.forEach { option ->
-                        val selected = density == option
-                        val label = stringResource(option.label)
-                        val description = if (selected) stringResource(R.string.explorer_density_selected, label) else label
-                        Surface(
-                            onClick = { onDensity(option) },
-                            shape = RoundedCornerShape(18.dp),
-                            color = if (selected) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
-                            contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                            modifier = Modifier.weight(if (option == ir.solina.files.core.model.UiDensity.COMFORTABLE) 1.4f else 1f).height(40.dp)
-                                .semantics { contentDescription = description },
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                if (!dual) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            Triple(ir.solina.files.core.model.ViewMode.LIST, Icons.Rounded.ViewList, R.string.explorer_layout_list),
+                            Triple(ir.solina.files.core.model.ViewMode.GRID, Icons.Rounded.GridView, R.string.explorer_layout_grid),
+                        ).forEach { (mode, icon, label) ->
+                            val selected = viewMode == mode
+                            val corner by androidx.compose.animation.core.animateDpAsState(if (selected) 26.dp else 14.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "viewTile")
+                            Surface(
+                                onClick = { if (!selected) onToggleViewMode() },
+                                shape = RoundedCornerShape(corner),
+                                color = if (selected) colors.primary else colors.surfaceContainerLowest,
+                                contentColor = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                                modifier = Modifier.size(52.dp),
+                            ) {
+                                Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                    Icon(icon, contentDescription = stringResource(label), modifier = Modifier.size(26.dp))
+                                }
                             }
                         }
                     }

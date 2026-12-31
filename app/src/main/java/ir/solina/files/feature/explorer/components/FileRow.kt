@@ -235,8 +235,9 @@ fun FileRow(
                 Leading(item, kind, selected, showThumbnail, iconSize, if (iconTapSelects) onIconClick else null)
             }
         } else {
-            val slim = if (singlePane && item.isDirectory) {
-                Modifier.height(iconSize * 0.68f).wrapContentHeight(Alignment.CenterVertically, unbounded = true)
+            val hasPreview = !item.isDirectory && (kind == FileKind.IMAGE || kind == FileKind.VIDEO || kind == FileKind.APK)
+            val slim = if (singlePane && !hasPreview) {
+                Modifier.height(iconSize * 0.72f).wrapContentHeight(Alignment.CenterVertically, unbounded = true)
             } else Modifier
             Box(drop.anchor.then(slim), contentAlignment = Alignment.Center) {
                 Leading(item, kind, selected, showThumbnail, iconSize, if (iconTapSelects) onIconClick else null)
@@ -588,7 +589,7 @@ private fun Leading(item: FileItem, kind: FileKind, selected: Boolean, showThumb
         ) { isSelected ->
             when {
                 isSelected -> Box(
-                    Modifier.size(iconSize).clip(shape).background(colors.primary),
+                    Modifier.size(iconSize * 0.7f).clip(shape).background(colors.primary),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.explorer_selected), tint = colors.onPrimary)
@@ -627,7 +628,7 @@ private fun ApkIconOrKind(item: FileItem, kind: FileKind, size: Dp, shape: Shape
 }
 
 @Composable
-private fun KindIcon(item: FileItem, kind: FileKind, iconSize: Dp, shape: Shape, contentPaddingFraction: Float = 0.12f) {
+private fun KindIcon(item: FileItem, kind: FileKind, iconSize: Dp, shape: Shape, contentPaddingFraction: Float = 0.08f) {
     val colors = MaterialTheme.colorScheme
     // PERF_AUDIT_2 item 15: narrow appearance slice only (see FileRow).
     val shownKind = if (item.isDirectory) FolderLabels.labels.collectAsState().value[item.path] ?: kind else kind
@@ -652,7 +653,7 @@ private fun KindIcon(item: FileItem, kind: FileKind, iconSize: Dp, shape: Shape,
                 kind.icon,
                 contentDescription = stringResource(kind.label),
                 tint = glyph,
-                modifier = Modifier.padding(iconSize * contentPaddingFraction),
+                modifier = Modifier.fillMaxSize().padding(iconSize * contentPaddingFraction),
             )
         }
     }
