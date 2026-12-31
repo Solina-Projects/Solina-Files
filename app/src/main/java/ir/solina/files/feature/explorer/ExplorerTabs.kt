@@ -64,6 +64,7 @@ fun ExplorerTabsBar(
                 val tab = tabs[index]
                 val selected = index == activeTab
                 Surface(
+                    modifier = Modifier.animateItem(),
                     onClick = { onSelect(index) },
                     shape = RoundedCornerShape(12.dp),
                     color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,

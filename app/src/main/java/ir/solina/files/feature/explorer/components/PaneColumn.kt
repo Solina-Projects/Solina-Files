@@ -786,7 +786,8 @@ private fun PathHeader(
     // ("Download • /sdcard/Download"). The bar shows only the path;
     // "/" stays "/".
     val internalStorage = stringResource(R.string.explorer_internal_storage)
-    val rawShownPath = display ?: if (path == rootPath || path.startsWith("$rootPath/")) internalStorage + path.removePrefix(rootPath) else path
+    val root = listOf(rootPath, "/sdcard").firstOrNull { path == it || path.startsWith("$it/") }
+    val rawShownPath = display ?: if (root != null) internalStorage + path.removePrefix(root) else path
     val maxSegments = if (singlePane) 3 else 2
     // A localized storage root does not start with "/": summarize it as if it did.
     val shownPath = if (rawShownPath.startsWith(internalStorage)) {

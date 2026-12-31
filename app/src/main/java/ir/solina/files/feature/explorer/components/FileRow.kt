@@ -1,5 +1,7 @@
 package ir.solina.files.feature.explorer.components
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.height
 import ir.solina.files.ui.isolated
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -233,7 +235,10 @@ fun FileRow(
                 Leading(item, kind, selected, showThumbnail, iconSize, if (iconTapSelects) onIconClick else null)
             }
         } else {
-            Box(drop.anchor, contentAlignment = Alignment.Center) {
+            val slim = if (singlePane && item.isDirectory) {
+                Modifier.height(iconSize * 0.68f).wrapContentHeight(Alignment.CenterVertically, unbounded = true)
+            } else Modifier
+            Box(drop.anchor.then(slim), contentAlignment = Alignment.Center) {
                 Leading(item, kind, selected, showThumbnail, iconSize, if (iconTapSelects) onIconClick else null)
             }
         }

@@ -1,5 +1,6 @@
 package ir.solina.files.ui.theme
 
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -42,7 +43,7 @@ object KindPalette {
         if (!colorful || hue == null) return scheme.onSurfaceVariant
         // Folders take the theme's primary; other kinds keep their own hue,
         // nudged towards it so they stay distinct but match the theme.
-        if (kind == FileKind.FOLDER) return scheme.primary
+        if (kind == FileKind.FOLDER) return if (dark) scheme.primary else lerp(scheme.primary, Color.White, 0.3f)
         val own = synchronized(glyphCache) {
             glyphCache.getOrPut(kind to dark) {
                 Color(TonalPalette.fromHueAndChroma(hue, 48.0).tone(if (dark) 80 else 50))

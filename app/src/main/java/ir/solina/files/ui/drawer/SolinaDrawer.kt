@@ -1,5 +1,6 @@
 package ir.solina.files.ui.drawer
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.EnhancedEncryption
 import androidx.compose.material.icons.rounded.LockOpen
@@ -357,21 +358,16 @@ private fun SolinaMark(reduced: Boolean, animate: Boolean, modifier: Modifier) {
     // all while closed — perf item 13 — so this gate is belt and braces.)
     val driftAnim = remember { Animatable(0f) }
     LaunchedEffect(animate, reduced) {
-        if (animate && !reduced) {
-            while (true) {
-                driftAnim.animateTo(1f, tween(3200, easing = LinearEasing))
-                driftAnim.animateTo(0f, tween(3200, easing = LinearEasing))
-            }
-        } else {
-            driftAnim.snapTo(0f)
-        }
+        driftAnim.snapTo(0f)
+        // Two sways, then rest: nothing keeps drawing while the drawer sits open.
+        if (!reduced) driftAnim.animateTo(2f, tween(1800, easing = FastOutSlowInEasing))
     }
     val drift = driftAnim.value
     Canvas(modifier) {
         val h = size.height / 4.2f
         val gap = (size.height - 3 * h) / 2f
         layers.forEachIndexed { i, c ->
-            val shift = sin((drift + i * 0.33f) * 2f * PI.toFloat()) * size.width * 0.07f
+            val shift = sin((drift + i * 0.33f) * 2f * PI.toFloat()) * size.width * 0.14f
             val inset = size.width * (0.16f - i * 0.05f)
             drawRoundRect(
                 color = c,
@@ -392,7 +388,7 @@ private fun StorageSolina(path: String, open: Boolean, reduced: Boolean, modifie
     val used = if (total > 0L) ((total - free).toFloat() / total).coerceIn(0f, 1f) else 0f
     val fill by animateFloatAsState(
         targetValue = if (open || reduced) used else 0f,
-        animationSpec = if (reduced) snap() else tween(240),
+        animationSpec = if (reduced) snap() else if (open) tween(900, delayMillis = 180, easing = FastOutSlowInEasing) else tween(240),
         label = "drawer-storage-usage",
     )
     Surface(
